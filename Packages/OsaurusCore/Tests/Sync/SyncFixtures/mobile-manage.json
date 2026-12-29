@@ -26,6 +26,7 @@
             "description": "Drafts posts and notes.",
             "avatar": "✍️",
             "model": "OsaurusAI/gemma-4-qat-mxfp4",
+            "modelLocked": true,
             "settings": {
               "tools_enabled": true,
               "memory_enabled": true,

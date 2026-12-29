@@ -25,13 +25,14 @@ struct ChatSessionDispatchModelTests {
     }
 
     /// Agent with a configured default model. Callers must run `cleanup`.
+    /// An agent whose chats choose their model, last used on `defaultModel`.
     private func makeAgent(defaultModel: String) -> (agent: Agent, cleanup: () async -> Void) {
         let agent = Agent(
             name: "Dispatch Model Test Agent \(UUID().uuidString)",
             autonomousExec: AutonomousExecConfig(enabled: false)
         )
         AgentManager.shared.add(agent)
-        AgentManager.shared.updateDefaultModel(for: agent.id, model: defaultModel)
+        AgentManager.shared.updateLastUsedModel(for: agent.id, model: defaultModel)
         return (agent, { _ = await AgentManager.shared.delete(id: agent.id) })
     }
 
@@ -216,7 +217,7 @@ struct ChatSessionDispatchModelTests {
         let session = await makeSessionBeforeCatalog(agentId: agent.id)
         session.applyPickerItems([localItem("mlx-test/default"), localItem("mlx-test/manual")])
         session.selectedModel = "mlx-test/manual"
-        AgentManager.shared.updateDefaultModel(for: agent.id, model: "mlx-test/default")
+        AgentManager.shared.updateLastUsedModel(for: agent.id, model: "mlx-test/default")
         session.applyPickerItems([
             localItem("mlx-test/default"), localItem("mlx-test/manual"), localItem("mlx-test/saved"),
         ])
@@ -297,7 +298,7 @@ struct ChatSessionDispatchModelTests {
 
     private func makeLockedAgent(defaultModel: String) -> (agent: Agent, cleanup: () async -> Void) {
         let made = makeAgent(defaultModel: defaultModel)
-        AgentManager.shared.updateModelLocked(for: made.agent.id, locked: true)
+        AgentManager.shared.updateDefaultModel(for: made.agent.id, model: defaultModel)
         return made
     }
 
@@ -367,10 +368,27 @@ struct ChatSessionDispatchModelTests {
         await cleanup()
     }
 
-    /// Unlocking restores the usual window-chat behavior.
+    /// A pick in an unlocked agent's chat is remembered for new chats and
+    /// never becomes the agent's set model, which would lock every other chat.
+    @Test func selectionOnUnlockedAgentIsRememberedNotSet() async {
+        let (agent, cleanup) = makeAgent(defaultModel: "mlx-test/before")
+        let session = await makeReattachedSession(
+            agentId: agent.id,
+            source: .chat,
+            persistedModel: "mlx-test/before",
+            items: [localItem("mlx-test/other"), localItem("mlx-test/before")]
+        )
+        session.selectedModel = "mlx-test/other"
+        for _ in 0 ..< 3 { await Task.yield() }
+        #expect(AgentManager.shared.agent(for: agent.id)?.defaultModel == nil)
+        #expect(AgentManager.shared.agent(for: agent.id)?.lastUsedModel == "mlx-test/other")
+        await cleanup()
+    }
+
+    /// Clearing the set model restores the usual window-chat behavior.
     @Test func unlockedAgentKeepsWindowChatPick() async {
         let (agent, cleanup) = makeLockedAgent(defaultModel: "mlx-test/locked")
-        AgentManager.shared.updateModelLocked(for: agent.id, locked: false)
+        AgentManager.shared.updateDefaultModel(for: agent.id, model: nil)
         let session = await makeReattachedSession(
             agentId: agent.id,
             source: .chat,

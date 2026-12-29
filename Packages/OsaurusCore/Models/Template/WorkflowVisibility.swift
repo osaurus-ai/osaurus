@@ -23,6 +23,12 @@ public enum WorkflowVisibility: String, Codable, CaseIterable, Sendable {
     /// The registry's password bounds (`MIN_PASSWORD_LENGTH` / `MAX_PASSWORD_LENGTH`).
     public static let passwordLength = 6 ... 128
 
+    /// What a listing of `kind` can be. Workspace catalogs list workflows
+    /// and agents only, so a theme can't be shared to one.
+    public static func choices(for kind: TemplateKind) -> [WorkflowVisibility] {
+        kind == .theme ? allCases.filter { $0 != .workspace } : allCases
+    }
+
     /// The registry's `MAX_SHARED_WORKSPACES`.
     public static let maxWorkspaces = 20
 

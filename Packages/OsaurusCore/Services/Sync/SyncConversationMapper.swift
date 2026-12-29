@@ -398,6 +398,12 @@ enum SyncConversationMapper {
             replaced["content"] = turn.content
             turn.content = content
         }
+        // The reasoning as the reply text goes: it reads the same files and names the same paths.
+        let thinking = SyncHostPaths.replyText(turn.thinking)
+        if thinking != turn.thinking {
+            replaced["thinking"] = turn.thinking
+            turn.thinking = thinking
+        }
         var results: JSONObject = [:]
         for (key, value) in turn.toolResults {
             let synced = SyncHostPaths.toolResult(value)
@@ -424,6 +430,9 @@ enum SyncConversationMapper {
             SyncHostPaths.syncedContent(original, role: turn.role) == turn.content
         {
             turn.content = original
+        }
+        if let original = local?["thinking"] as? String, SyncHostPaths.replyText(original) == turn.thinking {
+            turn.thinking = original
         }
         for (key, value) in (local?["toolResults"] as? JSONObject) ?? [:] {
             guard let original = value as? String, let synced = turn.toolResults[key],

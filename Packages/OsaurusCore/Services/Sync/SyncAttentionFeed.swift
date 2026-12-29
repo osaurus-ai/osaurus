@@ -169,8 +169,7 @@ final class SyncAttentionFeed {
         let allowed = SyncControlStore.current(seedingFrom: devices)
         let entries = Self.answers(
             in: conversation,
-            deviceNames: SyncDeviceFeedContract.deviceNames(devices).filter { allowed.contains($0.key) },
-            legacyLabel: Self.answerLabel(devices: devices)
+            deviceNames: SyncDeviceFeedContract.deviceNames(devices).filter { allowed.contains($0.key) }
         )
         guard !entries.isEmpty else { return }
         Self.apply(entries, applied: &applied)
@@ -181,49 +180,29 @@ final class SyncAttentionFeed {
         let id: String
         let answer: SyncDeviceFeedContract.AttentionAnswer
         let deviceLabel: String
-        /// The device key of a signed answer's writer; nil for the shared namespace older builds write.
+        /// The device key of the answer's writer; nil for one this Mac gave itself.
         var device: String? = nil
     }
 
-    /// Every answer in the conversation, oldest first: each iPhone's own
-    /// namespace (named after it, skipped when it isn't in the account), and
-    /// the shared one older iPhone builds write.
+    /// Every answer in the conversation, oldest first, from each device in
+    /// `deviceNames`: the set in the namespace named after it, signed by it.
+    /// Unsigned sets and the shared namespace older iPhone builds wrote name
+    /// no device that answered, so they're never read.
     static func answers(
         in conversation: Conversation,
-        deviceNames: [String: String],
-        legacyLabel: String
+        deviceNames: [String: String]
     ) -> [LabeledAnswer] {
         var entries: [LabeledAnswer] = []
         let perDevice = SyncDeviceFeedContract.perDevice(
             SyncDeviceFeedContract.AttentionAnswers.self,
             prefix: SyncDeviceFeedContract.attentionAnswerNamespacePrefix,
             in: conversation,
-            writtenByThatDevice: true
+            writtenByThatDevice: true,
+            signedOnly: true
         )
-        // Unsigned (written before 0.1.0-beta.6): never a workflow form's answer, which only a set its own
-        // device signed may carry.
-        let signed = Set(
-            SyncDeviceFeedContract.perDevice(
-                SyncDeviceFeedContract.AttentionAnswers.self,
-                prefix: SyncDeviceFeedContract.attentionAnswerNamespacePrefix,
-                in: conversation,
-                writtenByThatDevice: true,
-                signedOnly: true
-            ).keys)
         for (device, set) in perDevice {
             guard let name = deviceNames[device] else { continue }
-            let answers = signed.contains(device)
-                ? set.answers : set.answers.filter { $0.value.action != SyncDeviceFeedContract.submitAction }
-            entries += answers.map { LabeledAnswer(id: $0.key, answer: $0.value, deviceLabel: name, device: device) }
-        }
-        if let legacy = SyncHostedRunContract.read(
-            SyncDeviceFeedContract.AttentionAnswers.self,
-            SyncDeviceFeedContract.attentionAnswerNamespace,
-            from: conversation
-        ) {
-            // Unsigned: never a workflow form's answer, which only this user's own device may send.
-            entries += legacy.answers.filter { $0.value.action != SyncDeviceFeedContract.submitAction }
-                .map { LabeledAnswer(id: $0.key, answer: $0.value, deviceLabel: legacyLabel) }
+            entries += set.answers.map { LabeledAnswer(id: $0.key, answer: $0.value, deviceLabel: name, device: device) }
         }
         return entries.sorted { ($0.answer.answeredMs, $0.id) < ($1.answer.answeredMs, $1.id) }
     }

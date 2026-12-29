@@ -277,7 +277,7 @@ struct ConfigHistorySection: View {
         Task { @MainActor in
             let envelope = await OsaurusConfigTool().applyDocument(
                 document, prune: false, basedOn: nil, autoNamed: nil, caller: .other(Self.revertCallerName),
-                requestText: "Revert to \(target)", leadingNotes: ["Reverting to \(target)."])
+                quickActions: .exact, requestText: "Revert to \(target)", leadingNotes: ["Reverting to \(target)."])
             reverting = false
             status = Self.revertStatus(envelope, target: target)
             await reload(noticeDrift: false)

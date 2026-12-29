@@ -402,8 +402,9 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
         }
 
         do {
+            let mode = Self.quickActionsMode(template: basedOn)
             let plan = try await MainActor.run { [document] in
-                var plan = try ConfigPlanner.plan(document: document, prune: prune)
+                var plan = try ConfigPlanner.plan(document: document, prune: prune, quickActions: mode)
                 Self.annotate(&plan, basedOn: basedOn, autoNamed: autoNamed)
                 return plan
             }
@@ -461,18 +462,21 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
         }
         return await applyDocument(
             document, prune: prune, basedOn: basedOn, autoNamed: autoNamed,
-            caller: Self.historyCaller(template: basedOn), requestText: ChatExecutionContext.currentUserRequest)
+            caller: Self.historyCaller(template: basedOn), quickActions: Self.quickActionsMode(template: basedOn),
+            requestText: ChatExecutionContext.currentUserRequest)
     }
 
     /// Plan, card, apply, report: the one path `apply` and `revert` share.
+    /// `quickActions` goes to both plan and apply, so the card matches.
     func applyDocument(
         _ document: OsaurusConfigDocument, prune: Bool, basedOn: AgentTemplate?, autoNamed: String?,
-        caller: ConfigChangeCaller, requestText: String?, leadingNotes: [String] = []
+        caller: ConfigChangeCaller, quickActions: ConfigQuickActionsMode, requestText: String?,
+        leadingNotes: [String] = []
     ) async -> String {
         let plan: ConfigPlan
         do {
             plan = try await MainActor.run { [document] in
-                var plan = try ConfigPlanner.plan(document: document, prune: prune)
+                var plan = try ConfigPlanner.plan(document: document, prune: prune, quickActions: quickActions)
                 Self.annotate(&plan, basedOn: basedOn, autoNamed: autoNamed)
                 plan.notes.insert(contentsOf: leadingNotes, at: 0)
                 return plan
@@ -565,8 +569,11 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
             )
         }
 
+        var options = ConfigApplyOptions.default
+        options.quickActions = quickActions
         let results = await ConfigApplier.apply(
-            document: document, prune: prune, caller: caller, approvalId: approvalId, requestText: requestText)
+            document: document, prune: prune, options: options, caller: caller, approvalId: approvalId,
+            requestText: requestText)
         if let template = basedOn, let actions = template.quickActions,
             let name = document.agents?.first?.name,
             plan.actions.contains(where: { $0.section == "agents" && $0.target == name && $0.kind == .create })
@@ -878,6 +885,12 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
                 deviceKey: ChatExecutionContext.syncReviewerScope ?? ChatExecutionContext.currentSessionId ?? "")
         }
         return .configurator(sessionId: ChatExecutionContext.currentSessionId ?? "")
+    }
+
+    /// A chat apply only adds starters (Mac or paired phone); a template
+    /// install sets the template's list.
+    static func quickActionsMode(template: AgentTemplate?) -> ConfigQuickActionsMode {
+        template == nil ? .addOnly : .exact
     }
 
     /// Plan note so the approval card and the model both see the lineage.

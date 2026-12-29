@@ -195,7 +195,7 @@ extension ThemeProtocol {
 // This avoids replacing different app defaults with one gallery spacing value.
 extension ThemeProtocol {
     func catalogLayoutMetric(_ key: String, inheriting value: CGFloat) -> CGFloat {
-        return CGFloat(CatalogLayoutAssignments.resolve(key, snapshot: DesignThemeOverlay.shared.current(), mode: isDark ? "dark" : "light", inheriting: Double(value)))
+        return CGFloat(CatalogLayoutAssignments.resolve(key, snapshot: DesignThemeOverlay.shared.snapshot(for: self), mode: isDark ? "dark" : "light", inheriting: Double(value)))
     }
 }
 extension View {

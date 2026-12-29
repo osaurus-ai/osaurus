@@ -109,6 +109,10 @@ actor MediaGenerationCoordinator {
                 let generated: [GeneratedMedia]
                 if provider.providerType == .gemini {
                     generated = try await GeminiMediaClient(provider: provider).generateImage(request)
+                } else if RemoteProviderService.isMiniMaxProvider(provider) {
+                    generated = try await MiniMaxMediaClient(provider: provider).generateImage(request)
+                } else if RemoteProviderService.isKreaProvider(provider) {
+                    generated = try await KreaMediaClient(provider: provider).generateImage(request)
                 } else {
                     generated = try await VeniceMediaClient(provider: provider).generateImage(request)
                 }
@@ -193,7 +197,14 @@ actor MediaGenerationCoordinator {
             }
             let activity = Self.remoteMediaActivity(provider: provider, operation: .quote, request: request)
             do {
-                let quote = try await VeniceMediaClient(provider: provider).quoteVideo(request)
+                let quote: MediaVideoQuote
+                if RemoteProviderService.isMiniMaxProvider(provider) {
+                    quote = try await MiniMaxMediaClient(provider: provider).quoteVideo(request)
+                } else if RemoteProviderService.isKreaProvider(provider) {
+                    quote = try await KreaMediaClient(provider: provider).quoteVideo(request)
+                } else {
+                    quote = try await VeniceMediaClient(provider: provider).quoteVideo(request)
+                }
                 activity?.finish(producedCount: 0, error: nil)
                 return quote
             } catch {
@@ -240,6 +251,19 @@ actor MediaGenerationCoordinator {
                     RemoteProviderManager.shared.configuredProvider(id: providerID)
                 }
                 guard let provider else { throw MediaGenerationError.providerUnavailable }
+                if RemoteProviderService.isMiniMaxProvider(provider) {
+                    return try await retrieveMiniMax(
+                        job: job,
+                        client: MiniMaxMediaClient(provider: provider),
+                        progress: progress
+                    )
+                } else if RemoteProviderService.isKreaProvider(provider) {
+                    return try await retrieveKrea(
+                        job: job,
+                        client: KreaMediaClient(provider: provider),
+                        progress: progress
+                    )
+                }
                 return try await retrieveVenice(
                     job: job,
                     client: VeniceMediaClient(provider: provider),
@@ -323,6 +347,50 @@ actor MediaGenerationCoordinator {
         await jobs.job(id: id)
     }
 
+    func cancelVideoJob(id: UUID) async -> Bool {
+        if let task = recoveryTasks.removeValue(forKey: id) {
+            task.cancel()
+        }
+        guard let job = await jobs.job(id: id) else { return false }
+        if job.state != .completed && job.state != .failed {
+            try? await jobs.update(id: id, state: .failed, errorMessage: "Cancelled by client.")
+            await notifyJobChanged()
+        }
+        return true
+    }
+
+    func allVideoModels() async -> [MediaModelInfo] {
+        var result: [MediaModelInfo] = []
+        let localModels = (try? await ImageGenerationService.shared.availableModels()) ?? []
+        for model in localModels where model.kind == "videoGen" {
+            for kind in [MediaGenerationKind.textToVideo, MediaGenerationKind.imageToVideo] {
+                result.append(
+                    MediaModelInfo(
+                        target: MediaModelTarget(backend: .local, modelID: model.id),
+                        displayName: model.displayName,
+                        providerName: "Local",
+                        kind: kind,
+                        constraints: MediaModelConstraints(
+                            defaultSteps: model.defaultSteps,
+                            supportsNegativePrompt: true,
+                            supportsTurbo: true
+                        ),
+                        pricing: nil,
+                        privacy: "private",
+                        offline: !model.ready,
+                        deprecatedAt: nil
+                    )
+                )
+            }
+        }
+        let remoteModels = await MainActor.run {
+            RemoteProviderManager.shared.cachedMediaModels().flatMap(\.models)
+        }
+        result.append(contentsOf: remoteModels.filter { $0.kind.isVideo })
+        result.append(contentsOf: cachedCloudModels().filter { $0.kind.isVideo })
+        return result
+    }
+
     private func submitVideo(
         _ request: MediaVideoGenerationRequest,
         approvedQuote: MediaVideoQuote
@@ -342,8 +410,68 @@ actor MediaGenerationCoordinator {
                     "Video generation is not supported for Google (Gemini) image providers."
                 )
             }
-            let client = try VeniceMediaClient(provider: provider)
             let activity = Self.remoteMediaActivity(provider: provider, operation: .generate, request: request)
+            if RemoteProviderService.isMiniMaxProvider(provider) {
+                let client = try MiniMaxMediaClient(provider: provider)
+                let queued: (taskID: String, model: String)
+                do {
+                    try Task.checkCancellation()
+                    queued = try await client.queueVideo(request)
+                    activity?.finish(producedCount: 1, jobId: queued.taskID, error: nil)
+                } catch {
+                    activity?.finish(producedCount: 0, error: error.localizedDescription)
+                    throw error
+                }
+                let job = DurableMediaJob(
+                    id: UUID(),
+                    backend: request.target.backend,
+                    providerID: providerID,
+                    modelID: queued.model,
+                    kind: request.sourceImage == nil ? .textToVideo : .imageToVideo,
+                    queueID: queued.taskID,
+                    downloadURL: nil,
+                    quoteUSD: approvedQuote.usd,
+                    state: .queued,
+                    outputURL: nil,
+                    errorMessage: nil,
+                    cleanupPending: false,
+                    createdAt: Date(),
+                    updatedAt: Date()
+                )
+                try await jobs.upsert(job)
+                return job
+            }
+            if RemoteProviderService.isKreaProvider(provider) {
+                let client = try KreaMediaClient(provider: provider)
+                let queued: (jobID: String, model: String)
+                do {
+                    try Task.checkCancellation()
+                    queued = try await client.queueVideo(request)
+                    activity?.finish(producedCount: 1, jobId: queued.jobID, error: nil)
+                } catch {
+                    activity?.finish(producedCount: 0, error: error.localizedDescription)
+                    throw error
+                }
+                let job = DurableMediaJob(
+                    id: UUID(),
+                    backend: request.target.backend,
+                    providerID: providerID,
+                    modelID: queued.model,
+                    kind: request.sourceImage == nil ? .textToVideo : .imageToVideo,
+                    queueID: queued.jobID,
+                    downloadURL: nil,
+                    quoteUSD: approvedQuote.usd,
+                    state: .queued,
+                    outputURL: nil,
+                    errorMessage: nil,
+                    cleanupPending: false,
+                    createdAt: Date(),
+                    updatedAt: Date()
+                )
+                try await jobs.upsert(job)
+                return job
+            }
+            let client = try VeniceMediaClient(provider: provider)
             let queued: VeniceQueuedVideo
             let currentQuote: MediaVideoQuote
             do {
@@ -458,8 +586,16 @@ actor MediaGenerationCoordinator {
                         RemoteProviderManager.shared.configuredProvider(id: providerID)
                     }
                     guard let provider else { throw MediaGenerationError.providerUnavailable }
-                    let client = try VeniceMediaClient(provider: provider)
-                    _ = try await self.retrieveVenice(job: job, client: client, progress: { _ in })
+                    if RemoteProviderService.isMiniMaxProvider(provider) {
+                        let client = try MiniMaxMediaClient(provider: provider)
+                        _ = try await self.retrieveMiniMax(job: job, client: client, progress: { _ in })
+                    } else if RemoteProviderService.isKreaProvider(provider) {
+                        let client = try KreaMediaClient(provider: provider)
+                        _ = try await self.retrieveKrea(job: job, client: client, progress: { _ in })
+                    } else {
+                        let client = try VeniceMediaClient(provider: provider)
+                        _ = try await self.retrieveVenice(job: job, client: client, progress: { _ in })
+                    }
                 case .osaurusCloud:
                     _ = try await self.retrieveCloud(job: job, progress: { _ in })
                 case .local:
@@ -479,6 +615,94 @@ actor MediaGenerationCoordinator {
     private func recoveryFinished(_ id: UUID) async {
         recoveryTasks[id] = nil
         await notifyJobChanged()
+    }
+
+    private func retrieveMiniMax(
+        job: DurableMediaJob,
+        client: MiniMaxMediaClient,
+        progress: @escaping @Sendable (MediaGenerationEvent) -> Void
+    ) async throws -> GeneratedMedia {
+        try await jobs.update(id: job.id, state: .retrieving)
+        var retryDelay = 3.0
+        while true {
+            try Task.checkCancellation()
+            guard Date().timeIntervalSince(job.createdAt) < 26 * 60 * 60 else {
+                throw MediaGenerationError.server(
+                    status: 410,
+                    message: "The MiniMax video job expired before returning a result."
+                )
+            }
+            do {
+                switch try await client.queryVideo(taskID: job.queueID) {
+                case .processing(let pct, let eta):
+                    retryDelay = 3
+                    progress(.running(progress: pct, etaSeconds: eta))
+                case .completed(let fileID, let directURL):
+                    let downloadURL: URL
+                    if let directURL {
+                        downloadURL = directURL
+                    } else if let fileID, !fileID.isEmpty {
+                        downloadURL = try await client.resolveDownloadURL(fileID: fileID)
+                    } else {
+                        throw MediaGenerationError.invalidResponse
+                    }
+                    let media = try await client.downloadAndPersistVideo(
+                        from: downloadURL,
+                        taskID: job.queueID,
+                        modelID: job.modelID,
+                        kind: job.kind
+                    )
+                    try await jobs.update(id: job.id, state: .completed, outputURL: media.url, cleanupPending: false)
+                    progress(.completed(media))
+                    await notifyJobChanged()
+                    return media
+                }
+            } catch let error as MediaGenerationError where Self.isTransient(error) {
+                progress(.running(progress: nil, etaSeconds: nil))
+                retryDelay = min(30, retryDelay * 2)
+            }
+            try await Task.sleep(for: .seconds(retryDelay))
+        }
+    }
+
+    private func retrieveKrea(
+        job: DurableMediaJob,
+        client: KreaMediaClient,
+        progress: @escaping @Sendable (MediaGenerationEvent) -> Void
+    ) async throws -> GeneratedMedia {
+        try await jobs.update(id: job.id, state: .retrieving)
+        var retryDelay = 3.0
+        while true {
+            try Task.checkCancellation()
+            guard Date().timeIntervalSince(job.createdAt) < 26 * 60 * 60 else {
+                throw MediaGenerationError.server(
+                    status: 410,
+                    message: "The Krea video job expired before returning a result."
+                )
+            }
+            do {
+                switch try await client.queryVideo(jobID: job.queueID) {
+                case .processing(let pct):
+                    retryDelay = 3
+                    progress(.running(progress: pct, etaSeconds: nil))
+                case .completed(let downloadURL):
+                    let media = try await client.downloadAndPersistVideo(
+                        from: downloadURL,
+                        jobID: job.queueID,
+                        modelID: job.modelID,
+                        kind: job.kind
+                    )
+                    try await jobs.update(id: job.id, state: .completed, outputURL: media.url, cleanupPending: false)
+                    progress(.completed(media))
+                    await notifyJobChanged()
+                    return media
+                }
+            } catch let error as MediaGenerationError where Self.isTransient(error) {
+                progress(.running(progress: nil, etaSeconds: nil))
+                retryDelay = min(30, retryDelay * 2)
+            }
+            try await Task.sleep(for: .seconds(retryDelay))
+        }
     }
 
     private func retrieveVenice(

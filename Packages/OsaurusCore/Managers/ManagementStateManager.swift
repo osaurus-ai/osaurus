@@ -223,7 +223,7 @@ public final class ManagementStateManager: ObservableObject {
     /// observes this and resets it to nil after applying.
     @Published public var computerUseSubTabRequest: String?
 
-    /// One-shot request to open a specific section inside the Server → Settings
+    /// One-shot request to open a specific section inside the Server settings pages
     /// pane (raw value of `ServerSettingsSection`). `ServerView` switches to its
     /// Settings tab and `ServerSettingsTabContent` scrolls to + glows it, then
     /// resets this to nil.
@@ -371,7 +371,8 @@ public final class ManagementStateManager: ObservableObject {
 
     /// One-shot request to open the template import sheet on a file that
     /// arrived from Finder or a `templates-import` link. `WorkflowsView`
-    /// (workflow kind) or `AgentsView` (agent kind) resets it to nil.
+    /// (workflow kind), `AgentsView` (agent kind) or `ThemesView` (theme
+    /// kind) resets it to nil.
     @Published public var pendingTemplateImport: PendingTemplateImport?
 
     /// One-shot request to open Share for a workflow template the Architect
@@ -386,5 +387,9 @@ public final class ManagementStateManager: ObservableObject {
     /// as Template's Share button). `AgentsView` switches to Templates and
     /// `AgentTemplatesView` resets it to nil once the sheet is up.
     @Published public var pendingTemplateShare: UUID?
+
+    /// One-shot request to open a published theme's dashboard (a review
+    /// decision's Open Listing). `ThemesView` resets it to nil.
+    @Published public var pendingThemeShare: UUID?
     private init() {}
 }

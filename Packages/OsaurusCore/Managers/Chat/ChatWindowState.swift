@@ -1814,6 +1814,18 @@ final class ChatWindowState: ObservableObject {
         newTab(agentId: newAgentId)
     }
 
+    /// A fresh chat with `newAgentId` whose message field holds `input`,
+    /// unsent. A blank active tab is replaced in place (its unsent text is
+    /// stashed); a tab with a conversation keeps it and the chat opens in a
+    /// new tab beside it.
+    func openDraft(agentId newAgentId: UUID, input: String) {
+        showConversation()
+        TTSService.shared.stop()
+        newTab(agentId: newAgentId, restoresDraft: false)
+        session.input = input
+        focusComposer()
+    }
+
     /// Start a fresh chat with `newAgentId` from its sidebar row (hover "+").
     /// Unlike `switchAgent`, this never lands on one of the agent's existing
     /// tabs: if the active tab already belongs to that agent it behaves like

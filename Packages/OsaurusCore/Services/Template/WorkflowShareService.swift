@@ -51,6 +51,8 @@ public struct WorkflowOwnedRefresh: Sendable, Equatable {
 public enum WorkflowShareError: LocalizedError, Sendable, Equatable {
     case noMasterKey
     case notShared
+    /// The bundled themes are Osaurus's, not the user's to publish.
+    case builtInTheme
     /// The registry already has this version with other content; `latest`
     /// is the newest shared version.
     case versionNotNewer(latest: Int)
@@ -74,6 +76,8 @@ public enum WorkflowShareError: LocalizedError, Sendable, Equatable {
             return L("Publishing needs an Osaurus ID. Create one in Identity settings, then publish again.")
         case .notShared:
             return L("This template isn't published.")
+        case .builtInTheme:
+            return L("Bundled themes can't be published. Duplicate it to make your own, then publish that.")
         case .versionNotNewer(let latest):
             return L("Version \(latest) is already published. Publish this as version \(latest + 1).")
         case .invalidPassword:
@@ -105,7 +109,7 @@ public enum WorkflowShareError: LocalizedError, Sendable, Equatable {
 
     public static func == (lhs: WorkflowShareError, rhs: WorkflowShareError) -> Bool {
         switch (lhs, rhs) {
-        case (.noMasterKey, .noMasterKey), (.notShared, .notShared),
+        case (.noMasterKey, .noMasterKey), (.notShared, .notShared), (.builtInTheme, .builtInTheme),
             (.invalidPassword, .invalidPassword), (.invalidWorkspaces, .invalidWorkspaces):
             return true
         case (.workspaceAttestation(let a), .workspaceAttestation(let b)): return a == b
@@ -175,6 +179,7 @@ public final class WorkflowShareService {
     }
 
     static func isBuiltInTemplate(_ id: UUID) -> Bool {
+        if ThemePresets.isPreset(id) { return true }
         guard let template = TemplateStore.shared.latest(id: id) else { return false }
         return TemplateStore.shared.isBuiltIn(template)
     }
@@ -183,6 +188,7 @@ public final class WorkflowShareService {
         Set(TemplateStore.shared.allTemplates(kind: .workflow).map(\.id))
             .union(TemplateStore.shared.allTemplates(kind: .agent).map(\.id))
             .union(InstalledWorkflowStore.shared.workflows.map(\.templateID))
+            .union(ThemeLibraryStore.shared.themes.map(\.id))
     }
 
     /// Reads the master key off the main actor for an install receipt,
@@ -308,6 +314,50 @@ public final class WorkflowShareService {
         } catch WorkflowShareError.rateLimited {
             throw WorkflowShareError.rateLimited(publishedWorkflows: Self.publishedCount(cascade))
         }
+    }
+
+    /// Publishes a custom theme. A theme carries no version of its own, so
+    /// the listing's newest version is reused while the theme is unchanged
+    /// since its last publish (the registry answers that as a no-op) and
+    /// goes up by one after an edit. When the registry already holds that
+    /// version with other content, the next one is used instead.
+    public func shareTheme(
+        _ document: ThemeDocument, summary: String? = nil, authorName: String? = nil,
+        visibility: WorkflowVisibility = .public, password: String? = nil, workspaceIDs: [String] = [],
+        listing: ListingEdits? = nil
+    ) async throws -> WorkflowShareOutcome {
+        guard !isBuiltIn(document.id) else { throw WorkflowShareError.builtInTheme }
+        let template = themeTemplate(for: document, summary: summary, authorName: authorName)
+        do {
+            return try await share(
+                template, authorName: authorName, visibility: visibility, password: password,
+                workspaceIDs: workspaceIDs, listing: listing)
+        } catch WorkflowShareError.versionNotNewer(let latest) {
+            var next = template
+            next.version = latest + 1
+            return try await share(
+                next.sealed(), authorName: authorName, visibility: visibility, password: password,
+                workspaceIDs: workspaceIDs, listing: listing)
+        }
+    }
+
+    /// The template `shareTheme` uploads for `document`.
+    func themeTemplate(for document: ThemeDocument, summary: String? = nil, authorName: String?) -> Template {
+        var published = document
+        if let authorName = authorName?.trimmingCharacters(in: .whitespacesAndNewlines), !authorName.isEmpty {
+            published.author = authorName
+        }
+        let version = Self.themeVersion(for: document, record: records.record(for: document.id, registry: api.baseURL))
+        return Template.theme(from: published, version: version, summary: summary)
+    }
+
+    /// The version a publish of `document` makes live: the listing's newest
+    /// while the theme is unchanged since it was published, the next one
+    /// after an edit, 1 for a theme never published.
+    nonisolated static func themeVersion(for document: ThemeDocument, record: WorkflowRegistryRecord?) -> Int {
+        guard let record else { return 1 }
+        let latest = max(record.registryLatestVersion ?? 0, record.version)
+        return document.updatedAt > record.sharedAt ? latest + 1 : latest
     }
 
     private static func publishedCount(_ cascade: [TemplateCascadeResult]) -> Int {

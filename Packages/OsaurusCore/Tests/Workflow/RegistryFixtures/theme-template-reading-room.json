@@ -1,0 +1,66 @@
+{
+  "format": "osaurus.template",
+  "format_version": 8,
+  "id": "0E1C4B7A-5F3E-4D0B-9C51-2B7A0F6E8D21",
+  "kind": "theme",
+  "version": 2,
+  "changelog": "",
+  "name": "Reading Room ☕",
+  "summary": "Warm paper/ink tones with a relaxed chat column.",
+  "author": {
+    "name": "@reader"
+  },
+  "created_at": "2026-11-16T12:00:00Z",
+  "available_to_orchestrator": false,
+  "theme": {
+    "appearance": "both",
+    "author": "@reader",
+    "codeHighlightTheme": "atom-one-dark",
+    "createdAt": "2026-11-16T12:00:00Z",
+    "id": "0E1C4B7A-5F3E-4D0B-9C51-2B7A0F6E8D21",
+    "messages": {
+      "showAgentName": false,
+      "showInlineAvatar": true
+    },
+    "name": "Reading Room ☕",
+    "overrides": {
+      "tokens": {
+        "color.text.link": {
+          "dark": "#6CC4F0",
+          "light": "#0B5F8A"
+        },
+        "type.chatBody": {
+          "dark": {
+            "lineHeight": 26.5,
+            "size": 17
+          },
+          "light": {
+            "lineHeight": 26.5,
+            "size": 17
+          }
+        }
+      }
+    },
+    "preferences": {
+      "accent": {
+        "custom": "#B4532A"
+      },
+      "chatMinimap": true,
+      "contrast": "standard",
+      "corners": "rounded",
+      "readability": {
+        "codeFont": "system",
+        "largerControls": false,
+        "lineSpacing": "relaxed",
+        "readingSize": "large",
+        "strongerOutlines": false,
+        "uiFont": "Atkinson Hyperlegible"
+      },
+      "scrollBars": "whenScrolling",
+      "tone": "warm",
+      "transparency": "frosted"
+    },
+    "schemaVersion": 1,
+    "updatedAt": "2026-12-01T09:30:00Z"
+  }
+}

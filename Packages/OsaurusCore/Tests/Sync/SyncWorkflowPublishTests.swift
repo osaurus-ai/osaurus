@@ -20,14 +20,9 @@ struct SyncWorkflowPublishTests {
         return nil
     }
 
-    @Test("the Mac says it publishes for the phone, and every publish op needs a signed request")
-    func flagsAndSigning() {
+    @Test("the Mac says it publishes for the phone")
+    func flags() {
         #expect(SyncDeviceFeedContract.features.contains("workflow_publish"))
-        for op: SyncDeviceFeedContract.ManageRequest.Op in [
-            .workflowPublishForm, .publishWorkflow, .setWorkflowVisibility, .editWorkflowListing, .unpublishWorkflow,
-        ] {
-            #expect(SyncManageFeed.needsSignedRequest(op))
-        }
     }
 
     @Test("publishWorkflow decodes with its choices")

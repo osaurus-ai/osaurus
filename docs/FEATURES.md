@@ -220,10 +220,10 @@ Canonical reference for all Osaurus features, their status, and documentation.
 **Runtime behavior:**
 
 - **Window-scoped warm-up** — Models are loaded and prefix-cached when a chat window opens, not at app launch. Each window warms its own model independently, using the window's agent context (system prompt, memory, tools) for the prefix cache.
-- **Smart unloading** — Server → Server Settings → Model Memory → **Unload Model** controls when a local model unloads. **Automatic** (the default) keeps it loaded while you use it and unloads it when its last chat window closes, after the **Idle Limit** (1 hour by default, counting time asleep), when another model needs the room, or under critical memory pressure. You can instead pick a fixed wait (30 seconds to 1 hour), Immediately, or Never. **Load Model While Typing** loads the selected model as you start typing when nothing else is loaded. The menu bar panel lists loaded models with their size and an Unload button, and a reload says why the model had unloaded. Idle unload never deletes downloaded models or disk KV cache entries. The yellow dot on the model chip shows a model loading.
+- **Smart unloading** — Server → Memory & Power → Model Memory → **Unload Model** controls when a local model unloads. **Automatic** (the default) keeps it loaded while you use it and unloads it when its last chat window closes, after the **Idle Limit** (1 hour by default, counting time asleep), when another model needs the room, or under critical memory pressure. You can instead pick a fixed wait (30 seconds to 1 hour), Immediately, or Never. **Load Model While Typing** loads the selected model as you start typing when nothing else is loaded. The menu bar panel lists loaded models with their size and an Unload button, and a reload says why the model had unloaded. Idle unload never deletes downloaded models or disk KV cache entries. The yellow dot on the model chip shows a model loading.
 - **Continuous batching** — `BatchEngine` shares a single forward pass across overlapping requests for the same model. Server Settings resolves its capacity from the explicit Memory Safety sequence override, explicit Concurrent Sessions value, or Memory Safety profile, in that order. Performance/Balanced automatically resolve to `2`, Safe Auto/Strict to `1`, and Continuous Batching off pins `1`. The registry hot-resizes the cached engine via vmlx's `BatchEngine.updateMaxBatchSize(_:)`.
 - **Library-managed KV cache** — vmlx-swift's `CacheCoordinator` owns KV cache geometry (paged for global attention, rotating for sliding-window, SSM state for Mamba) sized per-model. Multi-turn KV reuse, mediaSalt for VLMs, and sliding-window correctness are all handled inside the engine — osaurus configures only `modelKey`, `diskCacheDir`, and a writability fallback.
-- **Model eviction policy** — Server → Server Settings → Model Memory → **Eviction Policy**. "Strict (One Model)" keeps only one model loaded (default). "Flexible (Multi Model)" allows concurrent models for high-RAM systems. `/health` exposes additive `resident_models[]` diagnostics with in-flight counts and idle-unload timing for each loaded model.
+- **Model eviction policy** — Server → Memory & Power → Model Memory → **Eviction Policy**. "Strict (One Model)" keeps only one model loaded (default). "Flexible (Multi Model)" allows concurrent models for high-RAM systems. `/health` exposes additive `resident_models[]` diagnostics with in-flight counts and idle-unload timing for each loaded model.
 
 **Configuration:**
 
@@ -509,6 +509,8 @@ This command bridge is for external clients connecting to Osaurus. If Server > N
 - `Views/Settings/ConfigurationView.swift` — General → Appearance (**Theme**, **Appearance**, **Text Size**)
 - `Views/Settings/ThemesView.swift`, `ThemeEditorSheet.swift` — The Themes page, editor and JSON editor
 - `Views/DesignSystem/SettingsThemeKit.swift` — Swatch picker, font picker, theme preview, card hero and JSON editor kit pieces
+- `Views/Settings/ThemeStoreViews.swift` — Theme preview in the store review, and the Install Theme sheet with live preview
+- `Services/Template/WorkflowShareService.swift` — `shareTheme`: signs a theme as a `kind: "theme"` template and publishes it to store.osaurus.ai
 
 **Features:**
 
@@ -518,6 +520,7 @@ This command bridge is for external clients connecting to Osaurus. If Server > N
 - Editor: accent swatches or any custom color (solved for contrast), tone, contrast, corners, and readability (reading size, line spacing, interface and code fonts, stronger outlines, larger controls) with a live preview
 - JSON editing for per-token overrides, validated against safe ranges with line-numbered findings
 - Classic custom themes convert once on upgrade and the active one stays active
+- Publish a theme to store.osaurus.ai (signed with an Osaurus ID, Public / Unlisted / Password, screenshots, review, versions, take down); install one from the store with a live preview first
 
 ---
 

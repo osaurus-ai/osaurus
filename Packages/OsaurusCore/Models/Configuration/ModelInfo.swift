@@ -421,30 +421,36 @@ extension ModelInfo {
     }
 
     private static func extractContextLength(from config: [String: Any]) -> Int? {
-        // Try various keys used by different models
-        let contextKeys = [
+        // Check full-context keys at top-level and inside `text_config` BEFORE falling back to
+        // `sliding_window`, so VLM configs with a top-level `sliding_window` and nested
+        // `text_config.max_position_embeddings` do not under-report context length.
+        let fullContextKeys = [
             "max_position_embeddings",
             "max_seq_len",
             "max_sequence_length",
             "n_positions",
             "seq_length",
             "context_length",
-            "sliding_window",
         ]
+        let textConfig = config["text_config"] as? [String: Any]
 
-        for key in contextKeys {
+        for key in fullContextKeys {
             if let value = config[key] as? Int {
                 return value
             }
         }
-
-        // Check text_config for VLM models
-        if let textConfig = config["text_config"] as? [String: Any] {
-            for key in contextKeys {
+        if let textConfig {
+            for key in fullContextKeys {
                 if let value = textConfig[key] as? Int {
                     return value
                 }
             }
+        }
+        if let value = config["sliding_window"] as? Int {
+            return value
+        }
+        if let value = textConfig?["sliding_window"] as? Int {
+            return value
         }
 
         return nil

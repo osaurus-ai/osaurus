@@ -60,10 +60,13 @@ struct ConfigApplyOptions: Sendable, Equatable {
     /// Register an MCP server whose secret reference does not resolve, with
     /// the secret keys pending, instead of refusing to add it.
     var registerWithUnresolvedSecrets = false
+    /// How `agents[].quick_actions` lands. Chat applies only add.
+    var quickActions: ConfigQuickActionsMode = .exact
 
     static let `default` = ConfigApplyOptions()
+    static let chat = ConfigApplyOptions(quickActions: .addOnly)
     static let bundleImport = ConfigApplyOptions(
-        keepUnregisteredTools: true, registerWithUnresolvedSecrets: true)
+        keepUnregisteredTools: true, registerWithUnresolvedSecrets: true, quickActions: .keepExisting)
 }
 
 enum ConfigApplier {
@@ -594,22 +597,25 @@ enum ConfigApplier {
                         message: outcome.notes.isEmpty ? nil : outcome.notes.joined(separator: " "))
                 } else {
                     // The live chat can have a selected model without any
-                    // persisted default (for example on first launch). Carry
-                    // that model into the worker instead of creating a target
-                    // that disappears from the next turn's runnable pool.
+                    // persisted default (for example on first launch). Start
+                    // the worker on that model instead of creating a target
+                    // that disappears from the next turn's runnable pool. It
+                    // is not a setting anyone made, so it never locks.
                     let chatModel = ChatExecutionContext.currentChatSessionBox?.session?
                         .selectedModel?.trimmingCharacters(in: .whitespacesAndNewlines)
                     var agent = AgentManager.shared.create(
                         name: entry.name,
                         description: entry.description ?? "",
                         systemPrompt: entry.systemPrompt ?? "",
-                        defaultModel: entry.model.valueOrNil
-                            ?? (chatModel?.isEmpty == false ? chatModel : nil)
-                            ?? AgentManager.shared.orchestratorModelForNewAgents(),
+                        defaultModel: entry.model.valueOrNil,
                         temperature: entry.temperature.valueOrNil.map(Float.init),
                         maxTokens: entry.maxTokens.valueOrNil
                     )
                     matchedIds.insert(agent.id)
+                    if agent.defaultModel == nil {
+                        agent.lastUsedModel = (chatModel?.isEmpty == false ? chatModel : nil)
+                            ?? AgentManager.shared.orchestratorModelForNewAgents()
+                    }
                     let outcome = patch(&agent, from: entry, options: options, preparedFolder: preparedFolder)
                     AgentManager.shared.update(agent)
                     applyRelay(entry.capabilities?.relayEnabled, to: agent.id)
@@ -752,6 +758,12 @@ enum ConfigApplier {
         return nil
     }
 
+    /// Osaurus for Windows says the same: `model_locked` predates the rule
+    /// that a set model is always the agent's only model.
+    static let unlockedModelNote =
+        "model_locked: false isn't applied: an agent with a model always runs on it. Leave out `model` "
+        + "(or set it to null) to choose the model in each chat."
+
     struct DraftPatchError: Error {
         let message: String
     }
@@ -794,14 +806,28 @@ enum ConfigApplier {
             let avatar = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             agent.avatar = AgentMascot(storedID: avatar)?.rawValue
         }
-        if entry.model.isSpecified { agent.defaultModel = entry.model.valueOrNil }
-        if let locked = entry.modelLocked { agent.modelLocked = locked }
+        if entry.model.isSpecified, agent.defaultModel != entry.model.valueOrNil {
+            agent.defaultModel = entry.model.valueOrNil
+            agent.lastUsedModel = nil
+        }
+        if entry.modelLocked == false, agent.defaultModel != nil { outcome.notes.append(unlockedModelNote) }
         if entry.temperature.isSpecified {
             agent.temperature = entry.temperature.valueOrNil.map(Float.init)
         }
         if entry.maxTokens.isSpecified { agent.maxTokens = entry.maxTokens.valueOrNil }
         if let show = entry.showResponseMetrics { agent.settings.showResponseMetrics = show }
         if let on = entry.followUpSuggestions { agent.settings.followUp.enabled = on }
+        if let entries = entry.quickActions,
+            let resolution = ConfigQuickActions.resolve(entries, for: agent, mode: options.quickActions)
+        {
+            outcome.notes.append(contentsOf: resolution.notes)
+            if options.quickActions == .addOnly,
+                let report = ConfigQuickActions.addedReport(resolution, existing: agent.ownQuickActions)
+            {
+                outcome.notes.append(report)
+            }
+            ConfigQuickActions.apply(resolution, to: &agent)
+        }
         if entry.generationSettings.isSpecified {
             agent.generationSettings = entry.generationSettings.valueOrNil
         }
