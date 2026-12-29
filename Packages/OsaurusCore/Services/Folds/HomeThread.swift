@@ -28,7 +28,7 @@ final class HomeThread: ObservableObject {
 
     init(
         conversation: HomeConversation, model: String, contextWindow: Int, pass: FoldPass, recall: any FoldRecallProvider,
-        attachments: FoldAttachmentStore = FoldAttachmentStore()
+        attachments: FoldAttachmentStore = FoldAttachmentStore(), mayFold: @escaping () -> Bool = { true }
     ) {
         self.conversation = conversation
         self.model = model
@@ -36,6 +36,7 @@ final class HomeThread: ObservableObject {
         self.recall = recall
         self.attachments = attachments
         background = BackgroundFold(conversation: conversation, pass: pass)
+        background.mayFold = mayFold
         attached = attachments.load(conversation.id)
         folds = conversation.state.folds
         Self.known[conversation.id] = conversation.state.topics
@@ -53,7 +54,7 @@ final class HomeThread: ObservableObject {
     }
 
     /// Nil when the bundled runtime config is missing.
-    convenience init?(id: UUID, model: String, contextWindow: Int) {
+    convenience init?(id: UUID, model: String, contextWindow: Int, mayFold: @escaping () -> Bool) {
         guard let config = AgentModeRuntimeConfig.bundled?.folds else { return nil }
         self.init(
             conversation: HomeConversation(
@@ -62,7 +63,7 @@ final class HomeThread: ObservableObject {
             pass: FoldPass(
                 writer: ChatModelFoldWriter(model: model),
                 episodes: HomeEpisodes(memory: MemoryFoldEpisodes(agentId: Agent.defaultId.uuidString, model: model))),
-            recall: EmbeddingFoldRecall())
+            recall: EmbeddingFoldRecall(), mayFold: mayFold)
     }
 
     deinit { idleCheck?.cancel() }
@@ -117,14 +118,17 @@ final class HomeThread: ObservableObject {
         checkForIdle()
     }
 
-    /// Folds while the user is away, once per absence.
+    /// Folds while the user is away, once per absence. While the model may not
+    /// write folds, it keeps checking.
     private func checkForIdle() {
         guard idleCheck == nil, let idle = AgentModeRuntimeConfig.bundled?.idle else { return }
         idleCheck = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(idle.checkSeconds))
                 guard let self, !Task.isCancelled else { return }
-                guard !self.isTurnRunning, CapabilityIndexIdleRebuilder.isIdle(for: idle.thresholdSeconds) else { continue }
+                guard !self.isTurnRunning, self.background.mayFold(),
+                    CapabilityIndexIdleRebuilder.isIdle(for: idle.thresholdSeconds)
+                else { continue }
                 if await self.background.userAway() { self.publish() }
                 self.idleCheck = nil
                 return

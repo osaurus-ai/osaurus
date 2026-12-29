@@ -334,6 +334,22 @@ The whole note, verbatim.
 > - Wrap every run so the Mac cannot sleep.
 > - Spend cap $75. Tell me when it passes $60.
 
+## After the Stage 5 report (sent Dec 29, 8:47 AM UTC-8)
+
+The whole note, verbatim.
+
+> Good work. Answers:
+>
+> 1. #3944: run CI once more. If a third unrelated test fails, I accept it red.
+> 2. CI limit: yes, raise it to 60 minutes, as its own small draft PR against main.
+> 3. Screenshots stay out of the repository and the PRs. AGENTS.md stands.
+> 4. Memory stays shared between the modes. That is what the spec says.
+> 5. 34/40 late recall is accepted for the beta. Record it as a known limit, along with a wrong answer being folded in as a decision.
+> 6. Provider not connected: fold passes wait until it is. They never run on the on-device fallback model. Add a test.
+> 7. Hostile-input cases run before the Beta label comes off. The beta limits stay until then.
+>
+> Also add the stalling test from main to #3922. Then stop.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.

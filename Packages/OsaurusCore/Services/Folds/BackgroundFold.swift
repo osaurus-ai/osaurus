@@ -21,6 +21,10 @@ final class BackgroundFold {
         case exhausted
     }
 
+    /// Whether the conversation's model may write folds now. While it may not,
+    /// passes wait and the history stays as it is.
+    var mayFold: () -> Bool = { true }
+
     private let conversation: HomeConversation
     private let pass: FoldPass
     private var prepared: FoldPass.Prepared?
@@ -60,7 +64,7 @@ final class BackgroundFold {
         let started = ContinuousClock.now
         isTurnRunning = true
         work?.cancel()
-        guard conversation.foldIsDue else { return [] }
+        guard conversation.foldIsDue, mayFold() else { return [] }
         let budget = conversation.budget
         guard conversation.historyTokens >= budget.historyTokens else {
             guard progress != .writing || prepared?.problem != nil else { return [] }
@@ -97,7 +101,7 @@ final class BackgroundFold {
         await work?.value
         start(from: conversation.budget.idleWaterTokens, isAway: true)
         await work?.value
-        guard !isTurnRunning else { return false }
+        guard !isTurnRunning, mayFold() else { return false }
         let isDue = conversation.historyTokens >= conversation.budget.idleWaterTokens
         let record = isDue ? apply(trigger: .idle, now: now) : nil
         return FoldPass.idleRebuild(conversation) || record != nil
@@ -112,7 +116,7 @@ final class BackgroundFold {
     // MARK: Work
 
     private func start(from mark: Int, isAway: Bool) {
-        guard !isTurnRunning, !isPreparing, conversation.historyTokens >= mark else { return }
+        guard !isTurnRunning, !isPreparing, conversation.historyTokens >= mark, mayFold() else { return }
         if let base = prepared?.base, base != conversation.state { discard() }
         guard progress != .enough else { return }
         // A due pass always gets another try while the user is away.
@@ -137,7 +141,7 @@ final class BackgroundFold {
             secondsWriting += (ContinuousClock.now - started) / .seconds(1)
             if !Task.isCancelled { work = nil }
         }
-        while !Task.isCancelled {
+        while !Task.isCancelled, mayFold() {
             let current = pass.foldingResults(prepared ?? pass.prepare(conversation), of: conversation, isAway: isAway)
             prepared = current
             if pass.isEnough(current, for: conversation, isAway: isAway) {
@@ -157,7 +161,7 @@ final class BackgroundFold {
             } catch {
                 if Task.isCancelled || error is CancellationError {
                     cancelledCalls += 1
-                } else if prepared?.id == current.id {
+                } else if prepared?.id == current.id, mayFold() {
                     prepared?.problem = "no usable fold: \(error)"
                     failedAt = conversation.historyTokens
                 }

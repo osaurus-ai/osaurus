@@ -4015,7 +4015,9 @@ final class ChatSession: ObservableObject {
         let window = AgentLoopBudget.resolveContextWindowSync(modelId: model, agentContextLengthCap: cap)
         if let homeThread, homeThread.model == model, homeThread.contextWindow == window { return }
         homeThread?.stop()
-        homeThread = sessionId.flatMap { HomeThread(id: $0, model: model, contextWindow: window) }
+        homeThread = sessionId.flatMap {
+            HomeThread(id: $0, model: model, contextWindow: window) { [weak self] in self?.mayFold(with: model) ?? false }
+        }
         // A new fold, or a topic opened or closed, changes which turns show.
         homeThreadChanges = homeThread.map { thread in
             thread.$folds.map { _ in }
@@ -4032,6 +4034,17 @@ final class ChatSession: ObservableObject {
     }
 
     private var homeThreadChanges: AnyCancellable?
+
+    /// Not on a model that only stands in for the chosen one.
+    func mayFold(with model: String) -> Bool {
+        let choice = FoldModelChoice(
+            picked: lastManualModelSelection, preferred: AgentManager.shared.effectiveModel(for: Agent.defaultId),
+            saved: restoredWindowModelSelection)
+        return choice.mayFold(with: model, isOnDevice: isLocalChatModel(model)) { id in
+            isLocalChatModel(id) || pickerItems.contains { $0.id == id && $0.source == .foundation }
+                || RemoteProviderManager.shared.connectedServices().contains { $0.handles(requestedModel: id) }
+        }
+    }
 
     /// Prices what `withAgentMode` sends. Every other chat composes as it is.
     private static func withCapabilityExposure<T>(for agentId: UUID, _ compose: () -> T) -> T {

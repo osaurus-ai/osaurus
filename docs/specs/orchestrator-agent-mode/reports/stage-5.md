@@ -222,16 +222,32 @@ This stage's own CI state is in its PR description.
 ## Known limits
 
 - **Memory is shared between the modes.** Something said in a router chat can come up in the agent mode conversation.
-- **If the chosen provider isn't connected,** the app falls back to Apple's small on-device model. After 5 idle minutes, a fold pass would then run on that model with a much smaller budget. This was seen as a risk and not tested.
+- **Recall drops late in a very long conversation:** 34/40 in the last quarter of the soak, against 34/34 in the first. Accepted for the beta.
+- **A wrong answer can be folded in as a decision.** The fold then states it as settled, and later answers may rely on it. The original turns are kept.
+- **If the chosen provider isn't connected,** folds wait, but the app still falls back to another model for replies. A message sent then carries the whole unfolded history, so in a long conversation it may not fit a small model such as Foundation and can fail. This comes from reading the code and was not tested.
 - **Provisional:** every fold budget and mark, the joined stub limit, and the recall target. None is fitted.
 - **Local rows** are deferred by the owner.
 - **The live router suites were not run again.** The byte-level router tests pass.
 
-## What you must decide, shortest first
+## The owner's answers, Dec 29
 
-1. **Can CI's 45-minute test limit go up?** The job is within 2 to 4 minutes of it. I suggest 60.
-2. **May the screenshots go into the repository or the PR?** I kept them out.
-3. **Should memory stay shared between the two modes?** I left it shared. "Kept separately" in the flag's line is about conversations only.
-4. **Is 34/40 recall late in a very long conversation good enough for a beta?** I think so, since nothing is lost and it takes hundreds of exchanges to get there. The next step would be fewer topic names per subject.
-5. **What should happen when the provider isn't connected?** I suggest that fold passes wait until it is.
-6. **When do the hostile-input cases run?** They need a separate macOS user or a VM. I suggest before the beta label comes off.
+| Question | Answer |
+| --- | --- |
+| CI's 45-minute test limit | 60 minutes, in its own draft PR: [#3946](https://github.com/osaurus-ai/osaurus/pull/3946) |
+| Screenshots | stay out of the repository and the PRs |
+| Memory | stays shared between the modes |
+| Late recall of 34/40 | accepted for the beta, as a known limit |
+| Provider not connected | fold passes wait. Built, see below |
+| Hostile-input cases | run before the Beta label comes off. The beta limits stay until then |
+| This PR's CI | one more run. If a third unrelated test fails, it is accepted red |
+
+The stalling test is added to [#3922](https://github.com/osaurus-ai/osaurus/issues/3922#issuecomment-8193316173).
+
+### Fold passes wait for the chosen model
+
+- **When they wait:** while the chosen model can't be reached, or while the picker shows another model in its place. Nothing is folded then, not even at the full budget. Folding goes on once the model is back.
+- **Which model counts as chosen:** the one picked by hand in this chat, or else the Orchestrator's own model. The model a chat was saved with counts too, but never Foundation, because it may have been saved while Foundation was standing in.
+- **Foundation folds only if the user chose it.**
+- **A call cut off by a lost connection** is tried again when the provider is back. The history doesn't have to grow first.
+- **Tests:** 4 new ones, in `FoldModelChoiceTests`. The fold, agent mode, and router byte tests pass (531 tests). The full suite was not run again on this Mac. CI runs it.
+- **Not checked in the running app.** The tests use a fake provider.

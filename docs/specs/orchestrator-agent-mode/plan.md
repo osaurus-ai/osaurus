@@ -92,13 +92,17 @@ The owner updated the spec the same way. That copy is not in the repository yet:
 
 - The Orchestrator gets no Mail, Messages, or Shortcuts tools in agent mode. This replaces spec decision 10 for those three.
 - Every configuration change shows the approval card, and nothing can turn that off.
-- The hostile-input cases stay skipped.
+- The hostile-input cases stay skipped for now. They run before the Beta label comes off, and the beta limits stay until then (owner, Dec 29).
 
 **Folds.**
 
 - The pieces of one topic are joined into a single fold when a pass is applied, so a topic has one fold and one stub. This moves the merging of stubs from the idle rebuild (KV contract, rule 10) into the pass. The pass still invalidates the cache once, but from the topic's first turn.
 - Background calls stay at 1,000 tokens. One soak, reported whatever it shows.
 - The reminder stays removed.
+- Fold passes wait while the chosen model's provider isn't connected. They never run on a model that only stands in for it (owner, Dec 29).
+- Late recall of 34/40 is accepted for the beta as a known limit (owner, Dec 29).
+
+**Also decided Dec 29:** memory stays shared between the modes, as the spec says. Screenshots stay out of the repository and the PRs.
 
 **Stage 5 is built** and reads PARTIAL. See [reports/stage-5.md](reports/stage-5.md). Older lines in this plan that say it is not started are out of date.
 
