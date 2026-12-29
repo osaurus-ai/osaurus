@@ -4624,7 +4624,7 @@ public struct IdentityRotation: Equatable, Hashable {
     public var rotated: [String]
     /**
      * Conversations owned by others that the old identity left. Their owners have to invite
-     * the new user key.
+     * the new user key. Also conversations this device could change nothing in: a device signed out is still in them until someone else there removes it.
      */
     public var left: [String]
 
@@ -4639,7 +4639,7 @@ public struct IdentityRotation: Equatable, Hashable {
          */rotated: [String], 
         /**
          * Conversations owned by others that the old identity left. Their owners have to invite
-         * the new user key.
+         * the new user key. Also conversations this device could change nothing in: a device signed out is still in them until someone else there removes it.
          */left: [String]) {
         self.user = user
         self.rotated = rotated

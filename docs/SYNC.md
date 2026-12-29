@@ -654,6 +654,14 @@ From osaurus-sync 0.2.0-beta.8:
   static libraries must come from the same release. Protocol (1), store (8) and view (4) versions
   are unchanged, so beta.3 through beta.8 open each other's data and sync together.
 
+From osaurus-sync 0.2.0-beta.10 (includes beta.9):
+
+- **Fixes in the core.** Joining, removing and syncing devices, catching up after a pause, and search. No new
+  calls, and the Swift interface is unchanged.
+- **Versions.** The view version is 5 (was 4): the first launch rebuilds the chat views and the search index once,
+  from what this device already holds. API (8), protocol (1) and store (8) versions are unchanged, so beta.3
+  through beta.10 open each other's data and sync together.
+
 ## Recovery phrase
 
 The sync identity's 24-word phrase can come from the Osaurus wallet, so the Osaurus recovery
