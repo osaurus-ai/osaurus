@@ -6,6 +6,7 @@
 //  until they turn it on here.
 //
 
+import Combine
 import SwiftUI
 
 struct AgentModeSection: View {
