@@ -100,7 +100,7 @@ The owner updated the spec the same way. That copy is not in the repository yet:
 - Background calls stay at 1,000 tokens. One soak, reported whatever it shows.
 - The reminder stays removed.
 
-**Stage 5 is started.** Older lines in this plan that say it is not are out of date.
+**Stage 5 is built** and reads PARTIAL. See [reports/stage-5.md](reports/stage-5.md). Older lines in this plan that say it is not started are out of date.
 
 ## Run rules (summary of standing-rules.md)
 

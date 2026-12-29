@@ -1,5 +1,28 @@
 # Run summary: Orchestrator agent mode, unattended run
 
+**Dec 29: Stage 5 is done and reads PARTIAL. The run stops here, as you asked.** Agent mode is built behind a Beta flag that is off by default. Details are in `stage-5.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.
+
+- **`main` is merged into every branch of the stack.** CI is green on all eight PRs that were open. Two needed a second run, one of them because CI's 45-minute limit cut it off.
+- **A topic now has exactly one fold,** against about 1.9 before.
+- **Recall late in a long conversation:** 34/40 in the last quarter, against 30/40 in the soak before. It still drops past the provisional tolerance. No fact is lost.
+- **Waits during use:** 0.31 seconds at most.
+- **Beta limits:** no Mail, Messages, or Shortcuts tools, and a card for every configuration change. The hostile-input cases stay skipped.
+- **The UI was checked in a real build** on a throwaway root. Five faults were found that way and fixed.
+- **With the flag off,** the same chat sent the same requests and wrote the same files as `main`. The capability index does not run.
+- **Tests:** 17,598 run one at a time, 2 failures, both waiting for file-change reports that this Mac isn't delivering. One more test, from `main`, can wait forever on a busy Mac. It was run alone and passed.
+- **Spend** is $46.47 of the $75 cap. $60 has not been passed.
+
+**What you must decide, shortest first:**
+
+1. Whether CI's 45-minute test limit goes up.
+2. Whether the screenshots may go into the repository or the PR.
+3. Whether memory stays shared between the two modes.
+4. Whether late recall of 34/40 is good enough for a beta.
+5. What fold passes do when the chosen provider isn't connected.
+6. When the hostile-input cases run.
+
+A held-out set and the local lane are still needed before any gate can count.
+
 **Dec 28, evening: the second Stage 4 follow-up is done and reads PARTIAL. The run stops here, as you asked. Stage 5 is not started.** Details are in `stage-4-followup-2.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.
 
 - **Waits during use are gone in the soak.** The background pass is built. The longest wait was 0.59 seconds, against 434 before.
