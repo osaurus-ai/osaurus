@@ -231,19 +231,10 @@ enum AssignedMenuAppearance { case catalog, chatContext }
 private struct AssignedMenuAppearanceKey: EnvironmentKey {
     static let defaultValue = AssignedMenuAppearance.chatContext
 }
-private struct AssignedMenuTrimsEdgeSeparatorsKey: EnvironmentKey {
-    static let defaultValue = false
-}
 extension EnvironmentValues {
     var assignedMenuAppearance: AssignedMenuAppearance {
         get { self[AssignedMenuAppearanceKey.self] }
         set { self[AssignedMenuAppearanceKey.self] = newValue }
-    }
-    /// Opt-in per menu: skip separators before the first and after the last
-    /// visible item, which a leading or trailing `Section` always adds.
-    var assignedMenuTrimsEdgeSeparators: Bool {
-        get { self[AssignedMenuTrimsEdgeSeparatorsKey.self] }
-        set { self[AssignedMenuTrimsEdgeSeparatorsKey.self] = newValue }
     }
 }
 
@@ -463,8 +454,7 @@ struct AssignedActionMenuInput: View {
             view.nativeMenu = nativeMenu
             view.makeMenuContent = { [weak view] menu in
                 AnyView(AssignedMenuSurface(content: AssignedNativeMenuItems(
-                    menu: menu, dismiss: { view?.dismissAll() },
-                    trimsEdgeSeparators: environment.assignedMenuTrimsEdgeSeparators))
+                    menu: menu, dismiss: { view?.dismissAll() }))
                     // A new panel must own its focus environment. Copy only the
                     // content values it needs, as the native Picker adapter does.
                     .environment(\.theme, environment.theme)
@@ -615,7 +605,6 @@ struct AssignedNativeMenuItems: View {
     @Environment(\.assignedMenuAppearance) private var appearance
     let menu: NSMenu
     let dismiss: @MainActor @Sendable () -> Void
-    var trimsEdgeSeparators = false
     @Environment(\.theme) private var theme
     @Environment(\.assignedMenuScrollTo) private var scrollTo
     @FocusState private var focused: Int?
@@ -632,17 +621,25 @@ struct AssignedNativeMenuItems: View {
             VStack(alignment: .leading, spacing: theme.space.s0) { menuRows }
         }
     }
-    /// Indices of separators before the first and after the last visible
-    /// non-separator item.
-    static func edgeSeparatorIndices(_ items: [NSMenuItem]) -> Set<Int> {
+    /// Separators a menu never draws: those before the first and after the
+    /// last visible item (a leading or trailing `Section` adds them), and
+    /// every one but the first of a run. Rules only sit between items.
+    static func redundantSeparatorIndices(_ items: [NSMenuItem]) -> Set<Int> {
         let content = items.indices.filter { !items[$0].isHidden && !items[$0].isSeparatorItem }
         guard let first = content.first, let last = content.last else {
             return Set(items.indices.filter { items[$0].isSeparatorItem })
         }
-        return Set(items.indices.filter { items[$0].isSeparatorItem && ($0 < first || $0 > last) })
+        var result = Set<Int>()
+        var previousWasSeparator = false
+        for index in items.indices where !items[index].isHidden {
+            guard items[index].isSeparatorItem else { previousWasSeparator = false; continue }
+            if index < first || index > last || previousWasSeparator { result.insert(index) }
+            previousWasSeparator = true
+        }
+        return result
     }
     @ViewBuilder private var menuRows: some View {
-            let trimmed = trimsEdgeSeparators ? Self.edgeSeparatorIndices(menu.items) : []
+            let trimmed = Self.redundantSeparatorIndices(menu.items)
             ForEach(Array(menu.items.enumerated()), id: \.offset) { index, item in
                 if item.isHidden || trimmed.contains(index) { EmptyView() }
                 else if item.isSeparatorItem {

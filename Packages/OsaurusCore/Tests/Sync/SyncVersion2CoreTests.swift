@@ -398,6 +398,26 @@ struct SyncVersion2CoreTests {
             #expect(!titles.contains("This Mac was removed from your Osaurus account"))
             #expect(!SyncRemovedNotice.isShown)
             #expect(!account.removedFromAccount)
+
+            // The core won't sign it out with its chats, so the row is off; they stay readable.
+            let status = SyncStatusModel.shared
+            status.start()
+            status.refresh()
+            try await waitUntil("the page knows") { status.revoked }
+            do {
+                try await status.signOut(keepConversations: true)
+                Issue.record("the core signs a removed Mac out with its chats now: turn the row on again")
+            } catch {
+                #expect((error as? SyncError)?.code == SyncErrorCode.deviceRevoked)
+            }
+            let core = try #require(SyncService.shared.core)
+            #expect(try core.conversation(scope: notes)?.title == "Notes")
+
+            // Signing out without them works, and leaves this Mac ready to pair.
+            try await status.signOut(keepConversations: false)
+            let fresh = try #require(SyncService.shared.core)
+            #expect(try fresh.devices().contains { $0.isSelf && $0.revoked } == false)
+            #expect(try fresh.conversation(scope: notes) == nil)
             try await pc.close()
         }
     }

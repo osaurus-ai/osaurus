@@ -46,11 +46,12 @@ public struct MCPCommand: Command {
             fputs("[MCP] Using access key from \(credential.source)\n", stderr)
         } else if client.hasToken {
             fputs("[MCP] Using this command-line tool's approval from Osaurus\n", stderr)
+        } else if ProcessInfo.processInfo.environment[bridgeGrantEnvironmentKey] != nil {
+            fputs("[MCP] Using the chat turn's agent grant from Osaurus\n", stderr)
         } else {
-            fputs("[MCP] No access key or approval; relying on local loopback trust\n", stderr)
-            if workflowFilter != nil {
-                fputs("[MCP] Workflow tools need approval: run `osaurus mcp install` in Terminal once\n", stderr)
-            }
+            fputs(
+                "[MCP] No access key or approval: Osaurus will refuse the tools until you run "
+                    + "`osaurus mcp install` in Terminal once\n", stderr)
         }
         let workflowTools = workflowFilter.map {
             MCPWorkflowTools(filter: $0, client: WorkflowClient(server: client), budget: callTimeout())
@@ -290,10 +291,9 @@ public struct MCPCommand: Command {
               osaurus mcp uninstall --client NAME [--print]
 
             Runs an MCP stdio server that proxies tool discovery and calls to
-            the local Osaurus HTTP server. When Osaurus asks for a key (Expose
-            to Network, or Require Access Key for Local Admin Routes), approve
-            this command-line tool once: run `osaurus mcp install` or
-            `osaurus list` in Terminal and click Allow in Osaurus. Scripts can
+            the local Osaurus HTTP server. The MCP routes need a key, so
+            approve this command-line tool once: run `osaurus mcp install` or
+            `osaurus agent list` in Terminal and click Allow in Osaurus. Scripts can
             pass --access-key or OSAURUS_MCP_ACCESS_KEY instead.
 
             --tools limits which tools are exposed. Comma-separated names, each

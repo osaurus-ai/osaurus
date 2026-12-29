@@ -34,7 +34,7 @@ Click a task to open it:
 
 **Default** is created for you; every automation, background chat, plugin dispatch and helper runs there unless told otherwise. **Add Queue** makes another (for example *Overnight* or *Inbox*); pick it in an automation's **Queue** section. While Default is the only queue, there is nothing to choose, so the automation editor, task details, History and Insights don't show a queue at all; they show it again as soon as you add one. A queue's settings:
 
-- **Max Concurrent Tasks** (1–64; Default queue: 20): how many of its tasks run at the same time. Each agent still runs at most 5 at once. This is about work, not hardware: how many model generations run at once is Server → **Concurrent Sessions**.
+- **Max Concurrent Tasks** (1–64; Default queue: 20): how many of its tasks run at the same time. Each agent still runs at most 5 at once. This is about work, not hardware: how many model generations run at once is Server → Performance → Concurrency & Batching → **Concurrent Sessions**.
 - **Max Waiting Tasks** (0 = no limit): how many may wait for a turn. **When Full** then decides: **Refuse new tasks**, **Keep only the newest per conversation**, or **Drop the oldest waiting task**.
 - **Start Order**: **In order**, **One at a time per conversation**, or **Any order**.
 - **Paused**: holds new tasks without starting them; running ones finish.

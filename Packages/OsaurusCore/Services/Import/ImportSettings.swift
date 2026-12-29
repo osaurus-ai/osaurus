@@ -15,7 +15,6 @@ import OsaurusRepository
 protocol ImportSettingsAccess: AnyObject {
     func value(of setting: BundleSetting) -> BundleSettingValue
     func set(_ value: BundleSettingValue, for setting: BundleSetting)
-    func hasAccessKeys() -> Bool
     /// Runs the parts of `set` that restart the server. Called once the
     /// import has answered, so a live `/admin/import/apply` is not cut off
     /// by its own restart.
@@ -36,7 +35,7 @@ final class LiveImportSettings: ImportSettingsAccess {
     func value(of setting: BundleSetting) -> BundleSettingValue {
         switch setting.id {
         case .requireLocalAccessKey:
-            return .bool(LocalAPIKeyPolicy.isEnabled())
+            return .bool(true)
         case .allowedOrigins:
             // "*" is the editor's placeholder for an empty list; the server
             // never treats it as an origin.
@@ -46,8 +45,8 @@ final class LiveImportSettings: ImportSettingsAccess {
 
     func set(_ value: BundleSettingValue, for setting: BundleSetting) {
         switch (setting.id, value) {
-        case (.requireLocalAccessKey, .bool(let enabled)):
-            LocalAPIKeyPolicy.setEnabled(enabled)
+        case (.requireLocalAccessKey, .bool(true)):
+            break
         case (.allowedOrigins, .strings(let origins)):
             var settings = runtimeSettings
             settings.network.corsOrigins = origins.isEmpty ? ["*"] : origins
@@ -56,10 +55,6 @@ final class LiveImportSettings: ImportSettingsAccess {
         default:
             assertionFailure("\(setting.key) does not take \(value)")
         }
-    }
-
-    func hasAccessKeys() -> Bool {
-        !APIKeyManager.shared.listKeys().isEmpty
     }
 
     func applyDeferredChanges() async {

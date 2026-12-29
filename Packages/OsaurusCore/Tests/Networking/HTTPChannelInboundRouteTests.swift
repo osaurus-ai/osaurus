@@ -136,7 +136,7 @@ struct HTTPChannelInboundRouteTests {
 
     @Test func channelRoutesAreBearerExemptWhileOtherRoutesStayGated() async throws {
         try await withRouteFixture { server in
-            // Control: a protected route from a non-loopback-trusted caller is gated.
+            // Control: a locked route from a non-loopback-trusted caller is gated.
             let (gatedStatus, _) = try await send(server, method: "GET", path: "/agents")
             #expect(gatedStatus == 401)
 

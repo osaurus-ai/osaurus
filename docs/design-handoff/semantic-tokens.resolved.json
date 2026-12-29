@@ -540,6 +540,12 @@
       "type": "color",
       "use": "color.status.warning.foreground — Readable warning text or icon on its status surface or a neutral surface"
     },
+    "color.surface.activityHover": {
+      "dark": "#A2A09A1A",
+      "light": "#423E3A14",
+      "type": "color",
+      "use": "color.surface.activityHover — Hovered header of the Working group, tool calls and thoughts in a chat. Set apart from color.surface.hover so a theme can tune it alone."
+    },
     "color.surface.canvas": {
       "dark": "#181816FF",
       "light": "#FBFAF9FF",

@@ -38,6 +38,9 @@ final class SyncTurnStreamer {
     private var sessionId: UUID?
     private var pushed = ""
     private var pushedRevision: UInt64?
+    /// The thinking pushed so far, and its length then, so a tick with no new thinking skips joining it.
+    private var pushedReasoning = ""
+    private var pushedThinkingLength = 0
     private let progress = SyncRunProgressPublisher()
 
     /// The reply streaming now, which the chat's saves must leave out.
@@ -90,29 +93,49 @@ final class SyncTurnStreamer {
         progress.update(session)
         let last = pinned ?? session.turns.last
         if let turn, turn !== last || session.turns.last !== turn { finish() }
-        guard let last, last.role == .assistant, !last.isRemotePreview, last !== committed, !last.contentIsEmpty
+        // Opened once there is text or thinking: a reasoning model thinks first, and its thinking streams too.
+        guard let last, last.role == .assistant, !last.isRemotePreview, last !== committed,
+            !last.contentIsEmpty || !last.thinkingIsBlank
         else { return }
-        if stream == nil {
+        guard let stream else {
             // Opened off the main thread; the next tick pushes.
             open(for: last, in: session)
             return
         }
-        guard pushedRevision != last.contentRevision else { return }
-        let text = SyncHostPaths.streamableReply(last.content)
-        guard let stream, text.hasPrefix(pushed) else {
-            // Rewritten rather than extended (leak trimming): start over.
-            let rewritten = stream
-            Self.queue.async { rewritten?.abort() }
-            reset()
-            return
+        // Thinking as the saved turn carries it: this Mac's data folder paths relative, as in the text, and an
+        // ending that could still grow into one held back.
+        var reasoningDelta = ""
+        if !last.thinkingIsBlank, last.thinkingLength != pushedThinkingLength {
+            let thinking = SyncHostPaths.streamableReply(last.thinking)
+            guard thinking.hasPrefix(pushedReasoning) else {
+                // Rewritten rather than extended: start over.
+                Self.queue.async { stream.abort() }
+                reset()
+                return
+            }
+            reasoningDelta = String(thinking.dropFirst(pushedReasoning.count))
+            pushedReasoning = thinking
+            pushedThinkingLength = last.thinkingLength
         }
-        let delta = String(text.dropFirst(pushed.count))
-        pushedRevision = last.contentRevision
-        guard !delta.isEmpty else { return }
-        pushed = text
+        var delta = ""
+        if pushedRevision != last.contentRevision {
+            let text = SyncHostPaths.streamableReply(last.content)
+            guard text.hasPrefix(pushed) else {
+                // Rewritten rather than extended (leak trimming): start over.
+                Self.queue.async { stream.abort() }
+                reset()
+                return
+            }
+            delta = String(text.dropFirst(pushed.count))
+            pushedRevision = last.contentRevision
+            pushed = text
+        }
+        guard !reasoningDelta.isEmpty || !delta.isEmpty else { return }
         Self.queue.async {
             do {
-                try stream.push(delta: delta)
+                // Thinking first: in one tick it came before the answer that follows it.
+                if !reasoningDelta.isEmpty { try stream.pushReasoning(delta: reasoningDelta) }
+                if !delta.isEmpty { try stream.push(delta: delta) }
             } catch {
                 Self.log.error("stream push failed: \(error.syncLogDetail, privacy: .public)")
                 stream.abort()
@@ -162,6 +185,8 @@ final class SyncTurnStreamer {
                     self.sessionId = sessionId
                     self.pushed = ""
                     self.pushedRevision = nil
+                    self.pushedReasoning = ""
+                    self.pushedThinkingLength = 0
                     session.syncStream = self
                 case .failure(let error):
                     Self.log.error("stream open failed: \(error.syncLogDetail, privacy: .public)")
@@ -192,5 +217,7 @@ final class SyncTurnStreamer {
         sessionId = nil
         pushed = ""
         pushedRevision = nil
+        pushedReasoning = ""
+        pushedThinkingLength = 0
     }
 }

@@ -695,13 +695,13 @@ struct ServerRuntimeSettingsStoreTests {
 
             ServerRuntimeSettingsStore.invalidateSnapshot()
             let loaded = try #require(ServerRuntimeSettingsStore.load())
-            #expect(loaded.cache.liveKVCodec == .none)
+            #expect(loaded.cache.liveKVCodec == .engineSelected)
             #expect(loaded.cache.pagedKV.enabled == false)
             #expect(loaded.cache.enableSSMReDerive == true)
 
             let data = try Data(contentsOf: dir.appendingPathComponent("server-runtime.json"))
             let persisted = try JSONDecoder().decode(VMLXServerRuntimeSettings.self, from: data)
-            #expect(persisted.cache.liveKVCodec == .none)
+            #expect(persisted.cache.liveKVCodec == .engineSelected)
             #expect(persisted.cache.pagedKV.enabled == false)
             #expect(persisted.cache.enableSSMReDerive == true)
             #expect(
@@ -712,7 +712,7 @@ struct ServerRuntimeSettingsStoreTests {
 
             ServerRuntimeSettingsStore.invalidateSnapshot()
             let snapshot = ServerRuntimeSettingsStore.snapshot()
-            #expect(snapshot.cache.liveKVCodec == .none)
+            #expect(snapshot.cache.liveKVCodec == .engineSelected)
             #expect(snapshot.cache.pagedKV.enabled == false)
             #expect(snapshot.cache.enableSSMReDerive == true)
         }
@@ -729,6 +729,10 @@ struct ServerRuntimeSettingsStoreTests {
             try writeSettings(explicitNone, to: dir)
             try Data().write(
                 to: dir.appendingPathComponent(".server-runtime-cache-defaults-v2-migrated"),
+                options: [.atomic]
+            )
+            try Data().write(
+                to: dir.appendingPathComponent(".server-runtime-live-kv-codec-int8-default-v5-migrated"),
                 options: [.atomic]
             )
 
@@ -760,6 +764,10 @@ struct ServerRuntimeSettingsStoreTests {
             try writeSettings(autoMigrated, to: dir)
             try Data().write(
                 to: dir.appendingPathComponent(".server-runtime-cache-defaults-v2-migrated"),
+                options: [.atomic]
+            )
+            try Data().write(
+                to: dir.appendingPathComponent(".server-runtime-live-kv-codec-int8-default-v5-migrated"),
                 options: [.atomic]
             )
 

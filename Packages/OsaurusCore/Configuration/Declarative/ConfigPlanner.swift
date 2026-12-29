@@ -182,7 +182,9 @@ enum ConfigPlanner {
 
     /// Build the plan. Throws `ConfigPlanIssues` when the document is
     /// invalid (every issue listed at once).
-    static func plan(document: OsaurusConfigDocument, prune: Bool) throws -> ConfigPlan {
+    static func plan(
+        document: OsaurusConfigDocument, prune: Bool, quickActions: ConfigQuickActionsMode = .exact
+    ) throws -> ConfigPlan {
         let (translated, legacyNotes) = document.translatingLegacyEvents()
         var issues: [String] = []
         validate(document: translated, prune: prune, into: &issues)
@@ -211,7 +213,7 @@ enum ConfigPlanner {
             planConfigurator(section, current: current.configurator, into: &actions)
         }
         if let entries = document.agents {
-            planAgents(entries, prune: prune, into: &actions, notes: &notes)
+            planAgents(entries, prune: prune, quickActions: quickActions, into: &actions, notes: &notes)
         }
         if let name = document.activeAgent {
             planActiveAgent(name, current: current.activeAgent ?? "default", into: &actions)
@@ -1477,7 +1479,6 @@ enum ConfigPlanner {
     /// what the new agent will be able to reach.
     private static func summarizePortableSettings(_ entry: AgentEntry, into changes: inout [String]) {
         if entry.generationSettings.valueOrNil != nil { changes.append("generation_settings: configured") }
-        if entry.modelLocked == true { changes.append("model_locked: true") }
         if let show = entry.showResponseMetrics { changes.append("show_response_metrics: \(show)") }
         if entry.followUpSuggestions == false { changes.append("follow_up_suggestions: false") }
         if let avatar = entry.avatar, !avatar.isEmpty { changes.append("avatar: \(avatar)") }
@@ -1520,8 +1521,24 @@ enum ConfigPlanner {
         }
     }
 
+    /// Same resolution apply runs, so the card lists what apply does.
+    private static func diffQuickActions(
+        _ entry: AgentEntry, agent: Agent, mode: ConfigQuickActionsMode,
+        into changes: inout [String], notes: inout [String]
+    ) {
+        guard let entries = entry.quickActions,
+            let resolution = ConfigQuickActions.resolve(entries, for: agent, mode: mode)
+        else { return }
+        if let summary = ConfigQuickActions.summary(
+            resolution, existing: agent.ownQuickActions, hidden: agent.isActionBarHidden)
+        {
+            changes.append(summary)
+        }
+        notes.append(contentsOf: resolution.notes.map { "\(entry.name): \($0)" })
+    }
+
     private static func planAgents(
-        _ entries: [AgentEntry], prune: Bool,
+        _ entries: [AgentEntry], prune: Bool, quickActions: ConfigQuickActionsMode,
         into actions: inout [ConfigPlanAction], notes: inout [String]
     ) {
         let existing = AgentManager.shared.agents.filter { !$0.isBuiltIn }
@@ -1530,7 +1547,13 @@ enum ConfigPlanner {
 
         for entry in entries {
             let key = entry.name.lowercased()
-            if let agent = existing.first(where: { $0.name.lowercased() == key }) {
+            let current = existing.first(where: { $0.name.lowercased() == key })
+            if entry.modelLocked == false,
+                (entry.model.isSpecified ? entry.model.valueOrNil : current?.defaultModel) != nil
+            {
+                notes.append("\(entry.name): \(ConfigApplier.unlockedModelNote)")
+            }
+            if let agent = current {
                 matchedIds.insert(agent.id)
                 var changes: [String] = []
                 var risks: [String] = []
@@ -1541,9 +1564,6 @@ enum ConfigPlanner {
                 diff(
                     "model", desired: entry.model,
                     current: agent.defaultModel.map { ConfigField.value($0) } ?? .null, into: &changes)
-                if let locked = entry.modelLocked, locked != (agent.modelLocked == true) {
-                    changes.append("model_locked: \(agent.modelLocked == true) -> \(locked)")
-                }
                 diff(
                     "temperature", desired: entry.temperature,
                     current: agent.temperature.map { ConfigField.value(Double($0)) } ?? .null,
@@ -1560,6 +1580,7 @@ enum ConfigPlanner {
                 if let on = entry.followUpSuggestions, on != agent.settings.followUp.enabled {
                     changes.append("follow_up_suggestions: \(agent.settings.followUp.enabled) -> \(on)")
                 }
+                diffQuickActions(entry, agent: agent, mode: quickActions, into: &changes, notes: &notes)
                 if let avatar = entry.avatar?.trimmingCharacters(in: .whitespacesAndNewlines),
                     (avatar.isEmpty ? nil : avatar) != agent.avatar
                 {
@@ -1605,6 +1626,9 @@ enum ConfigPlanner {
                     }
                 }
                 summarizePortableSettings(entry, into: &changes)
+                diffQuickActions(
+                    entry, agent: AgentManager.newCustomAgentRecord(name: entry.name), mode: quickActions,
+                    into: &changes, notes: &notes)
                 diffToolApprovals(
                     entry, agentName: entry.name, currentMode: .useGlobal, currentPolicies: [:],
                     into: &changes, risks: &risks)

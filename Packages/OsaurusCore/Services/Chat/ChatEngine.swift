@@ -342,7 +342,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         let requestReasoningEffort: String? = {
             guard
                 let value = (request.generation.reasoningEffort
-                    ?? request.generation.templateKwargs?["reasoning_effort"]?.stringValue)?
+                    ?? request.generation.templateKwargs?["reasoning_effort"]?.stringValue
+                    ?? request.generation.templateKwargs?["reasoning_strength"]?.stringValue)?
                     .trimmingCharacters(in: .whitespacesAndNewlines),
                 !value.isEmpty
             else { return nil }

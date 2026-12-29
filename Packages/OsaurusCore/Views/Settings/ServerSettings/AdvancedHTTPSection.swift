@@ -2,7 +2,7 @@
 //  AdvancedHTTPSection.swift
 //  osaurus
 //
-//  Request body limits for the Server → Settings tab. Persisted to
+//  Request body limits for the Server settings pages. Persisted to
 //  `server.json` and enforced by Osaurus's HTTP pipeline (`/v1/...`
 //  endpoints and the unauthenticated pairing routes).
 //

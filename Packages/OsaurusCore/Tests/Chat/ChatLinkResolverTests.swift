@@ -415,6 +415,38 @@ struct ChatLinkResolverTests {
         #expect(spy.openedURLs.isEmpty)
     }
 
+    @Test("Mail, Calendar, Reminders and Contacts deep links open in their apps")
+    func appleAppDeepLinksOpen() throws {
+        let fx = try TempFixture()
+        defer { fx.cleanup() }
+
+        final class Spy: @unchecked Sendable {
+            var openedURLs: [URL] = []
+            var toasts: [(title: String, message: String)] = []
+        }
+
+        let spy = Spy()
+        let actions = ChatLinkHandler.Actions(
+            openURL: { url, _ in spy.openedURLs.append(url) },
+            revealInFinder: { _ in },
+            showToast: { title, message in spy.toasts.append((title, message)) },
+            knowledgeLookup: { _ in nil }
+        )
+
+        let links = [
+            "message://%3C1234@example.com%3E",
+            "ical://ekevent/ABC-123",
+            "x-apple-reminderkit://REMCDReminder/ABC-123",
+            "addressbook://ABC-123:ABPerson",
+        ]
+        for raw in links {
+            let res = ChatLinkHandler.handle(rawLink: raw, context: fx.context, actions: actions)
+            #expect(res == .openExternal(try #require(URL(string: raw))), "\(raw) should open, got \(res)")
+        }
+        #expect(spy.openedURLs.map(\.absoluteString) == links)
+        #expect(spy.toasts.isEmpty)
+    }
+
     @Test("Open failure invokes onFailure: external links toast, files reveal in Finder and toast")
     func openFailureShowsToastAndRevealsFiles() throws {
         let fx = try TempFixture()

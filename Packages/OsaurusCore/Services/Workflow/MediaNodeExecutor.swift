@@ -423,12 +423,12 @@ enum MediaNodeExecutor {
         if let budget {
             let allowed = ByteCountFormatter.string(fromByteCount: budget, countStyle: .memory)
             return WorkflowSettingBlock(
-                message: L("\(model.displayName) needs about \(peak) at its peak, but Server → Memory Safety (`\(field)`) allows \(allowed). Make fewer or smaller images, or change Memory Safety."),
-                setting: "Server → Memory Safety", kind: "memory_admission")
+                message: L("\(model.displayName) needs about \(peak) at its peak, but Server → Memory & Power → Memory Safety (`\(field)`) allows \(allowed). Make fewer or smaller images, or change Memory Safety."),
+                setting: "Server → Memory & Power → Memory Safety", kind: "memory_admission")
         }
         return WorkflowSettingBlock(
-            message: L("\(model.displayName) needs about \(peak) at its peak, which Server → Memory Safety does not allow (`\(field)`): \(message) Make fewer or smaller images, or change Memory Safety."),
-            setting: "Server → Memory Safety", kind: "memory_admission")
+            message: L("\(model.displayName) needs about \(peak) at its peak, which Server → Memory & Power → Memory Safety does not allow (`\(field)`): \(message) Make fewer or smaller images, or change Memory Safety."),
+            setting: "Server → Memory & Power → Memory Safety", kind: "memory_admission")
     }
 
     /// Who a local job runs on behalf of. When the run's latest inference

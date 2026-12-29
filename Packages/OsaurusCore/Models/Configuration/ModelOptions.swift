@@ -101,6 +101,7 @@ struct ModelReasoningCapabilities: Sendable, Equatable, Hashable {
     static func displayLabel(forEffort effort: String) -> String {
         switch effort.lowercased() {
         case "none": return L("None")
+        case "off", "no_think", "no-think": return L("Off")
         case "minimal": return L("Minimal")
         case "low": return L("Light")
         case "medium": return L("Medium")
@@ -253,6 +254,7 @@ enum ModelProfileRegistry {
         // DeepSeek-V4.1 names also match the broader DSV4 matcher; first match wins.
         DSV41ReasoningProfile.self,
         DSV4ReasoningProfile.self,
+        Hy4ReasoningProfile.self,
         Hy3ReasoningProfile.self,
         LingRuntimeProfile.self,
         ZayaThinkingProfile.self,
@@ -1007,6 +1009,50 @@ struct LagunaThinkingProfile: ModelProfile {
     ]
 
     static let thinkingOption: (id: String, inverted: Bool)? = ("disableThinking", true)
+}
+
+// MARK: - Hy4 Reasoning Profile
+
+/// Tencent Hunyuan v4 / Hy4.1-flash (`model_type=hy_v4_flash`) uses a strict
+/// `reasoning_effort` kwarg (`no_think` / `high`, defaulting to `high`) and
+/// `<think:opensource>` / `</think:opensource>` reasoning envelopes.
+struct Hy4ReasoningProfile: ModelProfile {
+    static let displayName = "Hy4 Reasoning"
+
+    static func matches(modelId: String) -> Bool {
+        let lower = modelId.lowercased()
+        return lower.contains("hy4")
+            || lower.contains("hy-v4")
+            || lower.contains("hy_v4")
+            || lower.contains("hyv4")
+            || lower.contains("hunyuan-v4")
+            || lower.contains("hunyuan_v4")
+    }
+
+    static let options: [ModelOptionDefinition] = [
+        ModelOptionDefinition(
+            id: "reasoningEffort",
+            label: L("Effort"),
+            icon: "brain",
+            kind: .segmented([
+                ModelOptionSegment(id: "none", label: L("None")),
+                ModelOptionSegment(id: "high", label: L("High")),
+            ])
+        )
+    ]
+
+    static let defaults: [String: ModelOptionValue] = [
+        "reasoningEffort": .string("high")
+    ]
+
+    static func normalizedEffort(_ value: String) -> String {
+        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "no_think", "nothink", "none", "off", "disabled", "false":
+            return "no_think"
+        default:
+            return "high"
+        }
+    }
 }
 
 // MARK: - Hy3 Reasoning Profile

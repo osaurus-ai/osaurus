@@ -28,7 +28,7 @@ struct LessonsRailButton: View {
                     Circle()
                         .fill(theme.action.primary.default.background)
                         .frame(width: theme.space.s8, height: theme.space.s8)
-                        .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.default))
+                        .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.knockout))
                         .padding(theme.space.s2)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)

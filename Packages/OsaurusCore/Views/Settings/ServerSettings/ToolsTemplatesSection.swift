@@ -2,7 +2,7 @@
 //  ToolsTemplatesSection.swift
 //  osaurus
 //
-//  Tool / template controls for the Server → Settings tab. Parser overrides
+//  Tool / template controls for the Server settings pages. Parser overrides
 //  are engine-wired through vmlx; host/tool-provider controls are persisted
 //  but remain planned until their Osaurus bridges land.
 //

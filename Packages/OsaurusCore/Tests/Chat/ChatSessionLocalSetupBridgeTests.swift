@@ -62,7 +62,7 @@ struct ChatSessionLocalSetupBridgeTests {
         let localModelId = "mlx-test/pending-local-\(UUID().uuidString)"
         let agent = Agent(name: "Bridge Test Agent \(UUID().uuidString)", autonomousExec: AutonomousExecConfig(enabled: false))
         AgentManager.shared.add(agent)
-        AgentManager.shared.updateDefaultModel(for: agent.id, model: localModelId)
+        AgentManager.shared.updateLastUsedModel(for: agent.id, model: localModelId)
         ModelManager.shared.downloadService.downloadStates[localModelId] =
             .downloading(progress: 0.4)
 
@@ -232,7 +232,7 @@ struct ChatSessionLocalSetupBridgeTests {
         // A direct assignment normally persists as a manual pick; restore the
         // pinned local default to model the stale session-only selection this
         // recovery path is designed to replace.
-        AgentManager.shared.updateDefaultModel(for: session.agentId!, model: localModelId)
+        AgentManager.shared.updateLastUsedModel(for: session.agentId!, model: localModelId)
 
         let adopted = await session.adoptOsaurusRouterModelWhileLocalSetupPending(
             maxConnectAttempts: 1,

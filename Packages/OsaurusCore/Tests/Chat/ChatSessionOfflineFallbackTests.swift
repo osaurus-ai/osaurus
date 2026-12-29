@@ -53,7 +53,7 @@ struct ChatSessionOfflineFallbackTests {
 
         let agent = Agent(name: "Offline Fallback Agent \(UUID().uuidString)", autonomousExec: AutonomousExecConfig(enabled: false))
         AgentManager.shared.add(agent)
-        AgentManager.shared.updateDefaultModel(for: agent.id, model: remote.id)
+        AgentManager.shared.updateLastUsedModel(for: agent.id, model: remote.id)
         defer { Task { _ = await AgentManager.shared.delete(id: agent.id) } }
 
         let session = ChatSession()

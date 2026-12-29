@@ -161,6 +161,7 @@ public struct ImageGenerationParameters: Sendable {
     public var previewInterval: Int?
     public var previewMaxPixel: Int
     public var adapters: [ImageAdapterParameters]
+    public var turbo: Bool?
 
     public init(
         model: String,
@@ -176,7 +177,8 @@ public struct ImageGenerationParameters: Sendable {
         batchSize: Int = 1,
         outputFormat: ImageOutputFormat = .png,
         sampler: String? = nil, scheduler: String? = nil, shift: Float? = nil,
-        previewInterval: Int? = nil, previewMaxPixel: Int = 256, adapters: [ImageAdapterParameters] = []
+        previewInterval: Int? = nil, previewMaxPixel: Int = 256, adapters: [ImageAdapterParameters] = [],
+        turbo: Bool? = nil
     ) {
         self.model = model
         self.prompt = prompt
@@ -196,6 +198,7 @@ public struct ImageGenerationParameters: Sendable {
         self.previewInterval = previewInterval
         self.previewMaxPixel = previewMaxPixel
         self.adapters = adapters
+        self.turbo = turbo
     }
 }
 
@@ -222,6 +225,7 @@ public struct ImageEditParameters: Sendable {
     public var previewInterval: Int?
     public var previewMaxPixel: Int
     public var adapters: [ImageAdapterParameters]
+    public var turbo: Bool?
 
     public init(
         model: String,
@@ -237,7 +241,8 @@ public struct ImageEditParameters: Sendable {
         seed: UInt64? = nil,
         outputFormat: ImageOutputFormat = .png,
         sampler: String? = nil, scheduler: String? = nil, shift: Float? = nil,
-        previewInterval: Int? = nil, previewMaxPixel: Int = 256, adapters: [ImageAdapterParameters] = []
+        previewInterval: Int? = nil, previewMaxPixel: Int = 256, adapters: [ImageAdapterParameters] = [],
+        turbo: Bool? = nil
     ) {
         self.model = model
         self.prompt = prompt
@@ -257,6 +262,7 @@ public struct ImageEditParameters: Sendable {
         self.previewInterval = previewInterval
         self.previewMaxPixel = previewMaxPixel
         self.adapters = adapters
+        self.turbo = turbo
     }
 }
 

@@ -185,6 +185,39 @@ struct ResponsesProviderPrivacyAndReasoningTests {
         }
     }
 
+    @Test(arguments: [
+        (deltas: [String](), expected: "{}"),
+        (deltas: [""], expected: "{}"),
+        (deltas: [#"{"mailbox":"#, #""INBOX"}"#], expected: #"{"mailbox":"INBOX"}"#),
+    ])
+    func anthropicToolUseArgumentsSurviveEmptyOrMissingInputDeltas(deltas: [String], expected: String) async throws {
+        let capture = Capture()
+        let native = RemoteAnthropicNativeStream { capture.add($0) }
+        var values = [
+            try encoded(["type": "message_start", "message": ["id": "msg_tool", "usage": ["input_tokens": 5]]]),
+            try encoded(["type": "content_block_start", "index": 0,
+                "content_block": ["type": "tool_use", "id": "toolu_1", "name": "mail_mailboxes", "input": [String: Any]()]]),
+        ]
+        for fragment in deltas {
+            values.append(try encoded(["type": "content_block_delta", "index": 0,
+                "delta": ["type": "input_json_delta", "partial_json": fragment]]))
+        }
+        values += [
+            try encoded(["type": "content_block_stop", "index": 0]),
+            try encoded(["type": "message_delta", "delta": ["stop_reason": "tool_use"], "usage": ["output_tokens": 3]]),
+            try encoded(["type": "message_stop"]),
+        ]
+        for value in values { _ = try native.consume(value) }
+        #expect(native.completed)
+        let events = capture.values.withLock { $0 }
+        let added = events.compactMap { if case .functionCallAdded(let call) = $0 { return call }; return nil }
+        #expect(added.map(\.arguments) == [expected])
+        let result = try await ResponsesGenerationResult.collect(stream(events))
+        #expect(result.completion.stopReason == "tool_calls")
+        #expect(result.completion.dispatchableFunctionCalls.map(\.name) == ["mail_mailboxes"])
+        #expect(result.completion.dispatchableFunctionCalls.map(\.arguments) == [expected])
+    }
+
     @Test @MainActor func signedBlocksSurviveBothSessionPersistenceRepresentations() throws {
         let block: JSONValue = .object(["type": .string("thinking"), "thinking": .string("actual"), "signature": .string("opaque")])
         let turn = ChatTurn(role: .assistant, content: "Answer")

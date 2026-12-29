@@ -158,5 +158,24 @@ struct InferenceActivityRegistryTests {
         #expect(counters.begins == 2)
         await registry.finish(id: id3)
         #expect(counters.ends == 2)
+
+        // Duplicate begin with the same ID refcounts instead of letting the old finish drop the new lease.
+        let dupID = UUID()
+        await registry.begin(id: dupID, modelName: "m", source: .httpAPI, sessionID: nil, phase: .loading)
+        await registry.begin(id: dupID, modelName: "m", source: .httpAPI, sessionID: nil, phase: .generating)
+        #expect(counters.begins == 3)
+        await registry.finish(id: dupID)
+        #expect(counters.ends == 2)
+        #expect(await registry.snapshot().count == 1)
+        await registry.finish(id: dupID)
+        #expect(counters.ends == 3)
+        #expect(await registry.snapshot().isEmpty)
+
+        // Idle `.unloading` entries do NOT acquire a `.latencyCritical` OS power assertion.
+        let unloadID = UUID()
+        await registry.begin(id: unloadID, modelName: "m", source: .chatUI, sessionID: nil, phase: .unloading)
+        #expect(counters.begins == 3)
+        await registry.finish(id: unloadID)
+        #expect(counters.ends == 3)
     }
 }

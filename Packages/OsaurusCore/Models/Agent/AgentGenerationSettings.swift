@@ -69,6 +69,7 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
             || templateKwargs?["enable_thinking"]?.boolValue != nil
             || templateKwargs?["thinking"]?.boolValue != nil
             || templateKwargs?["reasoning_effort"]?.stringValue != nil
+            || templateKwargs?["reasoning_strength"]?.stringValue != nil
     }
 
     var isEmpty: Bool {

@@ -5,13 +5,14 @@ Run LongMemEval against a running Osaurus server.
 Every LongMemEval question carries its own haystack, so each question gets a
 fresh agent (one memory namespace). Per question this script:
 
-  1. Creates a throwaway agent (`POST /agents`)
+  1. Creates a throwaway agent with memory on (`POST /admin/config/apply`)
   2. Ingests every haystack session through `POST /memory/ingest` with the
      session's date, so episodes and transcript carry the original timeline
   3. Reads the memory block the read path would inject (`POST /memory/context`)
   4. Asks the question through `POST /agents/{id}/run` (the composed agent
      surface, so the real gate, planner and injection run)
-  5. Deletes the agent, which drops its memory
+  5. Deletes the agent, which drops its memory (`POST /admin/config/apply`
+     with prune, after a plan confirms it deletes only that agent)
 
 Results stream to a JSONL file (one row per question) so a long run can be
 resumed; grade them with `judge_longmemeval.py`.
@@ -21,12 +22,18 @@ with `episodeRetentionDays: 0` in that profile's memory.json: LongMemEval
 sessions are dated 2023, and the consolidator prunes episodes older than the
 retention window.
 
+These routes need proof that the caller owns the Mac: set OSAURUS_API_KEY to a
+master access key, or approve the `osaurus` command once (run `osaurus agent list`
+and click Allow) so its token in <root>/cli/access-token is used. The root is
+OSAURUS_TEST_ROOT when set, otherwise ~/.osaurus.
+
 Usage:
     python scripts/benchmark/ingest_longmemeval.py --subset dev --out results/lme-dev.jsonl
 """
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -41,33 +48,85 @@ SYSTEM_PROMPT = (
 )
 
 
+def credentials() -> dict[str, str]:
+    key = os.environ.get("OSAURUS_API_KEY", "").strip()
+    if key:
+        return {"Authorization": f"Bearer {key}"}
+    root = Path(os.environ.get("OSAURUS_TEST_ROOT") or Path.home() / ".osaurus")
+    token_file = root / "cli" / "access-token"
+    try:
+        token = token_file.read_text().strip()
+    except OSError:
+        token = ""
+    if token.startswith("osc_"):
+        return {"X-Osaurus-CLI-Token": token}
+    sys.exit(
+        "No credentials: set OSAURUS_API_KEY to a master access key, or run `osaurus agent list` "
+        f"once and click Allow in Osaurus (expected a token in {token_file})."
+    )
+
+
+def config_call(client: httpx.Client, base: str, route: str, document: dict, **flags) -> dict:
+    """POST a config document (JSON text is valid YAML) to /admin/config/{plan,apply}."""
+    resp = client.post(f"{base}/admin/config/{route}", json={"yaml": json.dumps(document), **flags}, timeout=120)
+    body = resp.json() if resp.content else {}
+    if resp.status_code != 200:
+        issues = (body.get("error") or {}).get("issues") or body.get("risks") or body
+        raise RuntimeError(f"/admin/config/{route} answered {resp.status_code}: {issues}")
+    return body
+
+
+def agent_name(entry: dict) -> str:
+    return f"LongMemEval {entry['question_id']}"
+
+
 def create_agent(client: httpx.Client, base: str, entry: dict, model: str | None) -> str:
     # The question date goes in the system prompt, not the question: as in the
     # reference protocol, retrieval sees only the question itself.
-    body = {
-        "name": f"LongMemEval {entry['question_id']}",
+    name = agent_name(entry)
+    agent = {
+        "name": name,
         "description": "Temporary LongMemEval benchmark agent.",
         "system_prompt": f"{SYSTEM_PROMPT} Today is {entry['question_date']}.",
+        "capabilities": {"memory_enabled": True},
     }
     if model:
-        body["model"] = model
-    resp = client.post(f"{base}/agents", json=body, timeout=30)
-    resp.raise_for_status()
-    agent_id = resp.json()["id"]
-    # `POST /agents` creates agents with memory off; without this the run
-    # distills into nothing and measures an empty store.
-    client.patch(f"{base}/agents/{agent_id}", json={"memory_enabled": True}, timeout=30).raise_for_status()
-    settings = client.get(f"{base}/agents/{agent_id}", timeout=30).json().get("settings", {})
-    if not settings.get("memory_enabled"):
-        raise RuntimeError(f"could not enable memory on agent {agent_id}")
-    return agent_id
+        agent["model"] = model
+    result = config_call(client, base, "apply", {"agents": [agent]})
+    if result.get("status") not in ("applied", "no_changes"):
+        raise RuntimeError(f"could not create agent {name!r}: {result}")
+    listed = client.get(f"{base}/agents", timeout=30)
+    listed.raise_for_status()
+    ids = [a["id"] for a in listed.json().get("agents", []) if a.get("name") == name]
+    if len(ids) != 1:
+        raise RuntimeError(f"expected one agent named {name!r}, found {len(ids)}")
+    # Without memory on, the run distills into nothing and measures an empty store.
+    exported = next((a for a in exported_agents(client, base) if a.get("name") == name), {})
+    if not (exported.get("capabilities") or {}).get("memory_enabled"):
+        raise RuntimeError(f"memory is off on agent {name!r}")
+    return ids[0]
 
 
-def delete_agent(client: httpx.Client, base: str, agent_id: str) -> None:
+def exported_agents(client: httpx.Client, base: str) -> list[dict]:
+    export = client.get(f"{base}/admin/config/export?format=json", timeout=60)
+    export.raise_for_status()
+    return json.loads(export.json()["json"]).get("agents") or []
+
+
+def delete_agent(client: httpx.Client, base: str, name: str) -> None:
+    """Prune the agents section down to every custom agent except `name`.
+    The plan must delete exactly that one agent, or nothing is applied."""
     try:
-        client.delete(f"{base}/agents/{agent_id}", timeout=30)
-    except httpx.HTTPError as e:
-        print(f"  warning: could not delete agent {agent_id}: {e}", file=sys.stderr)
+        keep = [{"name": a["name"]} for a in exported_agents(client, base) if a.get("name") != name]
+        document = {"agents": keep}
+        plan = config_call(client, base, "plan", document, prune=True)
+        deletes = [a for a in plan.get("actions", []) if a.get("kind") == "delete"]
+        others = [a for a in plan.get("actions", []) if a.get("kind") != "delete"]
+        if [(a.get("section"), a.get("target")) for a in deletes] != [("agents", name)] or others:
+            raise RuntimeError(f"the prune plan does more than delete {name!r}: {plan.get('actions')}")
+        config_call(client, base, "apply", document, prune=True, confirm_high_risk=True)
+    except (httpx.HTTPError, RuntimeError, KeyError, ValueError) as e:
+        print(f"  warning: could not delete agent {name!r}: {e}", file=sys.stderr)
 
 
 def ingest(client: httpx.Client, base: str, agent_id: str, entry: dict, skip_extraction: bool) -> dict:
@@ -208,7 +267,7 @@ def main():
     todo = [e for e in entries if e["question_id"] not in finished]
     print(f"LongMemEval-{args.variant} {args.subset}: {len(entries)} questions, {len(todo)} to run -> {out}")
 
-    with httpx.Client() as client, open(out, "a") as sink:
+    with httpx.Client(headers=credentials()) as client, open(out, "a") as sink:
         for i, entry in enumerate(todo, 1):
             qid = entry["question_id"]
             print(f"[{i}/{len(todo)}] {qid} ({category(entry)})")
@@ -229,7 +288,7 @@ def main():
                 row["error"] = str(e)
                 print(f"  error: {e}", file=sys.stderr)
             finally:
-                delete_agent(client, args.base_url, agent_id)
+                delete_agent(client, args.base_url, agent_name(entry))
             sink.write(json.dumps(row) + "\n")
             sink.flush()
             print(f"  memory={row.get('memory_tokens')} tok, tok/s={row.get('tokens_per_second')}, "

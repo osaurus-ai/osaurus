@@ -2,7 +2,7 @@
 //  ConnectionSection.swift
 //  osaurus
 //
-//  Listening port + LAN exposure + CORS + served-model alias. Edits
+//  Listening port + who can connect + CORS + served-model alias. Edits
 //  `runtimeSettings.network` and projects port/host/CORS back into
 //  `ServerConfiguration` on save (handled by the parent's save path).
 //
@@ -16,6 +16,8 @@ struct ConnectionSection: View {
     @State private var portText: String = ""
     @State private var corsText: String = ""
     @State private var initialized: Bool = false
+
+    private var exposed: Bool { draft.network.host == "0.0.0.0" }
 
     var body: some View {
         ServerSettingsCard(
@@ -32,15 +34,18 @@ struct ConnectionSection: View {
                 defaultValue: 1337
             )
             .onChange(of: portText) { _, _ in commitPort() }
+            .settingsLandingAnchor("server.connection.port")
 
-            SettingsToggle(
-                title: "Expose to Network",
+            SettingsPickerRow(
+                title: "Who Can Connect",
                 description:
-                    "Off binds to 127.0.0.1 (this Mac only). On binds to 0.0.0.0 so phones, iPads, and other devices on your network can connect. While on, apps on this Mac need an access key too; the osaurus command asks you to allow it instead.",
-                isOn: Binding(
-                    get: { draft.network.host == "0.0.0.0" },
+                    "This Mac Only listens on 127.0.0.1. Your Network listens on 0.0.0.0 so phones, iPads, and other devices on your network can connect; apps on this Mac then need an access key too, and the osaurus command asks you to allow it instead.",
+                anchorId: "server.connection.expose",
+                selection: Binding(
+                    get: { exposed },
                     set: { draft.network.host = $0 ? "0.0.0.0" : "127.0.0.1" }
-                )
+                ),
+                options: [.init(false, "This Mac Only"), .init(true, "Your Network")]
             )
 
             SettingsTextFieldRow(
