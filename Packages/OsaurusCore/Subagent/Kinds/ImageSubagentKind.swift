@@ -47,6 +47,12 @@ struct ImageJobParams: Sendable {
     var background: String? = nil
     var task: String? = nil
     var thinkingLevel: String? = nil
+    var turbo: Bool? = nil
+    var promptOptimizer: Bool? = nil
+    var creativity: String? = nil
+    var intensity: Int? = nil
+    var complexity: Int? = nil
+    var movement: Int? = nil
     var steps: Int?
     var guidance: Float?
     var strength: Float?
@@ -289,7 +295,14 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
             // Tool artifact enrichment currently displays one media
             // artifact per call; never bill for hidden variants.
             count: 1,
-            format: .png
+            format: .png,
+            turbo: params.turbo,
+            strength: params.strength.map(Double.init),
+            promptOptimizer: params.promptOptimizer,
+            creativity: params.creativity,
+            intensity: params.intensity,
+            complexity: params.complexity,
+            movement: params.movement
         )
     }
 

@@ -221,54 +221,6 @@ public final class ConfigApprovalQueue: ObservableObject {
         }
     }
 
-    /// Answers a plan from the paired phone. False when the id is not a
-    /// pending phone plan: already answered, timed out, or never the phone's.
-    public func resolveFromPairedPhone(id: UUID, apply: Bool) -> Bool {
-        guard pending.contains(where: { $0.id == id && $0.fromPairedPhone }) else { return false }
-        resolve(
-            id: id,
-            outcome: apply ? .approved : .denied,
-            attention: AttentionResolution(
-                outcome: apply ? .approved : .denied,
-                surface: .phone,
-                decidedBy: .ownerDevice(L("Your other device"))
-            )
-        )
-        return true
-    }
-
-    static let phoneDiffLimitBytes = 4096
-    static let phoneDiffTruncationMarker = "\n… (diff truncated; open Osaurus on the Mac for the rest)"
-
-    /// The card's diff for the phone list, cut on a line boundary at 4 KB.
-    static func phoneDiffText(_ diff: String) -> String {
-        guard diff.utf8.count > phoneDiffLimitBytes else { return diff }
-        let budget = phoneDiffLimitBytes - phoneDiffTruncationMarker.utf8.count
-        var kept = ""
-        var used = 0
-        for line in diff.split(separator: "\n", omittingEmptySubsequences: false) {
-            let cost = line.utf8.count + (kept.isEmpty ? 0 : 1)
-            if used + cost > budget { break }
-            kept += (kept.isEmpty ? "" : "\n") + line
-            used += cost
-        }
-        return kept + phoneDiffTruncationMarker
-    }
-
-    /// The phone's pending plans as `GET /config/approvals` JSON.
-    public func pairedPhoneListJSON() -> Data {
-        let rows: [[String: Any]] = pending.filter(\.fromPairedPhone).map { request in
-            var row = request.plan.payload()
-            row["id"] = request.id.uuidString
-            row["prune"] = request.prune
-            row["summary"] = request.plan.summaryText()
-            if let diff = request.plan.diffText { row["diffText"] = Self.phoneDiffText(diff) }
-            return row
-        }
-        return (try? JSONSerialization.data(withJSONObject: ["approvals": rows], options: [.sortedKeys]))
-            ?? Data(#"{"approvals":[]}"#.utf8)
-    }
-
     /// Deny + clear every pending approval (chat teardown, Stop).
     public func cancelAll() {
         let affected = pending

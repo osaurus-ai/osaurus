@@ -116,8 +116,7 @@ public actor OsaurusServer: Sendable {
                             apiKeyValidatorProvider: { validatorSnapshot.value() },
                             eventLoop: channel.eventLoop,
                             trustLoopback: trustLoopback,
-                            responseEncryptor: responseEncryptor,
-                            pairingRetiredProvider: { !MobilePairingService.isLegacyPhonePaired() }
+                            responseEncryptor: responseEncryptor
                         ),
                     ])
                 }

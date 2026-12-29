@@ -45,7 +45,7 @@ struct AgentPickerAvatar: View {
                     Circle()
                         .fill(presence.agentPickerIndicatorColor(theme: theme, enabled: enabled))
                         .frame(width: theme.space.s8, height: theme.space.s8)
-                        .overlay(Circle().strokeBorder(theme.surface.raised, lineWidth: theme.stroke.default))
+                        .overlay(Circle().strokeBorder(theme.surface.raised, lineWidth: theme.stroke.knockout))
                         .offset(x: theme.space.s2, y: theme.space.s2)
                         .help(presenceHelp ?? "")
                 }

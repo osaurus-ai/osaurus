@@ -1,10 +1,237 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"go.mau.fi/whatsmeow/store"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 )
+
+// newCapturingBridge returns a bridge whose notifications land in a buffer,
+// plus a reader that decodes them as {method, params} pairs.
+func newCapturingBridge() (*bridge, func() []map[string]any) {
+	var buf bytes.Buffer
+	writer := &stdioWriter{out: bufio.NewWriter(&buf)}
+	read := func() []map[string]any {
+		writer.mu.Lock()
+		defer writer.mu.Unlock()
+		var lines []map[string]any
+		for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+			if line == "" {
+				continue
+			}
+			var payload map[string]any
+			if err := json.Unmarshal([]byte(line), &payload); err == nil {
+				lines = append(lines, payload)
+			}
+		}
+		return lines
+	}
+	return &bridge{writer: writer}, read
+}
+
+func notificationsNamed(lines []map[string]any, method string) []map[string]any {
+	var matched []map[string]any
+	for _, line := range lines {
+		if line["method"] == method {
+			params, _ := line["params"].(map[string]any)
+			matched = append(matched, params)
+		}
+	}
+	return matched
+}
+
+func waitFor(t *testing.T, condition func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !condition() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition not met within 2s")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// restoreWAVersion undoes SetWAVersion calls, which change process-wide state.
+func restoreWAVersion(t *testing.T) {
+	original := store.GetWAVersion()
+	t.Cleanup(func() { store.SetWAVersion(original) })
+}
+
+func TestRotateQRCodesSwapsOnlyTheSecretField(t *testing.T) {
+	codes := []string{
+		"https://wa.me/settings/linked_devices#ref1,noise,identity,OLD,client",
+		"https://wa.me/settings/linked_devices#ref2,noise,identity,OLD,client",
+		// A field that merely contains the old secret must not change.
+		"https://wa.me/settings/linked_devices#ref3,noiseOLD,identity,other,client",
+	}
+	original := append([]string(nil), codes...)
+	got := rotateQRCodes(codes, "OLD", "NEW")
+	want := []string{
+		"https://wa.me/settings/linked_devices#ref1,noise,identity,NEW,client",
+		"https://wa.me/settings/linked_devices#ref2,noise,identity,NEW,client",
+		"https://wa.me/settings/linked_devices#ref3,noiseOLD,identity,other,client",
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("code %d = %q, want %q", i, got[i], want[i])
+		}
+		if codes[i] != original[i] {
+			t.Errorf("input code %d was mutated to %q", i, codes[i])
+		}
+	}
+	if same := rotateQRCodes(codes, "", "NEW"); same[0] != codes[0] {
+		t.Errorf("empty old secret must not rewrite anything, got %q", same[0])
+	}
+}
+
+// companion_reg_refresh: whatsmeow rotates the ADV secret mid-pairing; the
+// bridge must immediately re-show the code on screen with the new secret
+// and keep the not-yet-shown codes, rewritten too.
+func TestRotateADVSecretReemitsPendingCodes(t *testing.T) {
+	b, read := newCapturingBridge()
+	b.loginActive = true
+	defer b.finishLogin(nil)
+
+	b.handleLoginEvent(&events.QR{Codes: []string{"ref1,n,i,OLD,c", "ref2,n,i,OLD,c"}})
+	waitFor(t, func() bool { return len(notificationsNamed(read(), "qr")) == 1 })
+
+	b.handleLoginEvent(&events.RotateADVSecret{OldSecret: "OLD", NewSecret: "NEW"})
+	waitFor(t, func() bool { return len(notificationsNamed(read(), "qr")) == 2 })
+
+	qrs := notificationsNamed(read(), "qr")
+	if qrs[0]["code"] != "ref1,n,i,OLD,c" || qrs[1]["code"] != "ref1,n,i,NEW,c" {
+		t.Fatalf("unexpected QR sequence: %v", qrs)
+	}
+	b.mu.Lock()
+	pending := append([]string(nil), b.loginQRCodes...)
+	b.mu.Unlock()
+	if len(pending) != 2 || pending[1] != "ref2,n,i,NEW,c" {
+		t.Fatalf("pending codes not rotated: %v", pending)
+	}
+}
+
+// Once the phone has scanned and a passkey exchange is running, a secret
+// rotation must not put a QR code back on screen.
+func TestRotateADVSecretIgnoredDuringPasskeyExchange(t *testing.T) {
+	b, read := newCapturingBridge()
+	b.loginActive = true
+	b.passkeyDance = true
+	defer b.finishLogin(nil)
+
+	b.loginQRCodes = []string{"ref1,n,i,OLD,c"}
+	b.handleLoginEvent(&events.RotateADVSecret{OldSecret: "OLD", NewSecret: "NEW"})
+	time.Sleep(50 * time.Millisecond)
+	if qrs := notificationsNamed(read(), "qr"); len(qrs) != 0 {
+		t.Fatalf("expected no QR during passkey exchange, got %v", qrs)
+	}
+}
+
+func TestRefreshWAVersionAppliesNewerVersionOnce(t *testing.T) {
+	restoreWAVersion(t)
+	current := store.GetWAVersion()
+	newer := store.WAVersionContainer{current[0], current[1], current[2] + 1}
+	calls := 0
+	b := &bridge{fetchLatestVersion: func(context.Context) (*store.WAVersionContainer, error) {
+		calls++
+		return &newer, nil
+	}}
+
+	if !b.refreshWAVersion() {
+		t.Fatal("expected the newer version to be applied")
+	}
+	if store.GetWAVersion() != newer {
+		t.Fatalf("version = %s, want %s", store.GetWAVersion(), newer)
+	}
+	if b.refreshWAVersion() {
+		t.Fatal("a second refresh in the same bridge must not apply again")
+	}
+	if calls != 1 {
+		t.Fatalf("fetch called %d times, want 1", calls)
+	}
+}
+
+func TestRefreshWAVersionRefusesStaleOrFailedFetch(t *testing.T) {
+	restoreWAVersion(t)
+	current := store.GetWAVersion()
+	older := store.WAVersionContainer{current[0], current[1], current[2] - 1}
+	cases := map[string]func(context.Context) (*store.WAVersionContainer, error){
+		"same version": func(context.Context) (*store.WAVersionContainer, error) {
+			return &current, nil
+		},
+		"older version": func(context.Context) (*store.WAVersionContainer, error) {
+			return &older, nil
+		},
+		"fetch error": func(context.Context) (*store.WAVersionContainer, error) {
+			return nil, errors.New("offline")
+		},
+	}
+	for name, fetch := range cases {
+		b := &bridge{fetchLatestVersion: fetch}
+		if b.refreshWAVersion() {
+			t.Errorf("%s: refresh must not apply", name)
+		}
+		if store.GetWAVersion() != current {
+			t.Errorf("%s: version changed to %s", name, store.GetWAVersion())
+		}
+	}
+}
+
+// When the version cannot be refreshed, a pairing session must end with the
+// outdated error, a watch stream must get a client_outdated error, and later
+// RPCs must fail fast instead of waiting out the 15s login timeout.
+func TestClientOutdatedWithoutNewerVersionReportsOutdated(t *testing.T) {
+	restoreWAVersion(t)
+	b, read := newCapturingBridge()
+	b.fetchLatestVersion = func(context.Context) (*store.WAVersionContainer, error) {
+		return nil, errors.New("offline")
+	}
+	b.loginActive = true
+	b.watching = true
+
+	b.recoverClientOutdated()
+
+	lines := read()
+	logins := notificationsNamed(lines, "login")
+	if len(logins) != 1 || logins[0]["status"] != "error" || logins[0]["detail"] != clientOutdatedDetail {
+		t.Fatalf("expected one outdated login error, got %v", logins)
+	}
+	watchErrors := notificationsNamed(lines, "error")
+	if len(watchErrors) != 1 || watchErrors[0]["reason"] != "client_outdated" {
+		t.Fatalf("expected one client_outdated watch error, got %v", watchErrors)
+	}
+	if !b.isOutdated() {
+		t.Fatal("expected the bridge to remember the rejection")
+	}
+}
+
+func TestEnsureConnectedFailsFastWhenOutdated(t *testing.T) {
+	b, err := newBridge(t.TempDir())
+	if err != nil {
+		t.Fatalf("newBridge: %v", err)
+	}
+	defer b.close()
+	linked := types.NewJID("15551234567", types.DefaultUserServer)
+	b.client.Store.ID = &linked
+	b.outdated = true
+
+	start := time.Now()
+	rpcErr := b.ensureConnected()
+	if rpcErr == nil || rpcErr.Message != clientOutdatedDetail {
+		t.Fatalf("expected the outdated error, got %+v", rpcErr)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("expected an immediate refusal, took %v", elapsed)
+	}
+}
 
 // After a logout or remote unlink, whatsmeow marks the device Deleted and
 // swaps its stores for failing stubs, so Connect refuses with

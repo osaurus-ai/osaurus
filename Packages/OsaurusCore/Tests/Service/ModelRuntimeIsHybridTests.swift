@@ -127,6 +127,18 @@ struct ModelRuntimeIsHybridTests {
         ])
         #expect(mix.fullAttention == 7)
         #expect(mix.linearState == 35)
+
+        // Ling-3.3 encodes `layer_group_size` as a 72-element `[Int]` pattern (63 KDA `1`s + 9 CSA MLA `0`s).
+        let ling33Pattern = (0 ..< 72).map { ($0 + 1) % 8 == 0 ? 0 : 1 }
+        let mix33 = ModelRuntime.attentionLayerMix(in: [
+            "model_type": "bailing_hybrid",
+            "num_hidden_layers": 72,
+            "layer_group_size": ling33Pattern,
+        ])
+        #expect(mix33.declaredPerLayer)
+        #expect(mix33.fullAttention == 9)
+        #expect(mix33.linearState == 63)
+        #expect(ModelRuntime.isKnownHybridModel(name: "dealignai/Ling-3.3-flash-UNCENSORED-JANGT1.5"))
     }
 
     /// Zyphra ZAYA1 CCA-attention hybrid: per-layer cache list contains

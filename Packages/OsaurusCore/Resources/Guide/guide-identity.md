@@ -37,11 +37,11 @@ Osaurus gives every participant — you, each agent, and each device — a crypt
 - Portable tokens (`osk-v1.…`) that let external tools, MCP clients, and remote agents authenticate against your Osaurus server without biometrics.
 - **Master-scoped** keys grant access to all agents; **agent-scoped** keys work only for one agent (cross-agent requests are rejected).
 - Expiration options: 30 days, 90 days, 1 year, or never (explicit opt-in only). The full key is shown once and never stored — only metadata (label, prefix, dates) is kept.
-- Generate master-scoped keys under Server → Access Keys; agent-scoped keys come from the agent's row in the Identity view (or from pairing). Revocation takes effect immediately, no server restart needed.
+- Generate master-scoped keys under Server → Network & Access → Access Keys; agent-scoped keys come from the agent's row in the Identity view (or from pairing). Revocation takes effect immediately, no server restart needed.
 
 ## Pairing
 
-Other people reach one of your agents through a guest link (**Share…** → **Guest Link** on the agent in Settings… (⌘,) → Agents) or a workspace (see the Workspaces topic); each redeemed guest link gets an agent-scoped access key, and everyone holding one is listed under Settings… (⌘,) → Sharing → Access → **Guests**. Your own Macs and your iPhone use Sync instead: add them in Settings… (⌘,) → Sharing → **Devices** (see the Sync topic). Osaurus no longer advertises agents on the local network, and keys from the old local-network pairing keep working until they expire (90 days) or you revoke them. Pairings approved before agent scoping are master-scoped and never expire; Server → Access Keys marks them **Legacy** so you can revoke them. A whitelist controls which external addresses may hold keys, globally or per agent.
+Other people reach one of your agents through a guest link (**Share…** → **Guest Link** on the agent in Settings… (⌘,) → Agents) or a workspace (see the Workspaces topic); each redeemed guest link gets an agent-scoped access key, and everyone holding one is listed under Settings… (⌘,) → Sharing → Access → **Guests**. Your own Macs and your iPhone use Sync instead: add them in Settings… (⌘,) → Sharing → **Devices** (see the Sync topic). Osaurus no longer advertises agents on the local network, and keys from the old local-network pairing keep working until they expire (90 days) or you revoke them. Pairings approved before agent scoping are master-scoped and never expire; Server → Network & Access → Access Keys marks them **Legacy** so you can revoke them. A whitelist controls which external addresses may hold keys, globally or per agent.
 
 ## Sign in with Osaurus
 

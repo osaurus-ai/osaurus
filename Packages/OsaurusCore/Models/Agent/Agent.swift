@@ -335,13 +335,19 @@ public struct Agent: Codable, Identifiable, Sendable, Equatable {
     }
     /// System prompt prepended to all chat sessions with this agent
     public var systemPrompt: String
-    /// Optional default model for this agent
+    /// The model set in the agent's configuration. Every chat with a custom
+    /// agent runs on it: the chat picker is a fixed chip and a missing model
+    /// fails the turn instead of falling back. Nil leaves the model to each
+    /// chat. Read through `AgentManager.lockedModel(for:)`.
     public var defaultModel: String?
-    /// Chats always run on `defaultModel`: the chat picker is a fixed chip
-    /// and a missing model fails the turn instead of falling back. Set by
-    /// templates whose main model slot is `strictness: always`, or by the
-    /// Lock Model switch. Read through `AgentManager.lockedModel(for:)`.
+    /// Stored beside a set model as `true`, so an older Osaurus keeps the
+    /// lock too. A record with a model and without this is from a build
+    /// where every chat pick overwrote `defaultModel`; `AgentStore` moves
+    /// that pick to `lastUsedModel`. Never decides anything itself.
     public var modelLocked: Bool?
+    /// The last model picked in a chat with an agent that has none set. New
+    /// chats open on it, and it never locks anything.
+    public var lastUsedModel: String?
     /// Optional temperature override
     public var temperature: Float?
     /// Optional max tokens override
@@ -477,6 +483,7 @@ public struct Agent: Codable, Identifiable, Sendable, Equatable {
         systemPrompt: String = "",
         defaultModel: String? = nil,
         modelLocked: Bool? = nil,
+        lastUsedModel: String? = nil,
         temperature: Float? = nil,
         maxTokens: Int? = nil,
         generationSettings: AgentGenerationSettings? = nil,
@@ -520,6 +527,7 @@ public struct Agent: Codable, Identifiable, Sendable, Equatable {
         self.systemPrompt = systemPrompt
         self.defaultModel = defaultModel
         self.modelLocked = modelLocked
+        self.lastUsedModel = lastUsedModel
         self.temperature = temperature
         self.maxTokens = maxTokens
         self.generationSettings = generationSettings
@@ -817,6 +825,7 @@ extension Agent {
         systemPrompt = try c.decode(String.self, forKey: .systemPrompt)
         defaultModel = try c.decodeIfPresent(String.self, forKey: .defaultModel)
         modelLocked = try c.decodeIfPresent(Bool.self, forKey: .modelLocked)
+        lastUsedModel = try c.decodeIfPresent(String.self, forKey: .lastUsedModel)
         temperature = try c.decodeIfPresent(Float.self, forKey: .temperature)
         maxTokens = try c.decodeIfPresent(Int.self, forKey: .maxTokens)
         generationSettings = try c.decodeIfPresent(AgentGenerationSettings.self, forKey: .generationSettings)

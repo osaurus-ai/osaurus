@@ -216,12 +216,21 @@ extension OsaurusConfigTool {
         let scope = sections.map { " (" + $0.map(\.rawValue).sorted().joined(separator: ", ") + " only)" } ?? ""
         return await applyDocument(
             document, prune: prune, basedOn: nil, autoNamed: nil,
-            caller: Self.historyCaller(template: nil),
+            caller: Self.revertCaller(),
+            quickActions: .exact,
             requestText: "Revert to \(target)\(scope)",
             leadingNotes: ["Reverting to \(target)\(scope)."])
     }
 
     // MARK: - Helpers
+
+    /// Reverts are credited to the Configurator, and to the Orchestrator when
+    /// it reverts in agent mode.
+    static func revertCaller() -> ConfigChangeCaller {
+        let caller = historyCaller(template: nil)
+        if case .orchestrator = caller { return caller }
+        return .configurator(sessionId: ChatExecutionContext.currentSessionId ?? "")
+    }
 
     static func versionLabel(_ snapshot: ConfigSnapshot) -> String {
         snapshot.label.map { "version \(snapshot.sequence) “\($0)”" } ?? "version \(snapshot.sequence)"

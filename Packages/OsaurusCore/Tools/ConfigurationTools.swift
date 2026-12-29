@@ -1407,7 +1407,7 @@ extension OsaurusInspectTool {
                         "generated_description": agent.generatedDescription ?? "",
                         "system_prompt": agent.systemPrompt,
                         "model": agent.defaultModel ?? "",
-                        "model_locked": agent.modelLocked == true,
+                        "model_locked": AgentManager.lockedModel(of: agent) != nil,
                         "temperature": agent.temperature ?? 0,
                         "max_tokens": agent.maxTokens ?? 0,
                         "is_built_in": agent.isBuiltIn,
@@ -1749,7 +1749,7 @@ extension OsaurusInspectTool {
         }
         if settingsUIOnlyScopes.contains(scope.lowercased()) {
             let path =
-                "Settings… (⌘,) → Server → Server Settings (Listening Port, Sampling Defaults, Cache → Context Window Cap, KV). "
+                "Settings… (⌘,) → Server → Network & Access (Listening Port), Generation (Sampling Defaults), Performance (Cache → Context Window Cap, KV). "
                 + "Find the exact control with osaurus_help {action: 'find', query: '…'}."
             return ToolEnvelope.failure(
                 kind: .invalidArgs,

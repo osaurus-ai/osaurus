@@ -3,7 +3,7 @@
 //  osaurus
 //
 //  Stat grid that renders a `BatchDiagnosticsSnapshot`. Owned by the
-//  Server → Settings sidebar so multiple sections can render the same
+//  Server settings pages so multiple sections can render the same
 //  live readout if needed (today only `LiveActivitySection` does).
 //
 

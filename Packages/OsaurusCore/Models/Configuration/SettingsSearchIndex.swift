@@ -60,7 +60,8 @@ public struct SettingsSearchEntry: Identifiable, Sendable, Hashable {
 
     /// Breadcrumb shown in results, e.g. ["Voice", "Speech to Text", "Transcription Model"].
     /// A section that just repeats the tab label (e.g. the "General" card inside
-    /// the General tab) is collapsed so results don't read "General › General".
+    /// the General tab) or the title is collapsed so results don't read
+    /// "General › General".
     /// A page nested under a sidebar row leads with that row ("Agents ›
     /// Configurator"), the way the sidebar shows it.
     public var breadcrumb: [String] {
@@ -71,12 +72,17 @@ public struct SettingsSearchEntry: Identifiable, Sendable, Hashable {
             case .home: "Main window › Spaces"
             default: tab.parent.map { "\($0.label) › \(tab.label)" } ?? tab.label
             }
-        return section.isEmpty || section == tab.label
-            ? [destination, title]
-            : [destination, section, title]
+        let serverSection = tab == .server ? subTab.flatMap(ServerSettingsSection.init(rawValue:)) : nil
+        // A header tab that holds several sections names itself too
+        // ("Network & Access › Authentication › Command-Line Tool Access").
+        let serverTab = serverSection.map(\.tab).flatMap {
+            $0.sections.count > 1 && $0.catalogTitle != section ? $0.catalogTitle : nil
+        }
+        let steps = section.isEmpty || section == tab.label || section == title ? [title] : [section, title]
+        return [destination] + [serverSection?.page.catalogTitle, serverTab].compactMap { $0 } + steps
     }
 
-    /// Management path the Orchestrator should quote, e.g. `Server › Cache › Context Window Cap`.
+    /// Management path the Orchestrator should quote, e.g. `Server › Performance › Cache › Context Window Cap`.
     public var breadcrumbPath: String {
         breadcrumb.joined(separator: " › ")
     }
@@ -475,10 +481,68 @@ public enum SettingsSearchIndex {
             title: "Themes",
             keywords: [
                 "new theme", "import theme", "export theme", "export active theme", "duplicate theme",
-                "delete theme", "theme file", "show themes folder", "classic themes",
+                "delete theme", "theme file", "show themes folder", "classic themes", "browse themes in store",
+                "theme store", "store themes", "download theme", "install theme", "get more themes",
+                "preview in osaurus", "use it now",
             ],
             subTab: GeneralSubPage.themes.rawValue,
-            disambiguation: "The theme library: built-in themes and your own. Pick, create, import or export."
+            disambiguation:
+                "The theme library: built-in themes and your own. Pick, create, import, export or publish. "
+                + "Browse Themes in Store (header ⋯ menu) opens store.osaurus.ai/themes; a theme's Install button there "
+                + "opens Install Theme here, with Preview in Osaurus, Replace and Use It Now."
+        ),
+        .init(
+            id: "themes.publish",
+            tab: .settings,
+            section: "Themes",
+            title: "Publish Theme",
+            keywords: [
+                "publish theme", "share theme", "share theme online", "theme page", "theme link", "live badge",
+                "copy link", "open page", "publish version", "take down theme", "manage published", "store review",
+            ],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation:
+                "Publish… is in your theme card's ⋯ menu (built-in themes can't be published; Duplicate one first). "
+                + "Needs an Osaurus ID, which signs the theme. Public themes are reviewed before the store lists them. "
+                + "Afterward the card shows a Live badge, and Manage Published…, Copy Link, Open Page, "
+                + "Publish Version N… (after you edit it) and Take Down… are in its ⋯ menu."
+        ),
+        .init(
+            id: "themes.share",
+            tab: .settings,
+            section: "Themes",
+            title: "Share Theme",
+            keywords: ["share theme", "theme share sheet", "send theme", "theme screenshots"],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation:
+                "The sheet behind a theme's Publish… and Manage Published…. To send a file instead, use Export… in the "
+                + "card's ⋯ menu."
+        ),
+        .init(
+            id: "themes.visibility",
+            tab: .settings,
+            section: "Themes",
+            title: "Who can see it",
+            keywords: ["theme visibility", "public theme", "unlisted theme", "password theme", "private theme"],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation:
+                "Chosen when publishing a theme and changeable in its published dashboard: Public (reviewed first), "
+                + "Unlisted (link only) or Password. Themes can't be shared to a workspace."
+        ),
+        .init(
+            id: "themes.listingDetails",
+            tab: .settings,
+            section: "Themes",
+            title: "Listing Details",
+            keywords: [
+                "theme listing", "theme description", "theme store name", "screenshots", "add screenshots",
+                "theme screenshots", "theme topics",
+            ],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation:
+                "In a theme's publish step and published dashboard: the Name, Description and Topics its store page "
+                + "shows, plus Screenshots (Add Screenshots…) shown beside the color preview the store draws from the "
+                + "theme itself."
         ),
         .init(
             id: "settings.general.themes.accent",
@@ -597,19 +661,60 @@ public enum SettingsSearchIndex {
             subTab: GeneralSubPage.themes.rawValue
         ),
         .init(
-            id: "settings.general.themes.strongerOutlines",
-            tab: .settings,
-            section: "Readability",
-            title: "Stronger Outlines",
-            keywords: ["thicker borders", "focus ring", "border width", "outline"],
-            subTab: GeneralSubPage.themes.rawValue
-        ),
-        .init(
             id: "settings.general.themes.largerControls",
             tab: .settings,
             section: "Readability",
             title: "Larger Controls",
             keywords: ["bigger buttons", "taller rows", "touch target", "control size"],
+            subTab: GeneralSubPage.themes.rawValue
+        ),
+        .init(
+            id: "settings.general.themes.outlines",
+            tab: .settings,
+            section: "Outlines",
+            title: "Outline Thickness",
+            keywords: [
+                "stronger outlines", "thicker borders", "thinner borders", "border width", "outline width",
+                "stroke width", "focus ring", "outline",
+            ],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation: "In the theme editor: 0.5 to 3 pt borders around cards and fields. Focus rings follow. Replaces Stronger Outlines (1.5 pt)."
+        ),
+        .init(
+            id: "settings.general.themes.outlineColor",
+            tab: .settings,
+            section: "Outlines",
+            title: "Outline Color",
+            keywords: ["border color", "outline colour", "border colour", "accent borders", "colored borders"],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation: "In the theme editor: Tone, Accent or a custom color for card and divider borders. Field and focus outlines keep their contrast."
+        ),
+        .init(
+            id: "settings.general.themes.outlineOpacity",
+            tab: .settings,
+            section: "Outlines",
+            title: "Outline Opacity",
+            keywords: ["border opacity", "border transparency", "faint borders", "softer borders", "hide borders", "no borders"],
+            subTab: GeneralSubPage.themes.rawValue
+        ),
+        .init(
+            id: "settings.general.themes.activityHover",
+            tab: .settings,
+            section: "Themes",
+            title: "Activity Hover",
+            keywords: [
+                "working hover", "tool call hover", "thought hover", "hover color", "hover colour",
+                "activity row", "worked for",
+            ],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation: "In the theme editor: the fill behind the Working group, tool calls and thoughts in a chat while hovered."
+        ),
+        .init(
+            id: "settings.general.themes.activityHoverOpacity",
+            tab: .settings,
+            section: "Themes",
+            title: "Activity Hover Opacity",
+            keywords: ["hover opacity", "hover transparency", "no hover fill"],
             subTab: GeneralSubPage.themes.rawValue
         ),
         .init(
@@ -674,19 +779,21 @@ public enum SettingsSearchIndex {
         .init(
             id: "server.cli",
             tab: .server,
-            section: "Overview",
+            section: "Command Line Tool",
             title: "Command Line Tool",
-            keywords: ["cli", "install cli", "terminal", "symlink", "install", "command line", "osaurus cli"]
+            keywords: ["cli", "install cli", "terminal", "symlink", "install", "command line", "osaurus cli"],
+            subTab: "commandLineTool"
         ),
         .init(
             id: "server.cliAccess",
             tab: .server,
-            section: "Overview",
+            section: "Command-Line Tool Access",
             title: "Command-Line Tool Access",
             keywords: [
                 "cli access", "cli approval", "allow cli", "revoke cli", "cli token", "cli 401",
                 "osaurus list unauthorized", "terminal access", "command line access",
             ],
+            subTab: "cliAccess",
             disambiguation:
                 "Whether the osaurus command was allowed to call this server without an access key, with Revoke. Not installing the command (Command Line Tool) and not the access key list."
         ),
@@ -737,7 +844,7 @@ public enum SettingsSearchIndex {
                 "can use this mac", "allow device", "control this mac",
             ],
             disambiguation:
-                "Each other device's ⋯ menu has Can Use This Mac (whether it may run agents here and answer this Mac's approvals and secret prompts; a device this Mac pairs is allowed, one added through another Mac starts off) and Remove Device…."
+                "Each other device's ⋯ menu has Can Use This Mac (whether it may run agents here, answer this Mac's approvals and secret prompts, and manage its agents and workflows; a device this Mac pairs is allowed, one added through another Mac starts off) and Remove Device…."
         ),
         .init(
             id: "settings.sync.addDevice",
@@ -1195,6 +1302,18 @@ public enum SettingsSearchIndex {
             declarativeSection: "chat"
         ),
         .init(
+            id: "settings.chat.confirmDelete",
+            tab: .chat,
+            section: "Behavior",
+            title: "Confirm Before Deleting Chats",
+            keywords: [
+                "delete chat", "delete confirmation", "confirm delete", "don't ask me again",
+                "dont ask again", "archive instead", "delete prompt", "delete warning",
+            ],
+            disambiguation:
+                "The confirmation (with Archive instead) shown when you delete a chat from the sidebar, a chat tab or a multi-chat selection. Choosing Don't ask me again in that dialog turns this off; turn it back on here. Not the approval cards for tools that delete files."
+        ),
+        .init(
             id: "settings.chat.collapseLongPastes",
             tab: .chat,
             section: "Composer",
@@ -1344,7 +1463,7 @@ public enum SettingsSearchIndex {
                 "env", "env var", "variables", "api key", "api keys", "token", "tokens", "password",
                 "keychain", "mcp credentials", "plugin secrets",
             ],
-            disambiguation: "Vault (General ▸ Vault) is the one place for API keys, tokens, passwords and variables that agents, MCP servers, plugins, channels and workflows use. A key is shared by all agents unless an agent has its own value. Model provider, web search, voice, Hugging Face and GitHub keys are listed under App Keys and still saved where they were. Not Access Keys (Server → Access Keys), which let other apps call this Osaurus."
+            disambiguation: "Vault (General ▸ Vault) is the one place for API keys, tokens, passwords and variables that agents, MCP servers, plugins, channels and workflows use. A key is shared by all agents unless an agent has its own value. Model provider, web search, voice, Hugging Face and GitHub keys are listed under App Keys and still saved where they were. Not Access Keys (Server → Network & Access → Access Keys), which let other apps call this Osaurus."
         ),
         .init(
             id: "keys.add",
@@ -1774,6 +1893,80 @@ public enum SettingsSearchIndex {
             subTab: "connection"
         ),
         .init(
+            id: "server.connection.port",
+            tab: .server,
+            section: "Connection",
+            title: "Listening Port",
+            keywords: ["port", "server port", "1337", "11434", "change port"],
+            subTab: "connection"
+        ),
+        .init(
+            id: "server.connection.expose",
+            tab: .server,
+            section: "Connection",
+            title: "Who Can Connect",
+            keywords: [
+                "expose to network", "this mac only", "your network", "lan", "0.0.0.0", "127.0.0.1",
+                "local network", "other devices", "phone", "remote access", "localhost only",
+            ],
+            subTab: "connection",
+            disambiguation:
+                "This Mac Only or Your Network (formerly Expose to Network). Not Sharing → Access → Remote Access, which reaches agents from outside your network."
+        ),
+        .init(
+            id: "server.whoCanConnect",
+            tab: .server,
+            section: "Addresses",
+            title: "Who Can Connect",
+            keywords: [
+                "server status", "server running", "who can reach", "is my server exposed", "addresses", "ip address",
+                "server address", "lan address", "listening address",
+            ],
+            subTab: "Overview",
+            disambiguation:
+                "Summary on the Server page of who can reach the server right now, with every address it listens on. Changed under Network & Access → Connection → Who Can Connect."
+        ),
+        .init(
+            id: "server.status",
+            tab: .server,
+            section: "Server",
+            title: "Server On",
+            keywords: [
+                "server url", "copy server url", "start server", "stop server", "server status", "server off", "uptime",
+                "requests now",
+                "active requests", "port",
+            ],
+            subTab: "Overview",
+            disambiguation:
+                "The server's status, URL, Start Server / Stop Server, and its uptime and live request count. Stop Server turns it off until Osaurus next opens."
+        ),
+        .init(
+            id: "server.accessKeys",
+            tab: .server,
+            section: "Access Keys",
+            title: "Access Keys",
+            keywords: ["generate key", "api key", "access token", "bearer token", "revoke key", "osk"],
+            subTab: "accessKeys",
+            disambiguation:
+                "Keys apps and devices send to this server. Not Vault → Keys, which holds keys for providers and tools Osaurus calls."
+        ),
+        .init(
+            id: "server.exposedModels",
+            tab: .server,
+            section: "Exposed Models",
+            title: "Exposed Models",
+            keywords: ["expose model", "hide model", "models endpoint", "list models", "served models"],
+            subTab: "Models"
+        ),
+        .init(
+            id: "server.apiReference",
+            tab: .server,
+            section: "API Reference",
+            title: "API Reference",
+            keywords: ["endpoints", "api docs", "curl", "test endpoint", "base url", "openai compatible", "ollama api"],
+            subTab: "API Reference"
+        ),
+        .init(
             id: "server.cors",
             tab: .server,
             section: "Connection",
@@ -1792,27 +1985,14 @@ public enum SettingsSearchIndex {
         .init(
             id: "server.localRouterSpend",
             tab: .server,
-            section: "Overview",
+            section: "Osaurus Router",
             title: "Allow local API access without a key",
             keywords: [
                 "loopback", "unkeyed", "local api", "router spend", "credits", "osaurus router",
                 "no access key", "localhost",
             ],
+            subTab: "routerSpend",
             disambiguation: "Lets local processes spend Osaurus Router credits through the HTTP API without an access key. Formerly on Wallet & Credits."
-        ),
-        .init(
-            id: "server.localAccessKey",
-            tab: .server,
-            section: "Authentication",
-            title: "Require Access Key for Local Admin Routes",
-            keywords: [
-                "local access key", "local api key", "require key locally", "loopback auth", "localhost key",
-                "browser origin", "refuse browser", "protect sessions", "protect agents", "mcp key",
-                "admin config key", "local admin routes",
-            ],
-            subTab: "authentication",
-            disambiguation:
-                "Makes callers on this Mac send an access key to /sessions, /agents, /attention, /conversations/*, /devices/*, /mcp/*, /admin/config/* and /admin/import/*, and refuses browser origins there unless listed by name in Allowed Origins (CORS). Not the access key list itself (Server → Overview) and not the CORS list (Server → Connection)."
         ),
         .init(
             id: "server.generation",
@@ -1821,7 +2001,8 @@ public enum SettingsSearchIndex {
             title: "Generation Defaults",
             keywords: [
                 "top p", "temperature", "sampling", "sampler", "top k", "min p",
-                "defaults", "max tokens",
+                "defaults", "max tokens", "repetition penalty", "diffusion denoising steps",
+                "streaming tokens per chunk",
             ],
             subTab: "sampling",
             disambiguation:
@@ -1920,8 +2101,8 @@ public enum SettingsSearchIndex {
             id: "settings.server.gpuCache",
             tab: .server,
             section: "Cache",
-            title: "Enable GPU Cache",
-            keywords: ["paged kv", "hot tier"],
+            title: "Enable In-RAM Cache",
+            keywords: ["paged kv", "hot tier", "gpu cache", "enable gpu cache", "resident kv"],
             subTab: "cache"
         ),
         .init(
@@ -2027,7 +2208,7 @@ public enum SettingsSearchIndex {
             tab: .server,
             section: "Memory Safety",
             title: "Fail Closed When Estimate Is Unknown",
-            keywords: ["unknown memory estimate", "refuse load", "fail closed"],
+            keywords: ["advanced overrides", "unknown memory estimate", "refuse load", "fail closed"],
             subTab: "memorySafety"
         ),
         .init(
@@ -2035,7 +2216,7 @@ public enum SettingsSearchIndex {
             tab: .server,
             section: "Memory Safety",
             title: "Custom Physical Memory Fraction",
-            keywords: ["memory fraction", "ram fraction", "physical memory limit", "ram cap"],
+            keywords: ["advanced overrides", "memory fraction", "ram fraction", "physical memory limit", "ram cap"],
             subTab: "memorySafety"
         ),
         .init(
@@ -2043,7 +2224,7 @@ public enum SettingsSearchIndex {
             tab: .server,
             section: "Memory Safety",
             title: "Allocator Cache Cap (MB)",
-            keywords: ["allocator cache", "mlx cache cap", "metal cache"],
+            keywords: ["advanced overrides", "allocator cache", "mlx cache cap", "metal cache"],
             subTab: "memorySafety"
         ),
         .init(
@@ -2051,7 +2232,7 @@ public enum SettingsSearchIndex {
             tab: .server,
             section: "Memory Safety",
             title: "Max Concurrent Sequences",
-            keywords: ["concurrent sequences", "decode slots", "memory concurrency cap"],
+            keywords: ["advanced overrides", "concurrent sequences", "decode slots", "memory concurrency cap"],
             subTab: "memorySafety"
         ),
         .init(
@@ -2059,7 +2240,7 @@ public enum SettingsSearchIndex {
             tab: .server,
             section: "Memory Safety",
             title: "Load Allocator Cap",
-            keywords: ["load allocator", "inference reuse", "allocator cache", "freed buffers", "memory limit"],
+            keywords: ["resolved plan", "load allocator", "inference reuse", "allocator cache", "freed buffers", "memory limit"],
             subTab: "memorySafety",
             disambiguation:
                 "Load-time freed-buffer reuse target. Inference has a separate process-wide target. An explicit Allocator Cache Cap bounds the selected target; occupancy can exceed it until the next allocation trims the pool."
@@ -2096,7 +2277,7 @@ public enum SettingsSearchIndex {
                 // The drafter picker lives in this card. Someone who has
                 // just downloaded a DFlash 2 checkpoint searches for its
                 // name, not for "speculative decoding".
-                "dflash", "dflash 2", "drafter", "block diffusion",
+                "dflash", "dflash 2", "dfly", "dfly2", "dfly 2", "dfly2.1", "dspark", "uno", "drafter", "block diffusion",
             ],
             subTab: "speculative"
         ),
@@ -2138,9 +2319,9 @@ public enum SettingsSearchIndex {
         .init(
             id: "server.power",
             tab: .server,
-            section: "Power",
-            title: "Power",
-            keywords: ["power", "battery", "low power", "energy"],
+            section: "Power & Sleep",
+            title: "Power & Sleep",
+            keywords: ["power", "sleep", "battery", "low power", "energy"],
             subTab: "power",
             disambiguation:
                 "Auto Sleep, Light Sleep After and Deep Sleep After are stored but not wired. To unload idle models, use Model Memory → Idle Limit."
@@ -2174,6 +2355,7 @@ public enum SettingsSearchIndex {
                 "codex", "codex cli", "openai codex", "config.toml", "model_providers",
                 "codex profile", "external client", "coding agent",
             ],
+            subTab: "codexSetup",
             disambiguation:
                 "Points OpenAI's Codex CLI at this Osaurus as a local model provider. Not the \"OpenAI Codex\" remote provider under Providers, which is Osaurus using a ChatGPT subscription."
         ),
@@ -3213,7 +3395,7 @@ public enum SettingsSearchIndex {
                 "disable memory check",
             ],
             disambiguation:
-                "One shared delegation RAM check for the Orchestrator and all agents. Separate from Server → Memory Safety load budgets.",
+                "One shared delegation RAM check for the Orchestrator and all agents. Separate from Server → Memory & Power → Memory Safety load budgets.",
             declarativeSection: "delegation"
         ),
         .init(
@@ -3531,7 +3713,7 @@ public enum SettingsSearchIndex {
                 "clear history",
             ],
             disambiguation:
-                "Websites asking you to sign in with your identity. Not Access Keys (Server → Access Keys) and not Connections (Main window → Workflows), which are sign-ins Osaurus uses."
+                "Websites asking you to sign in with your identity. Not Access Keys (Server → Network & Access → Access Keys) and not Connections (Main window → Workflows), which are sign-ins Osaurus uses."
         ),
         .init(
             id: "workspaces.overview",
@@ -4118,12 +4300,12 @@ public enum SettingsSearchIndex {
             id: "agents.model.locked",
             tab: .agents,
             section: "Model",
-            title: "Lock Model",
+            title: "Agent's Model",
             keywords: [
                 "lock model", "required model", "pin model", "hide model picker", "fixed model",
-                "model_locked", "strictness always",
+                "model_locked", "strictness always", "change an agent's model", "unlock model",
             ],
-            disambiguation: "Custom agent → General → Model. On: chats with this agent always use its model, the chat model picker becomes a fixed lock chip, and a missing model or provider fails the turn instead of falling back. Templates and bundles whose main model is `strictness: always` turn it on at install. Declarative key: `model_locked` on agents[].",
+            disambiguation: "Custom agent → General → Model. With a model set, chats with this agent always use it: the chat model picker becomes a fixed lock chip, and a missing model or provider fails the turn instead of falling back. Set to Chosen in each chat, every chat has its own picker and a new one opens on the last model used. Declarative key: `model` on agents[].",
             declarativeSection: "agents"
         ),
         .init(
@@ -4161,7 +4343,21 @@ public enum SettingsSearchIndex {
                 "action icon", "choose icon",
             ],
             subTab: "configure",
-            disambiguation: "Custom agent → General → Action Bar: the starter buttons under the composer in a new chat with this agent; a tap fills the composer with the starter's prompt. Off hides the bar and keeps the agent's own starters for when it is turned back on. Add Action adds a starter (icon from a searchable symbol picker, label, prompt); Reset to Defaults asks before returning to the default prompts. Formerly on the agent's Appearance tab."
+            disambiguation: "Custom agent → General → Action Bar: the starter buttons under the composer in a new chat with this agent; a tap fills the composer with the starter's prompt. Off hides the bar and keeps the agent's own starters for when it is turned back on. Add Action adds a starter (icon from a searchable symbol picker, label, prompt); Suggest Prompts asks Osaurus for starters; Reset to Defaults asks before returning to the default prompts. Formerly on the agent's Appearance tab. Declarative key: `quick_actions` on agents[] (label, prompt, icon); from a chat it only adds, at most 4 per apply and 8 per agent.",
+            declarativeSection: "agents"
+        ),
+        .init(
+            id: "agents.actionBar.suggestPrompts",
+            tab: .agents,
+            section: "Action Bar",
+            title: "Suggest Prompts",
+            keywords: [
+                "suggest starters", "suggest prompts", "generate starters", "generate prompts",
+                "ideas for prompts", "quick actions", "conversation starters", "sparkles",
+            ],
+            subTab: "configure",
+            disambiguation: "Custom agent → General → Action Bar → Suggest Prompts: opens an Osaurus chat with a request for starters that fit this agent, ready to send. Osaurus shows a plan first and adds up to 4 per apply; a chat never removes or replaces starters, and an Action Bar holds at most 8. The sparkles button at the end of the Action Bar in a new chat with the agent does the same. Hidden while the bar is off; unavailable when the bar is full.",
+            declarativeSection: "agents"
         ),
         .init(
             id: "agents.autoSpeak",
@@ -4315,7 +4511,7 @@ public enum SettingsSearchIndex {
             tab: .agents,
             section: "Generation Overrides",
             title: "Speculative Decoding",
-            keywords: ["agent native mtp", "adaptive on off ar", "dspark", "dflash", "drafter", "per-agent speculation"],
+            keywords: ["agent native mtp", "adaptive on off ar", "dspark", "dflash", "dfly", "dfly2", "dfly 2", "dfly2.1", "uno", "drafter", "per-agent speculation"],
             disambiguation: "Custom agent → Advanced → Generation Overrides. Eligible local bundles only. Inherit uses Server settings; Off uses AR; On requests adaptive drafting for this agent without changing shared defaults.",
             declarativeSection: "agents"
         ),
@@ -5317,7 +5513,7 @@ public enum SettingsSearchIndex {
                 "how many run at once", "parallel tasks",
             ],
             disambiguation:
-                "Developer Tools → Tasks → Default (or another queue) → settings → Max Concurrent Tasks (Default: 20). How many of that queue's tasks run at the same time, across automations, background chats and plugin dispatch; each agent still runs at most 5 at once. Not Server → Concurrent Sessions, which caps simultaneous model generations. Formerly under Notifications."
+                "Developer Tools → Tasks → Default (or another queue) → settings → Max Concurrent Tasks (Default: 20). How many of that queue's tasks run at the same time, across automations, background chats and plugin dispatch; each agent still runs at most 5 at once. Not Server → Performance → Concurrency & Batching → Concurrent Sessions, which caps simultaneous model generations. Formerly under Notifications."
         ),
         .init(
             id: "tasks.queue.maxWaiting",
@@ -6394,7 +6590,7 @@ public enum SettingsSearchIndex {
             section: "Resources",
             title: "Memory",
             keywords: ["sandbox memory", "sandbox ram", "vm memory"],
-            disambiguation: "Developer Tools → Sandbox → Resources. Memory the sandbox VM can use, shared by every agent's and workflow's container; applies when the sandbox restarts. Warns above half this Mac's memory. While the sandbox runs, this amount is taken out of the Server → Memory Safety model load budget. Not agent memory."
+            disambiguation: "Developer Tools → Sandbox → Resources. Memory the sandbox VM can use, shared by every agent's and workflow's container; applies when the sandbox restarts. Warns above half this Mac's memory. While the sandbox runs, this amount is taken out of the Server → Memory & Power → Memory Safety model load budget. Not agent memory."
         ),
         .init(
             id: "sandbox.network",

@@ -24,7 +24,7 @@ final class ServerController: ObservableObject {
     @Published var localNetworkAddress: String = "127.0.0.1"
     @Published var configuration: ServerConfiguration = .default
     /// Canonical vmlx runtime settings (network/cache/concurrency/etc.).
-    /// The Server → Settings tab edits this; `configuration` is
+    /// The Server settings pages edit this; `configuration` is
     /// projected from it on every save so the NIO socket layer keeps
     /// working unchanged.
     @Published var runtimeSettings: VMLXServerRuntimeSettings = .init()
@@ -131,6 +131,8 @@ final class ServerController: ObservableObject {
     // MARK: - Private Properties
 
     private var serverActor: OsaurusServer?
+    /// When the running server last started listening; nil while stopped.
+    @Published private(set) var startedAt: Date?
     private var runtimeSettingsCancellable: AnyCancellable?
 
     // Singleton holder to allow async access to the current controller instance when injected as EnvironmentObject
@@ -225,6 +227,7 @@ final class ServerController: ObservableObject {
                 }
             }
             self.serverActor = server
+            self.startedAt = Date()
 
             // Update state
             isRunning = true
@@ -252,16 +255,6 @@ final class ServerController: ObservableObject {
                     + "idleResidency=\(idleResidency)"
             )
 
-            // Only for an iPhone still paired with a 6-digit code: it finds this Mac this way until it joins Sync.
-            if !configuration.exposeToNetwork {
-                MobileConnectLog.write("server: not exposed to the network, nothing advertised")
-                MobileConnectAdvertiser.shared.stopAdvertising()
-            } else if !MobilePairingService.isLegacyPhonePaired() {
-                MobileConnectLog.write("server: no iPhone on the 6-digit pairing, nothing advertised")
-                MobileConnectAdvertiser.shared.stopAdvertising()
-            } else {
-                MobileConnectAdvertiser.shared.startAdvertising(port: configuration.port)
-            }
             RelayTunnelManager.shared.reconnectIfNeeded(port: configuration.port)
         } catch {
             handleServerError(error)
@@ -287,7 +280,6 @@ final class ServerController: ObservableObject {
         print("[Osaurus] Stopping NIO server...")
 
         RelayTunnelManager.shared.disconnectAll()
-        MobileConnectAdvertiser.shared.stopAdvertising()
         isRunning = false
 
         // Stop the actor-backed server if present. The event-loop group is
@@ -299,6 +291,7 @@ final class ServerController: ObservableObject {
         }
 
         localNetworkAddress = "127.0.0.1"
+        startedAt = nil
 
         if !isRestarting { serverHealth = .stopped }
         print("[Osaurus] Server stopped successfully")
@@ -311,10 +304,6 @@ final class ServerController: ObservableObject {
 
         print("[Osaurus] Ensuring NIO server shutdown before app termination")
         RelayTunnelManager.shared.disconnectAll()
-        // Stop mDNS on the quit path too — `stopServer` does this, but
-        // `ensureShutdown` is the only teardown the AppDelegate calls, so
-        // without this an advertised service could linger past quit.
-        MobileConnectAdvertiser.shared.stopAdvertising()
         isRunning = false
         serverHealth = .stopping
 
@@ -329,6 +318,7 @@ final class ServerController: ObservableObject {
         }
 
         localNetworkAddress = "127.0.0.1"
+        startedAt = nil
 
         print("[Osaurus] Server shutdown completed")
     }
@@ -647,6 +637,7 @@ final class ServerController: ObservableObject {
         print("[Osaurus] Failed to start server: \(error)")
         MobileConnectLog.write("server: FAILED to start on port \(configuration.port): \(error)")
         isRunning = false
+        startedAt = nil
         let desc = error.localizedDescription.lowercased()
         if Self.isAddressInUse(error) {
             lastErrorMessage =

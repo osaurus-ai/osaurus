@@ -1019,7 +1019,7 @@ final class ChatSession: ObservableObject {
     /// remote provider shows up in the picker live, without reopening the
     /// window (mirrors `AgentsView`'s `$items` subscription).
     nonisolated(unsafe) private var modelCacheCancellable: AnyCancellable?
-    /// Lock Model, or the locked model, can change while the chat is open.
+    /// The model set in the agent's settings can change while the chat is open.
     /// Provider connects also decide whether a locked model is available.
     nonisolated(unsafe) private var modelLockCancellable: AnyCancellable?
     /// Runtime residency changes can originate outside this window (HTTP,
@@ -1464,10 +1464,11 @@ final class ChatSession: ObservableObject {
                 // agent's own model. Don't write that pin into the LOCAL agent's
                 // saved default — otherwise selecting a remote agent would
                 // silently overwrite the local agent's preferred model. Mode 1
-                // (plain model picks on a local agent) still persists normally.
+                // (plain model picks on a local agent) is remembered for new
+                // chats, never written to the agent's configuration.
                 // A locked agent's model changes only in its settings.
                 if self.remoteAgentProviderId == nil, !isLocked {
-                    AgentManager.shared.updateDefaultModel(for: pid, model: model)
+                    AgentManager.shared.updateLastUsedModel(for: pid, model: model)
                 }
 
                 self.loadActiveModelOptions(for: model)
@@ -1826,7 +1827,7 @@ final class ChatSession: ObservableObject {
     /// whether it was unavailable.
     private var renderedModelLock: (model: String?, unavailable: String?) = (nil, nil)
 
-    /// Follow Lock Model and provider changes: a locked agent's session moves
+    /// Follow agent settings and provider changes: a locked agent's session moves
     /// onto its model, and the chip and notice re-render when they change.
     private func applyModelLockChange() {
         let locked = AgentManager.shared.lockedModel(for: agentId)
@@ -3536,18 +3537,6 @@ final class ChatSession: ObservableObject {
         turns.append(contentsOf: data.map { ChatTurn(from: $0) })
         isDirty = true
         rebuildVisibleBlocks()
-    }
-
-    /// Drop `turnId` and every turn after it, for a paired phone retrying a
-    /// reply (`POST /sessions/{id}/truncate`). Returns how many turns went,
-    /// or nil when the turn is not in this transcript. The caller saves.
-    func truncateHostedTurns(fromTurnId turnId: UUID) -> Int? {
-        guard let index = turns.firstIndex(where: { $0.id == turnId }) else { return nil }
-        let removed = turns.count - index
-        turns = Array(turns.prefix(index))
-        isDirty = true
-        rebuildVisibleBlocks()
-        return removed
     }
 
     /// Append the clarify question as a visible assistant turn when the
@@ -10778,6 +10767,8 @@ struct ChatView: View {
     /// Seasonal snow was shaken off (window shake). Stays off until the chat
     /// leaves the empty greeting, so the next empty chat snows again.
     @State private var snowShakenOff = false
+    /// Review year the user closed the Wrapped chip for; no snow that year.
+    @AppStorage(WrappedWindow.dismissedYearKey) private var wrappedDismissedYear = 0
     @State private var isPinnedToBottom: Bool = true
     /// User-adjustable width of the History sidebar, persisted across launches
     /// so a chosen width sticks. Clamped to `sidebarWidthRange` on read so a
@@ -13181,15 +13172,17 @@ struct ChatView: View {
     }
 
     private var isSnowyGreeting: Bool {
-        isChatSurfaceShown && !session.hasVisibleThreadMessages && !session.isHydratingTranscript
+        !WrappedWindow.isDismissed(year: wrappedDismissedYear) && isChatSurfaceShown
+            && !session.hasVisibleThreadMessages && !session.isHydratingTranscript
             && activeWorkflowTab == nil && !windowState.workflowsShowsGrid
             && !isWorkflowCreation && !isAgentCreation
     }
 
-    /// Spaces, Settings, Insights, Help and the workflow library cover the
-    /// chat but keep it alive underneath; snow must not run (or draw) there.
+    /// Spaces, Settings, Insights, Help, the workflow library and the All
+    /// chats page cover the chat but keep it alive underneath; snow must not
+    /// run (or draw) there.
     private var isChatSurfaceShown: Bool {
-        windowState.mainSurface == .chat
+        windowState.mainSurface == .chat && !windowState.chatPage.isAllChats
     }
 
     private var isWorkflowCreation: Bool {
@@ -14403,7 +14396,7 @@ private struct MainNavigationRail: View {
                     Circle()
                         .fill(theme.action.primary.default.background)
                         .frame(width: theme.space.s8, height: theme.space.s8)
-                        .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.default))
+                        .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.knockout))
                         .padding(theme.space.s2)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)

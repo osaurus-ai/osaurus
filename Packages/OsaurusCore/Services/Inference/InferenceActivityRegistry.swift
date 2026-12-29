@@ -54,6 +54,7 @@ actor InferenceActivityRegistry {
     private struct Entry {
         var snapshot: InferenceActivitySnapshot
         var cancel: (@Sendable () -> Void)?
+        var refCount: Int
     }
 
     private let beginSystemActivity: BeginActivity
@@ -73,6 +74,31 @@ actor InferenceActivityRegistry {
         self.endSystemActivity = endSystemActivity
     }
 
+    deinit {
+        if let box = systemActivityToken {
+            endSystemActivity(box.value)
+        }
+    }
+
+    private var hasLatencyCriticalActivity: Bool {
+        entries.values.contains { $0.snapshot.phase != .unloading }
+    }
+
+    private func syncSystemActivityAssertion() {
+        if hasLatencyCriticalActivity {
+            if systemActivityToken == nil {
+                let token = beginSystemActivity(
+                    [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                    "Osaurus local model inference"
+                )
+                systemActivityToken = ActivityTokenBox(token)
+            }
+        } else if let box = systemActivityToken {
+            systemActivityToken = nil
+            endSystemActivity(box.value)
+        }
+    }
+
     func begin(
         id: UUID,
         modelName: String,
@@ -80,7 +106,7 @@ actor InferenceActivityRegistry {
         sessionID: String?,
         phase: InferenceActivityPhase
     ) {
-        let wasEmpty = entries.isEmpty
+        let nextRefCount = (entries[id]?.refCount ?? 0) + 1
         entries[id] = Entry(
             snapshot: InferenceActivitySnapshot(
                 id: id,
@@ -92,24 +118,20 @@ actor InferenceActivityRegistry {
                 cancellationRequested: false,
                 canCancel: false
             ),
-            cancel: nil
+            cancel: nil,
+            refCount: nextRefCount
         )
         // Hold an active latency-critical user-initiated assertion while any local
         // inference is running so macOS App Nap does not renice the background/menu-bar
         // server app to low priority (NI=5 / E-core throttling) mid-generation.
-        if wasEmpty && systemActivityToken == nil {
-            let token = beginSystemActivity(
-                [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
-                "Osaurus local model inference"
-            )
-            systemActivityToken = ActivityTokenBox(token)
-        }
+        syncSystemActivityAssertion()
     }
 
     func update(id: UUID, phase: InferenceActivityPhase) {
         guard var entry = entries[id] else { return }
         entry.snapshot = Self.copy(entry.snapshot, phase: phase)
         entries[id] = entry
+        syncSystemActivityAssertion()
     }
 
     func installCancellation(id: UUID, cancel: @escaping @Sendable () -> Void) {
@@ -120,11 +142,13 @@ actor InferenceActivityRegistry {
     }
 
     func finish(id: UUID) {
-        entries.removeValue(forKey: id)
-        if entries.isEmpty, let box = systemActivityToken {
-            systemActivityToken = nil
-            endSystemActivity(box.value)
+        if var existing = entries[id], existing.refCount > 1 {
+            existing.refCount -= 1
+            entries[id] = existing
+        } else {
+            entries.removeValue(forKey: id)
         }
+        syncSystemActivityAssertion()
     }
 
     func snapshot() -> [InferenceActivitySnapshot] {

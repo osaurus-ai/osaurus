@@ -8,13 +8,20 @@
 import AppKit
 import SwiftUI
 
-/// In-memory toggle for the delete-conversation confirmation. Resets on
-/// every app launch, matching the "for the rest of the session" semantic.
+/// Persisted "Don't ask me again" for the delete-conversation confirmation.
+/// Survives relaunches, like `ImportGuidePreference`.
 @MainActor
 final class DeleteConfirmationPreference: ObservableObject {
     static let shared = DeleteConfirmationPreference()
-    @Published var skipForSession: Bool = false
-    private init() {}
+    private static let key = "DeleteConfirmationSkip"
+
+    @Published var skip: Bool {
+        didSet { UserDefaults.standard.set(skip, forKey: Self.key) }
+    }
+
+    private init() {
+        skip = UserDefaults.standard.bool(forKey: Self.key)
+    }
 }
 
 struct ChatSessionSidebar: View {
@@ -3609,13 +3616,25 @@ private struct SessionRow: View {
     private func batchContextMenu(_ selection: SessionRowSelection, count: Int) -> some View {
         Section {
             Button(action: selection.onBatchPin) {
-                Text(selection.allPinned ? "Unpin" : "Pin", bundle: .module)
+                Label {
+                    Text(selection.allPinned ? "Unpin" : "Pin", bundle: .module)
+                } icon: {
+                    Image(systemName: selection.allPinned ? "pin.slash" : "pin")
+                }
             }
             Button(action: selection.onBatchArchive) {
-                Text(selection.allArchived ? "Unarchive" : "Archive", bundle: .module)
+                Label {
+                    Text(selection.allArchived ? "Unarchive" : "Archive", bundle: .module)
+                } icon: {
+                    Image(systemName: selection.allArchived ? "tray.and.arrow.up" : "archivebox")
+                }
             }
             Button(role: .destructive, action: selection.onBatchDelete) {
-                Text(verbatim: ChatBatchActions.deleteButtonTitle(count: count))
+                Label {
+                    Text(verbatim: ChatBatchActions.deleteButtonTitle(count: count))
+                } icon: {
+                    Image(systemName: "trash")
+                }
             }
         } header: {
             Text(verbatim: L("\(count) chats selected"))
@@ -3647,17 +3666,31 @@ private struct SessionRow: View {
                     }
                     Divider()
                 }
-                Button(action: onStartRename) { Text("Rename", bundle: .module) }
+                Button(action: onStartRename) {
+                    Label {
+                        Text("Rename", bundle: .module)
+                    } icon: {
+                        Image(systemName: "pencil")
+                    }
+                }
                 Button(action: onTogglePin) {
-                    Text(session.pinned ? "Unpin" : "Pin", bundle: .module)
+                    Label {
+                        Text(session.pinned ? "Unpin" : "Pin", bundle: .module)
+                    } icon: {
+                        Image(systemName: session.pinned ? "pin.slash" : "pin")
+                    }
                 }
                 if !projects.isEmpty, let onSetProject {
                     Menu {
                         moveToProjectItems(onMove: onSetProject)
                     } label: {
-                        Text(
-                            session.projectId == nil ? "Move to Project" : "Change Project",
-                            bundle: .module)
+                        Label {
+                            Text(
+                                session.projectId == nil ? "Move to Project" : "Change Project",
+                                bundle: .module)
+                        } icon: {
+                            Image(systemName: "folder")
+                        }
                     }
                 }
                 Divider()
@@ -3665,18 +3698,44 @@ private struct SessionRow: View {
                     Button {
                         TaskControl.showHistory(.chat(session.id))
                     } label: {
-                        Text("Tasks from This Chat", bundle: .module)
+                        Label {
+                            Text("Tasks from This Chat", bundle: .module)
+                        } icon: {
+                            Image(systemName: "checklist")
+                        }
                     }
                 }
-                Button(action: requestExport) { Text("Export…", bundle: .module) }
+                Button(action: requestExport) {
+                    Label {
+                        Text("Export…", bundle: .module)
+                    } icon: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
                 if let selection {
-                    Button(action: selection.onSelectThis) { Text("Select", bundle: .module) }
+                    Button(action: selection.onSelectThis) {
+                        Label {
+                            Text("Select", bundle: .module)
+                        } icon: {
+                            Image(systemName: "checkmark.circle")
+                        }
+                    }
                 }
                 Divider()
                 Button(action: onToggleArchive) {
-                    Text(session.archived ? "Unarchive" : "Archive", bundle: .module)
+                    Label {
+                        Text(session.archived ? "Unarchive" : "Archive", bundle: .module)
+                    } icon: {
+                        Image(systemName: session.archived ? "tray.and.arrow.up" : "archivebox")
+                    }
                 }
-                Button(role: .destructive, action: requestDelete) { Text("Delete", bundle: .module) }
+                Button(role: .destructive, action: requestDelete) {
+                    Label {
+                        Text("Delete", bundle: .module)
+                    } icon: {
+                        Image(systemName: "trash")
+                    }
+                }
     }
 
 
@@ -3690,10 +3749,10 @@ private struct SessionRow: View {
             Button {
                 onMove(project.id)
             } label: {
-                if project.id == session.projectId {
-                    Label { Text(verbatim: project.name) } icon: { Image(systemName: "checkmark") }
-                } else {
+                Label {
                     Text(verbatim: project.name)
+                } icon: {
+                    Image(systemName: project.id == session.projectId ? "checkmark" : "folder")
                 }
             }
         }
@@ -3702,7 +3761,11 @@ private struct SessionRow: View {
             Button(role: .destructive) {
                 onMove(nil)
             } label: {
-                Text("Remove from Project", bundle: .module)
+                Label {
+                    Text("Remove from Project", bundle: .module)
+                } icon: {
+                    Image(systemName: "folder.badge.minus")
+                }
             }
         }
     }
@@ -3749,7 +3812,7 @@ private struct SessionRow: View {
             ChatBatchActions.requestDelete([session.id], scope: alertScope)
             return
         }
-        if DeleteConfirmationPreference.shared.skipForSession {
+        if DeleteConfirmationPreference.shared.skip {
             onDelete()
             return
         }
@@ -4303,15 +4366,14 @@ struct SessionStopButton: View {
 // MARK: - Don't Ask Again Toggle
 
 /// Checkbox row rendered as the delete-confirmation accessory. Writes
-/// straight to the session-scoped preference so the toggle survives
-/// across consecutive deletes within the same app run. Shared with the tab
-/// strip's Delete item.
+/// straight to the persisted preference. Shared with the tab strip's
+/// Delete item.
 struct DontAskAgainToggle: View {
     @Environment(\.theme) private var theme
     @ObservedObject private var pref = DeleteConfirmationPreference.shared
 
     var body: some View {
-        Toggle(isOn: $pref.skipForSession) {
+        Toggle(isOn: $pref.skip) {
             Text("Don't ask me again", bundle: .module)
                 .textStyle(.caption)
                 .foregroundColor(theme.text.secondary)

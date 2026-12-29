@@ -38,16 +38,6 @@ struct SyncWorkflowArchitectTests {
         #expect(!SyncHostRunner.canHostChat(Agent.configurator))
     }
 
-    @Test("saving, Not Now, editing and listing folders take signed requests only")
-    func signedOnly() {
-        for op: SyncDeviceFeedContract.ManageRequest.Op in [
-            .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow, .listMacFolder, .runWorkflow,
-        ] {
-            #expect(SyncManageFeed.needsSignedRequest(op))
-        }
-        #expect(!SyncManageFeed.needsSignedRequest(.setFavorite))
-    }
-
     @Test("a test run's form reaches the phone only while the chat is run for it")
     func testFormsReachThePhone() {
         let caller = WorkflowCaller(kind: .test, sessionID: UUID().uuidString)
@@ -121,7 +111,6 @@ struct SyncWorkflowArchitectTests {
         #expect(Self.failure(SyncWorkflowDrafts.delete(draftId: nil)) == .badRequest("Expected draftId"))
         #expect(Self.failure(SyncWorkflowDrafts.delete(draftId: draft.id.uuidString.lowercased())) == nil)
         #expect(store.draft(id: draft.id) == nil)
-        #expect(SyncManageFeed.needsSignedRequest(.deleteWorkflowDraft))
     }
 
     @Test("A draft's record carries the Architect's latest why in every phase, and loses it with an undo")
@@ -155,7 +144,6 @@ struct SyncWorkflowArchitectTests {
         #expect(Self.failure(SyncWorkflowDrafts.undo(sessionId: UUID().uuidString, draftId: ids.1)) == .draftNotFound)
         #expect(Self.failure(SyncWorkflowDrafts.undo(sessionId: ids.0, draftId: ids.1)) == nil)
         #expect(store.draft(id: draft.id)?.name != "Renamed")
-        #expect(SyncManageFeed.needsSignedRequest(.undoWorkflowDraft))
     }
 
     @Test("saving without a proposal still needs a draft the Mac would save")
@@ -197,8 +185,6 @@ struct SyncWorkflowArchitectTests {
         #expect(store.draft(id: draft.id)?.testRunIDs.isEmpty == true)
         let stopped = SyncWorkflowDrafts.stopTry(sessionId: session.uuidString, draftId: draft.id.uuidString)
         #expect(Self.failure(stopped) == nil)
-        #expect(SyncManageFeed.needsSignedRequest(.tryWorkflowDraft))
-        #expect(SyncManageFeed.needsSignedRequest(.stopWorkflowDraftTry))
     }
 
     @Test("a change to the draft takes its proposal back")

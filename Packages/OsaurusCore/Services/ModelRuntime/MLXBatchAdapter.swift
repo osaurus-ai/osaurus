@@ -21,6 +21,7 @@
 //
 
 import CoreImage
+import CryptoKit
 import Foundation
 import MLX
 @preconcurrency import MLXLMCommon
@@ -61,7 +62,7 @@ struct MLXBatchAdapter {
     static let nativeMTPTinyPromptMinimumTokens = 24
 
     /// Aggregate live diagnostics across every resolved
-    /// `BatchEngine`. Used by the Server → Settings panel to render
+    /// `BatchEngine`. Used by the Server settings pages to render
     /// the concurrency live readout without exposing
     /// `BatchEngine`/`Registry` to UI code.
     static func snapshotDiagnostics() async -> BatchDiagnosticsSnapshot? {
@@ -242,7 +243,14 @@ struct MLXBatchAdapter {
             repetitionPenalty: repetitionPenalty,
             presencePenalty: generation.presencePenalty ?? modelDefaults.presencePenalty,
             frequencyPenalty: generation.frequencyPenalty ?? modelDefaults.frequencyPenalty,
-            draftStrategy: draftStrategy?.kindName,
+            draftStrategy: draftStrategy.flatMap {
+                if case .dspark(let path) = $0,
+                    VMLXServerRuntimeSettings.declaresHyV4FlashInlineDFly2Drafter(path)
+                {
+                    return "dfly2"
+                }
+                return $0.kindName
+            },
             mtpFallbackReason: nativeMTPFallbackReason,
             compiledBatchDecode: nativeMTPRequestFallback
                 ? false
@@ -698,7 +706,7 @@ struct MLXBatchAdapter {
         /// engine in the registry, folding monotonic counters from retired
         /// engines/model residencies forward for the rest of this process.
         /// Occupancy, capacity, and loaded-model topology remain live-only.
-        /// Used by the Server → Settings panel, APIs, delegation diagnostics,
+        /// Used by the Server settings pages, APIs, delegation diagnostics,
         /// and eval harness. Returns `nil` only before any engine has existed.
         func snapshotDiagnostics() async -> BatchDiagnosticsSnapshot? {
             let entries = await coalescer.resolvedEntries()
@@ -1079,7 +1087,11 @@ struct MLXBatchAdapter {
     /// Covers DFlash 2 (including MiniCPM's DSpark drafter, which runs on the DFlash 2 path) and
     /// DeepSeek-V4.1's bundled dSpark head (`DraftStrategy.dspark`, a separate strategy).
     static func requiresSoloLease(maxBatchSize: Int, draftStrategy: MLXLMCommon.DraftStrategy?) -> Bool {
-        maxBatchSize == 1 || draftStrategy?.usesDFlash2 == true || draftStrategy?.usesDSpark == true
+        maxBatchSize == 1
+            || draftStrategy?.usesDFlash2 == true
+            || draftStrategy?.usesDSpark == true
+            || draftStrategy?.usesUno == true
+            || draftStrategy?.usesBlockDiffusion == true
     }
 
     /// DFlash 2 / DSpark: one short drafted generation right after load. The engine loads the
@@ -1492,8 +1504,17 @@ struct MLXBatchAdapter {
                     context.removeValue(forKey: "reasoning_effort")
                 }
             } else if level == "none" {
-                context["enable_thinking"] = false
-                context.removeValue(forKey: "reasoning_effort")
+                if let floorLevel = kwargs["low"] ?? levels.first.flatMap({ kwargs[$0] }),
+                    kwargs["none"] == nil
+                {
+                    // Non-disabling effort ladder (e.g. Muse Glimmer 1.5): map off/disable to the
+                    // lowest declared level instead of injecting `enable_thinking: false`.
+                    for (key, value) in floorLevel { context[key] = value.sendable }
+                    context.removeValue(forKey: "enable_thinking")
+                } else {
+                    context["enable_thinking"] = false
+                    context.removeValue(forKey: "reasoning_effort")
+                }
             }
             return context
         }
@@ -1542,6 +1563,20 @@ struct MLXBatchAdapter {
             return context
         }
 
+        if Hy4ReasoningProfile.matches(modelId: modelName) {
+            if disableThinking == true {
+                context["reasoning_effort"] = "no_think"
+            } else if let normalizedReasoningEffort {
+                context["reasoning_effort"] = Hy4ReasoningProfile.normalizedEffort(
+                    normalizedReasoningEffort
+                )
+            } else if let disableThinking {
+                context["reasoning_effort"] = disableThinking ? "no_think" : "high"
+            }
+            context.removeValue(forKey: "enable_thinking")
+            return context
+        }
+
         if Hy3ReasoningProfile.matches(modelId: modelName) {
             if let normalizedReasoningEffort {
                 context["reasoning_effort"] = Hy3ReasoningProfile.normalizedEffort(
@@ -1579,20 +1614,27 @@ struct MLXBatchAdapter {
         // no way to disable reasoning on this family; omitting it would silently
         // restore `high`, i.e. the opposite of what the user asked for.
         if ModelFamilyNames.isMuseGlimmerFamily(modelName) {
-            let strength: String
+            guard disableThinking != nil || normalizedReasoningEffort != nil else {
+                // Leave unset so Muse Glimmer 1.0 uses its native `high` default and
+                // Muse Glimmer 1.5 uses its native `xhigh` default from the bundle template.
+                return context
+            }
+            let level: String
             if disableThinking == true {
-                strength = "low"
+                level = "low"
             } else {
                 switch normalizedReasoningEffort?.lowercased() {
-                case "none", "off", "minimal", "no_think", "low": strength = "low"
-                case "medium": strength = "medium"
-                case "xhigh", "max", "highest": strength = "xhigh"
-                case "high": strength = "high"
-                case .some(let other) where !other.isEmpty: strength = other
-                default: strength = "high"
+                case "none", "off", "minimal", "no_think", "low": level = "low"
+                case "medium": level = "medium"
+                case "xhigh", "max", "highest": level = "xhigh"
+                case "high": level = "high"
+                case .some(let other) where !other.isEmpty: level = other
+                default: level = "high"
                 }
             }
-            context["reasoning_strength"] = strength
+            context["reasoning_strength"] = level
+            context["reasoning_effort"] = level
+            context.removeValue(forKey: "enable_thinking")
             return context
         }
 
@@ -1684,6 +1726,7 @@ struct MLXBatchAdapter {
         }
         return maxBatchSize == 1
             && !ModelFamilyNames.isDSV4Family(modelName)
+            && !Hy4ReasoningProfile.matches(modelId: modelName)
             && !Hy3ReasoningProfile.matches(modelId: modelName)
             && !ModelFamilyNames.isMiniMaxFamily(modelName)
             && !ModelFamilyNames.isStepFamily(modelName)
@@ -1960,7 +2003,13 @@ struct MLXBatchAdapter {
         // row it stores with it, so the quota pass evicts OTHER chats' rows
         // first and reports when it had to take this chat's. Subagent runs
         // carry their own session id and so count as their own chats.
-        mlxParams.cacheChainId = generation.sessionId
+        // For stateless OpenAI/Anthropic API callers that omit `session_id`,
+        // derive a stable chain id from `(model, first system, first user)` so
+        // multi-turn chats share one protected chain instead of colliding with
+        // unrelated conversations or treating each turn as a brand-new chat.
+        mlxParams.cacheChainId =
+            generation.sessionId
+            ?? Self.derivedConversationChainId(modelName: modelName, messages: prepChat.messages)
 
         // The engine chooses greedy or exact-p/q speculation from the resolved
         // sampler. MTP eligibility may fall back to AR, never alter sampling.
@@ -1984,11 +2033,16 @@ struct MLXBatchAdapter {
         // autoregressive models.
         mlxParams.diffusionMaxDenoisingSteps =
             runtime.generation.diffusionMaxDenoisingSteps
-        let effectiveKVMode = ModelRuntime.defaultKVMode(
-            for: ServerRuntimeSettingsStore.snapshot().cache,
-            modelName: modelName,
-            cacheTopology: cacheTopology
-        )
+        let effectiveCache = ModelRuntime.effectiveCacheSettings(
+            inheriting: ServerRuntimeSettingsStore.snapshot(),
+            keepCacheInRAM: generation.keepCacheInRAM
+        ).cache
+        let effectiveKVMode = container.cacheCoordinator?.config.defaultKVMode
+            ?? ModelRuntime.defaultKVMode(
+                for: effectiveCache,
+                modelName: modelName,
+                cacheTopology: cacheTopology
+            )
         if case .none = mlxParams.kvMode {
             mlxParams.kvMode = effectiveKVMode
         }
@@ -2199,7 +2253,7 @@ struct MLXBatchAdapter {
         }
 
         batchAdapterLog.info(
-            "submit: model=\(modelName, privacy: .public) promptTokens=\(prepared.promptTokens.count, privacy: .public) temperature=\(effective.temperature, privacy: .public) topP=\(effective.topP, privacy: .public) topK=\(effective.topK, privacy: .public) minP=\(effective.minP, privacy: .public) maxTokens=\(effective.maxTokens, privacy: .public) draftStrategy=\(effectiveDraftStrategy?.kindName ?? "none", privacy: .public) nativeMTPFallback=\(nativeMTPFallbackReason ?? "none", privacy: .public) compiledBatchDecodeRequested=\(effective.compiledBatchDecode, privacy: .public) reasoningBudget=\(generation.reasoningBudgetTokens.map(String.init) ?? "none", privacy: .public) reasoningBudgetArmed=\(reasoningBudgetArmed, privacy: .public)"
+            "submit: model=\(modelName, privacy: .public) promptTokens=\(prepared.promptTokens.count, privacy: .public) temperature=\(effective.temperature, privacy: .public) topP=\(effective.topP, privacy: .public) topK=\(effective.topK, privacy: .public) minP=\(effective.minP, privacy: .public) maxTokens=\(effective.maxTokens, privacy: .public) draftStrategy=\(effectiveDraftStrategy.map(ModelRuntime.describeDraftStrategy) ?? "none", privacy: .public) nativeMTPFallback=\(nativeMTPFallbackReason ?? "none", privacy: .public) compiledBatchDecodeRequested=\(effective.compiledBatchDecode, privacy: .public) reasoningBudget=\(generation.reasoningBudgetTokens.map(String.init) ?? "none", privacy: .public) reasoningBudgetArmed=\(reasoningBudgetArmed, privacy: .public)"
         )
 
         return PreparedStream(
@@ -2818,6 +2872,29 @@ struct MLXBatchAdapter {
             }
             return "\(key)=<\(type(of: value))>"
         }.joined(separator: ",")
+    }
+
+    /// Derives a deterministic conversation chain identifier for stateless API
+    /// requests that did not supply an explicit `session_id`, keyed on the model
+    /// plus the conversation's opening system and first user messages.
+    static func derivedConversationChainId(
+        modelName: String,
+        messages: [Chat.Message]
+    ) -> String? {
+        guard !messages.isEmpty else { return nil }
+        let firstSystem = messages.first(where: { $0.role == .system })?.content ?? ""
+        guard let firstUser = messages.first(where: { $0.role == .user })?.content,
+            !firstUser.isEmpty
+        else { return nil }
+        var hasher = SHA256()
+        hasher.update(data: Data(modelName.utf8))
+        hasher.update(data: Data([0x1F]))
+        hasher.update(data: Data(firstSystem.utf8))
+        hasher.update(data: Data([0x1F]))
+        hasher.update(data: Data(firstUser.utf8))
+        let digest = hasher.finalize()
+        let hex = digest.prefix(8).map { String(format: "%02x", $0) }.joined()
+        return "api-conv:\(hex)"
     }
 
 }

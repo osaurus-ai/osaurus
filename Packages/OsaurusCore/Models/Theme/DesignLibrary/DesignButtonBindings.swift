@@ -41,7 +41,7 @@ enum DesignButtonBindings {
             resolve(key, family: family, isDark: isDark, snapshot: snapshot)
         }
         let memoKey = DesignThemeOverlay.MemoKey(property: key, family: familyID ?? -1, flags: isDark ? 2 : 0, kind: 10)
-        return DesignThemeOverlay.shared.memoized(memoKey, compute)
+        return DesignThemeOverlay.shared.memoized(memoKey, for: theme, compute)
     }
     private static func resolve(_ key:String,family:String?,isDark:Bool,snapshot:DesignThemeSnapshot?)->JSONValue? {
         let scopedKey = CatalogElementAssignments.childKey(key, family: family)

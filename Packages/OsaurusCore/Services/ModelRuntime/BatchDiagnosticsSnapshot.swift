@@ -4,7 +4,7 @@
 //
 //  Aggregated read-only view of every `BatchEngine` instance currently
 //  resolved inside `MLXBatchAdapter.Registry`. Used by the
-//  Server → Settings panel's "Live Diagnostics" subsection to render
+//  Server settings pages's "Live Diagnostics" subsection to render
 //  pending/active/high-water counters without exposing
 //  `BatchEngine`/`Registry` types to view code.
 //

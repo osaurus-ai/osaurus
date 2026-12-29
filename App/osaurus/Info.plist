@@ -38,7 +38,6 @@
 	<string>Osaurus uses the local network to sync your chats with your other devices, to connect to agents running on them, and to share model files with Macs nearby.</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_osaurus-mobile._tcp</string>
 		<string>_osaurus-sync._udp</string>
 		<string>_osaurus-models._udp</string>
 		<string>_osaurus-pair._udp</string>

@@ -48,6 +48,8 @@ enum SyncHostedRunContract {
         /// The agent's model (`directory_models`), as the manage state's: here too, so a new iPhone can show
         /// it at once. The manage conversation, with its long history, reaches a new iPhone last.
         var model: String? = nil
+        /// `model` is set in the agent's configuration, so its chats run on nothing else (`agent_model_lock`).
+        var modelLocked: Bool? = nil
     }
 
     /// Whether the Mac is running, so another device can tell asleep from
@@ -123,6 +125,9 @@ enum SyncHostedRunContract {
         var arguments: String
         var surface: String?
         var offersRunLease: Bool
+        /// Whether Always Allow is on offer; false for a tool that asks on every call (`arrange_callback`). Optional so
+        /// a record from an older Mac still reads; a phone takes nil as offered.
+        var offersAlwaysAllow: Bool?
         var requestedMs: Int64
     }
 
@@ -270,21 +275,18 @@ enum SyncHostedRunContract {
         return read(type, namespace, from: conversation)
     }
 
-    /// Values written before 0.1.0-beta.6 carry no signer, so an unsigned
-    /// value still counts until every client signs. One that names no
-    /// signer can't be checked against the list either; it reaches only a
-    /// run an allowed device asked for.
+    /// Only a signed value names a device to check against the list, so an
+    /// unsigned one (from an iPhone on a core before 0.1.0-beta.6) never counts.
+    /// The signature binds the value to its conversation; the value names
+    /// the run, approval or prompt it answers.
     nonisolated static func isTrustedSigner(
         _ signature: SignatureState,
         me: String,
         devices: [Device],
         allowed: SyncControlList
     ) -> Bool {
-        switch signature {
-        case .unsigned: return true
-        case .invalid: return false
-        case .signed(let signer): return SyncHostRunner.mayControl(signer, me: me, devices: devices, allowed: allowed)
-        }
+        guard let signer = signature.signer else { return false }
+        return SyncHostRunner.mayControl(signer, me: me, devices: devices, allowed: allowed)
     }
 
     /// A per-device namespace names its writer; a signed value from any

@@ -80,8 +80,10 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 | `workflow_test_file_inputs` | `tryWorkflowDraft` takes `files` the phone attached for file fields, as `runWorkflow` does (§5.4, §5.11) |
 | `workflow_cancel` | the `cancelWorkflowRun` op: the iPhone's Stop on a run page (§5.4) |
 | `directory_models` | each directory entry carries the agent's `model`, and the agent directory conversation carries the models message (§5.2) too, so a new iPhone has both before the manage conversation arrives |
+| `agent_model_lock` | `modelLocked` on an agent in the directory and the manage state, and `configure` on `setModel` (§5.1): an agent with a model set runs on nothing else until its settings change |
 | `privacy_settings` | `privacy` in the manage state (the Privacy Filter page's switches: `enabled`, `skipCodeBlocks`, `encryptedChat`), the `setPrivacy` and `forgetRedactions` ops (§5.1). Turning a protection off waits for the Mac (`confirm_on_mac`), and a Member device can't (`admin_required`) |
 | `router_link` | `routerLink` in the manage state (§5): on a version 2 account, the Osaurus ID this Mac linked the account to on the Osaurus Router, `{address, root}`. The account's iPhones sign Help and push registration with their Sync device key (`pushSendRequest`, osaurus-router `docs/sync-device-auth.md`) and act as `address`; absent while it isn't linked (no Osaurus ID on the Mac, or not linked yet) |
+| `agent_abilities` | `abilities` on each custom agent in the manage state (`{workflows, phoneCalls, callYou, callsPerDay, callsPerDayMin, callsPerDayMax}`), `teammateWorkflows` (`[{id, name, host}]`), and the `setAgentWorkflow` and `setAgentCalls` ops (§5.1): an agent's Abilities → Workflows, Phone Calls, Call You and Calls a Day |
 
 - The iPhone MUST check a flag before it writes a record or op that the flag covers, and MUST
   NOT expect a v2 record from a Mac whose directory doesn't list its flag. A directory without
@@ -263,7 +265,8 @@ durable, so nothing else is needed to rejoin.
 ```
 
 - `model`: the model to run this turn on, as the Mac's picker names it (`id` in the models
-  message, §5.2). Missing or empty runs the agent's model. A model the Mac doesn't have is
+  message, §5.2). Missing or empty runs the agent's model. An agent with `modelLocked` runs on its
+  own model whatever this names, known to the Mac or not. A model the Mac doesn't have is
   declined: "<model> isn't on this Mac. Pick another model to continue."
 - `options.reasoningEffort` is one of the model's effort segments (`getModelOptions`).
   `options.thinking` turns reasoning on or off. A value the model doesn't take is declined with
@@ -629,7 +632,8 @@ Each iPhone answers in its own namespace, `ai.osaurus.attention-answer/1/<its de
 - The Mac applies each answer once, if the item is still pending and offers that action:
   - it records the answer on the `phone` surface, from that iPhone's name;
   - it ignores answers older than 24 hours, and answers from devices that aren't in the
-    account.
+    account when it reads them;
+  - it reads only a set signed by the device its namespace names.
 - The first answer anywhere wins. If the item was answered on the Mac, or by another iPhone,
   first, a later answer is ignored, and the iPhone sees the item move to `recent`.
 - A `secret_request` item is answered through §3.8, not here, because its value has to be
@@ -638,9 +642,8 @@ Each iPhone answers in its own namespace, `ai.osaurus.attention-answer/1/<its de
   answers to ids no longer listed.
 - **Older Macs.** A Mac without `per_device_answers` reads only the shared namespace,
   `ai.osaurus.attention-answer/1`. There the iPhone MUST read the current answers, add its own
-  and write the merge. New Macs still read the shared namespace for one release and label its
-  answers with the iPhone's name when the account has one iPhone, or **Your iPhone** when it
-  has several.
+  and write the merge. A Mac on osaurus-sync 0.2.0-beta.7 or later no longer reads the shared
+  namespace for answers.
 
 ## 5. Managing agents
 
@@ -652,7 +655,7 @@ writes `ai.osaurus.manage-state/1` when its agents, models, workspaces or filter
 { "v": 1, "device": "<mac key>", "updatedMs": 1767573000000,
   "agents": [
     { "id": "00000000-…-000000000001", "name": "Osaurus", "isDefault": true, "model": "qwen3-8b" },
-    { "id": "a1b2…", "name": "Writer", "description": "…", "avatar": "✍️", "model": "gpt-5.1",
+    { "id": "a1b2…", "name": "Writer", "description": "…", "avatar": "✍️", "model": "gpt-5.1", "modelLocked": true,
       "settings": { "tools_enabled": true, "memory_enabled": true, "web_search_enabled": false,
                     "autonomous_exec_enabled": false, "autonomous_exec_available": true } } ],
   "models": [ { "id": "qwen3-8b", "name": "Qwen3 8B", "provider": "Local" } ],
@@ -664,6 +667,9 @@ writes `ai.osaurus.manage-state/1` when its agents, models, workspaces or filter
 ```
 
 - `models` lists chat models only. The models message (§5.2) has the full picker.
+- `abilities` (`agent_abilities`) is on each custom agent, never the Default agent: the workflow ids it may call
+  (installed, or `teammateWorkflows`), and its Phone Calls, Call You and Calls a Day. `teammateWorkflows` lists the
+  workflows added from a workspace that run on a teammate's Mac: only `id`, `name` and `host` (whose Mac runs it).
 - `routerLink` (`router_link`) is `{address, root}` once this Mac linked the account `root` to its Osaurus ID
   `address` on the Osaurus Router; absent otherwise. Read it only signed by the Mac. An iPhone holding a copy of
   an Osaurus ID whose address equals it may delete that copy: the Mac has the same one.
@@ -692,7 +698,7 @@ and appends to it, and each request has a unique `id`:
 | --- | --- | --- |
 | `createAgent` | `name`, `description?`, `systemPrompt?`, `model?` | — (`agentId`) |
 | `updateAgent` | any of `name`, `description`, `systemPrompt`, `toolsEnabled`, `memoryEnabled`, `webSearchEnabled`, `autonomousExecEnabled`, `temperature` (0–2) or `clearTemperature`, `maxTokens` (1–1,000,000) or `clearMaxTokens` | — |
-| `setModel` | `agentId`, `model` (empty or missing: the default) | — |
+| `setModel` | `agentId`, `model` (empty or missing: the default), `configure?` (`agent_model_lock`) | — |
 | `setToolPreset` | `agentId`, `preset`: `all`, `essential` or `none` | — |
 | `deleteAgent` | `agentId` | — |
 | `setTool` | `agentId`, `name` (the tool), any of `enabled`, `agentEnabled`, `policy` (`auto`, `ask`, `deny`) | the tool's row (§5.3) |
@@ -723,12 +729,22 @@ and appends to it, and each request has a unique `id`:
 | `cancelWorkflowRun` | `runId` (`workflow_cancel`, §5.4): stops a run still going, as the Mac's Stop does; `already_finished` or `run_not_found` otherwise. Signed requests only, as `runWorkflow` | `{runId}` |
 | `setPrivacy` | any of `privacyEnabled` (Scrub Personal Data Before Sending to Cloud Providers), `skipCodeBlocks`, `encryptedChat` (Encrypt Chats With Attested Models) (`privacy_settings`). One left out stays as it is. `bad_request` naming none. Turning a protection on is done at once. Turning one off (`privacyEnabled` or `encryptedChat` false, or `skipCodeBlocks` true) is never done by the phone alone: from an Admin device (or any device on a version 1 account) it answers `confirm_on_mac`, the Mac asks the person there, and once they allow it the change is made, the Mac shows a notice naming the device, and the manage state's `privacy` follows; from a Member device it answers `admin_required` and the Mac isn't asked. Signed requests only | `{enabled, skipCodeBlocks, encryptedChat}` as they now are |
 | `forgetRedactions` | — (`privacy_settings`): Forget Redactions in Every Conversation, as the Mac's Privacy Filter page. Signed requests only | — |
+| `setAgentWorkflow` | `agentId`, `workflowId`, `enabled` (`agent_abilities`): lets a custom agent call one workflow, or stops it, as Abilities → Workflows' switch. One workflow per request, so a phone holding an older list never undoes a change made elsewhere. Turning on needs a workflow installed on this Mac or added from a workspace (`workflow_not_found`); turning off needs no lookup. Built-in agents answer `agent_not_editable`. Signed requests only | — |
+| `setAgentCalls` | `agentId`, any of `phoneCallsEnabled`, `callYouEnabled`, `callsPerDay` (`agent_abilities`): the agent's Phone Calls, Call You and Calls a Day, with the Mac's rules. Turning Phone Calls or Call You on needs the agent's Tools on (`tools_off`); Call You needs Phone Calls (`bad_request`); `callsPerDay` within the agent's `callsPerDayMin`...`callsPerDayMax` (`bad_request`); none of the three is `bad_request`. Turning Phone Calls off cancels the calls the agent arranged, as on the Mac. Built-in agents answer `agent_not_editable`. Signed requests only | — |
 
 Op notes:
 
 - `createAgent` starts with tools, memory, web search and the sandbox off. `name` is cut to
   80 characters.
 - `updateAgent` works on user agents only. `setModel` also works for the Default agent.
+- `setModel` with `configure: true` is Edit Agent's model: it sets a user agent's model, which locks
+  every chat with the agent to it (`modelLocked`), or with no `model` lets each chat choose again.
+  Without `configure` it is a model picked in a chat, which never sets or changes a lock: the Mac
+  may remember it for the agent's new chats, and an agent with `modelLocked` answers
+  `agent_model_locked`. The Default agent has no lock, so either form sets its model.
+- The iPhone MUST NOT offer another model in a chat whose agent has `modelLocked` (its model's
+  options stay available), and a pick for a user agent without it stays in the chat, sent as
+  `hostRun.model`. Without the flag, an iPhone behaves as before.
 - `setToolPreset` applies the Tools window's presets.
 - `deleteAgent` is refused while the agent is shared to a workspace.
 - `warm` loads the model ahead of a voice call, as the Mac's call does. `loaded: false` means
@@ -754,6 +770,7 @@ The Mac applies each request once, through the same calls its own editor makes, 
 ```
 
 - Errors: `agent_not_found`, `agent_not_editable` (the Default agent, except for `setModel`),
+  `agent_model_locked`,
   `bad_request`, `sandbox_unavailable`, `agent_shared`, `tools_loading`, `tool_not_found`,
   `chat_not_found`, `unknown_option`, `invalid_value`, `load_failed`, `too_large`,
   `unsupported_op`, `interrupted`, `failed`.
@@ -773,8 +790,11 @@ The Mac applies each request once, through the same calls its own editor makes, 
 - Each request runs at most once. The Mac records a request id in a local file before applying
   it, so a request never runs twice: not after the results are lost or trimmed, not after a
   relaunch, and not if the Mac quits mid-request.
+- The Mac takes a list only signed by the device its namespace names, a current device the Mac
+  allows to use it. An unsigned list is ignored.
 - **Older Macs.** A Mac without `per_device_answers` reads only `ai.osaurus.manage-request/1`
-  and answers in `ai.osaurus.manage-result/1`. New Macs still read those for one release.
+  and answers in `ai.osaurus.manage-result/1`. A Mac on osaurus-sync 0.2.0-beta.7 or later no
+  longer reads those.
 
 ### 5.2 The models message (`manage_models`)
 
@@ -1351,8 +1371,9 @@ no `path` those starting places:
 
 ## 6. HTTP routes and their Sync replacements
 
-Every route the iPhone 1.0(11) calls (`SYNC_MOBILE_IOS_HANDOFF.md` has the full inventory),
-and what replaces it:
+Every route the iPhone 1.0(11) called, and what replaces it. The Mac no longer serves the
+pairing routes or the ones only that phone used (§8; `SYNC_MOBILE_IOS_HANDOFF.md` §5 lists
+them):
 
 | HTTP (MOBILE_PROTOCOL.md) | Sync |
 | --- | --- |
@@ -1402,24 +1423,26 @@ and what replaces it:
 
 ## 8. The 6-digit pairing, retired
 
-The App Store iPhone 1.0(11) pairs over HTTP with a 6-digit code (MOBILE_PROTOCOL.md). The Mac
-no longer starts that pairing: Sync (§1) is the only way it adds a device. A phone already
-paired that way keeps working, at parity with upstream `main` `eb0e968c3`
-(`PhoneLegacyRouteParityTests`, fixtures in `Tests/Networking/PhoneLegacyFixtures/`), until it
-joins Sync:
+The App Store iPhone 1.0(11) paired over HTTP with a 6-digit code (MOBILE_PROTOCOL.md). The Mac
+no longer serves that pairing: Sync (§1) is the only way it adds a device. iOSaurus 1.1(4) and
+later use only Sync.
 
-- There is no way to make a 6-digit code on the Mac. The Devices page lists a phone still paired
-  that way as **Old Pairing**, with **Move to Sync** (the QR code) and **Unpair…**. Its stored
-  **Remote Access** and keep-awake choices keep applying to it.
-- While no phone is paired that way, `/pair/hello`, `/pair/code`, `/pair/confirm` and
-  `/pair/unpair` answer `410 {"error":"update_required","message":"…"}` without a key, so an old
-  build can tell the user to update, and the Mac doesn't advertise `_osaurus-mobile._tcp`.
-- The phone's routes read the same queues as the Mac and the Sync feed. An item answered on
-  one surface settles on the others, and the first answer wins.
+- `/pair/hello`, `/pair/code`, `/pair/confirm` and `/pair/unpair` always answer
+  `410 {"error":"update_required","message":"…"}`, without a key, so an old build can tell the
+  user to update. The Mac doesn't advertise `_osaurus-mobile._tcp`.
+- The routes only that phone called answer `404`: chat history, the model picker, agent create,
+  edit, delete and settings, workspace agents, and the phone's approval, review and prompt
+  queues (`SYNC_MOBILE_IOS_HANDOFF.md` §5). A phone already paired that way loses those until
+  it moves to Sync. The run event stream it shares with other clients still matches upstream
+  `main` `eb0e968c3` (`PhoneLegacySSEParityTests`).
+- The Devices page lists a phone still paired that way as **Old Pairing**, with **Move to Sync**
+  (the QR code) and **Unpair…**. Its stored **Remote Access** and keep-awake choices keep
+  applying to it.
 - **Retirement.** When an `ios` device joins over Sync while a phone is paired the old way, the
   Mac runs `MobileConnectMigration`: it turns off the relay tunnels that pairing opened, revokes
   the "Mobile" access keys and clears the old settings. On a Mac that never pairs an iPhone
   over Sync, nothing is retired.
-- The owner HTTP API that other clients use (`/agents` list and runs, `/sessions`, `/models`,
-  `/config/approvals`, resumable runs with `osaurus_run_id`) is unchanged and still requires the
-  Secure Channel from relay origins.
+- The owner HTTP API that other clients use (`/agents` list and runs, `/runs/*`, `/tasks/*`,
+  `/models`, resumable runs with `osaurus_run_id`) still requires the Secure Channel from relay
+  origins, and from this Mac an access key, the `osaurus` command's approval or the app's own
+  token.
