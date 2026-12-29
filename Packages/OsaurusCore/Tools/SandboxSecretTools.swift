@@ -242,9 +242,9 @@ struct SandboxSecretSetTool: OsaurusTool, ContextualPermissionedTool, @unchecked
         // A hosted run never reaches the chat view that turns the marker
         // below into a prompt, so the marker would go to the model and
         // nothing would be stored. Ask the device the user is chatting on
-        // (through Sync, or a phone still on the 6-digit pairing over its
-        // HTTP prompts, MOBILE_PROTOCOL §16.5) and store what it sends back,
-        // as the Mac's card does.
+        // through Sync and store what it sends back, as the Mac's card does.
+        // A phone still on the 6-digit pairing can only dismiss the request
+        // (`RemoteSecretPromptQueue`).
         let syncScope = ChatExecutionContext.syncReviewerScope
         if syncScope != nil || ChatExecutionContext.hasRemoteReviewer, let uuid = UUID(uuidString: agentId) {
             let value: String?

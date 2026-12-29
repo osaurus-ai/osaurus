@@ -28,7 +28,7 @@ extension EnvironmentValues {
 enum ModelPinReason: Equatable {
     /// Mode 2: the remote agent runs on its owner's model.
     case remoteAgent
-    /// The agent is locked to its model (`Agent.modelLocked`).
+    /// The agent has a model set (`AgentManager.lockedModel(for:)`).
     case agentLocked
 }
 
@@ -2027,10 +2027,15 @@ extension FloatingInputCard {
     private func handleHistoryArrowUp() -> Bool {
         guard let provider = inputHistoryProvider,
             textViewFocusController.textView?.isAtHistoryBoundary(up: true) == true else { return false }
+        let entries = provider()
+        // Starting a recall would pair the attachments with another message.
+        guard pendingAttachments.isEmpty
+            || ChatInputHistory.isShowingRecall(state: inputHistoryState, entries: entries, currentDraft: localText)
+        else { return false }
         guard
             let result = ChatInputHistory.recall(
                 state: inputHistoryState,
-                entries: provider(),
+                entries: entries,
                 currentDraft: localText
             )
         else { return false }
@@ -2045,7 +2050,8 @@ extension FloatingInputCard {
         guard
             let result = ChatInputHistory.advance(
                 state: inputHistoryState,
-                entries: inputHistoryProvider?() ?? []
+                entries: inputHistoryProvider?() ?? [],
+                currentDraft: localText
             )
         else { return false }
         inputHistoryState = result.state
@@ -2588,7 +2594,7 @@ extension FloatingInputCard {
                     ]
             ),
             help: L(
-                "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Your sampling settings stay the same. Server → Server Settings → Speculative Decoding shows why a request fell back."
+                "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Your sampling settings stay the same. Server → Performance → Speculative shows why a request fell back."
             ),
             notice: manuallyBlocked
                 ? L(
@@ -2692,6 +2698,7 @@ extension FloatingInputCard {
                     candidateNames.append(raw)
                 }
             }
+            var drafterBackedIdentities = Set<String>()
             if !candidateNames.isEmpty {
                 let inspected: [ModelRuntime.LoadingModelMTPStatus] = await Task.detached(priority: .utility) {
                     candidateNames.compactMap { name in
@@ -2709,6 +2716,9 @@ extension FloatingInputCard {
                 capable.formUnion(inspected.map { Self.mtpIdentity($0.name) })
                 familyDefaultOn.formUnion(
                     inspected.filter { $0.familyDefaultOn }.map { Self.mtpIdentity($0.name) })
+                drafterBackedIdentities.formUnion(
+                    inspected.filter(\.hasCompatibleDrafter).map { Self.mtpIdentity($0.name) }
+                )
                 for status in inspected {
                     if let badge = status.speculationMethodBadge {
                         methodBadges[Self.mtpIdentity(status.name)] = badge
@@ -2726,7 +2736,9 @@ extension FloatingInputCard {
             blocked.subtract(residentIdentities)
             blocked.formUnion(
                 summaries.filter {
-                    $0.nativeMTPStatus?.contains("manual=blocked") == true
+                    let identity = Self.mtpIdentity($0.name)
+                    return !drafterBackedIdentities.contains(identity)
+                        && $0.nativeMTPStatus?.contains("manual=blocked") == true
                         && $0.dflash2BlockSize == nil
                         && $0.draftStrategyDescription == nil
                 }
@@ -8043,7 +8055,7 @@ private struct ContextBreakdownPopover: View {
             SettingsHighlightCoordinator.shared.request("settings.chat.contextLength")
             AppDelegate.shared?.showManagementWindow(initialTab: .server)
         }
-        .localizedHelp("Open Settings… (⌘,) → Server → Settings → Cache → Context Window Cap")
+        .localizedHelp("Open Settings… (⌘,) → Server → Performance → Cache → Context Window Cap")
     }
 
     // MARK: - Disk cache
@@ -10328,7 +10340,7 @@ struct NavigationUsageButton: View {
                 Circle()
                     .fill(dotColor)
                     .frame(width: theme.space.s8, height: theme.space.s8)
-                    .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.default))
+                    .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.knockout))
                     .padding(theme.space.s2)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)

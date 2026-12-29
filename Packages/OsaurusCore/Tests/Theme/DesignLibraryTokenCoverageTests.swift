@@ -21,6 +21,7 @@ struct DesignLibraryTokenCoverageTests {
         "color.border.controlHover": "control boundary read by name through component assignments",
         "color.border.controlCheck": "checkbox boundary read by name through component assignments",
         "color.control.offIndicator": "switch thumb read by name through component assignments",
+        "color.surface.activityHover": "activity header hover read by name through component assignments",
     ]
 
     private static let snapshot: DesignThemeSnapshot = DesignLibraryRuntime.bundledSnapshot()!

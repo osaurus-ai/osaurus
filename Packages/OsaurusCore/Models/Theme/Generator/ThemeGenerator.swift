@@ -49,7 +49,76 @@ enum ThemeGenerator {
         layer.primitives.merge(accentPrimitives(preferences.accent, tone: preferences.tone, highContrast: highContrast)) { $1 }
         if highContrast { layer.aliases = highContrastAliases }
         layer.tokens = scalarTokens(for: preferences, highContrast: highContrast, base: base)
+        // High Contrast keeps its own border ladder; only width carries over.
+        if !highContrast { outlineColors(preferences, into: &layer) }
+        activityHoverColor(preferences, into: &layer)
         return layer
+    }
+
+    // MARK: - Outlines and activity hover
+
+    static let outlineRoles = ["color.border.subtle", "color.border.default", "color.border.strong"]
+
+    /// The accent or custom ink a choice names in one mode, or nil for the
+    /// tone's own.
+    private static func ink(_ choice: ThemeInkChoice, mode: String, layer: ThemeGeneratedLayer) -> ThemeRGB? {
+        switch choice {
+        case .base: return nil
+        case .accent: return layer.primitives["accent/background"].flatMap { ThemeColorMath.rgb(hex: $0[mode]) }
+        case .custom(let hex): return ThemeColorMath.rgb(hex: hex)
+        }
+    }
+
+    /// Re-points the decorative border ladder. A chosen color anchors
+    /// `border.default`; subtle and strong keep the tone's lightness steps
+    /// around it, so subtle stays below default and default below strong.
+    /// `border.control` and `border.focus` are left on their contrast floors.
+    private static func outlineColors(_ preferences: ThemePreferences, into layer: inout ThemeGeneratedLayer) {
+        let outlines = preferences.resolvedOutlines
+        guard outlines.color != .base || outlines.opacity < 1 else { return }
+        let aliases = ThemeCompiler.rawLibrary.colorAliases ?? [:]
+        let primitives = (ThemeCompiler.rawLibrary.primitives ?? [:]).merging(layer.primitives) { $1 }
+        func toneInk(_ role: String, _ mode: String) -> ThemeRGB? {
+            guard let target = aliases[role]?[mode], let hex = primitives[target]?[mode] else { return nil }
+            return ThemeColorMath.rgb(hex: hex)
+        }
+        var results: [String: DesignPrimitiveColor] = [:]
+        for mode in modes {
+            guard let anchorTone = toneInk("color.border.default", mode) else { continue }
+            let anchor = ink(outlines.color, mode: mode, layer: layer).map { ThemeColorMath.oklch($0) }
+            let anchorL = ThemeColorMath.oklch(anchorTone).l
+            for role in outlineRoles {
+                guard let tone = toneInk(role, mode) else { continue }
+                var rgb = tone
+                if let anchor {
+                    let shift = ThemeColorMath.oklch(tone).l - anchorL
+                    rgb = ThemeColorMath.rgb(ThemeOKLCH(l: anchor.l + shift, c: anchor.c, h: anchor.h))
+                }
+                rgb.a = outlines.opacity
+                let name = "outline/" + role.dropFirst("color.border.".count)
+                results[name, default: DesignPrimitiveColor(light: "#00000000", dark: "#00000000")][mode] = ThemeColorMath.hex(rgb)
+            }
+        }
+        for (name, value) in results {
+            layer.primitives[name] = value
+            layer.aliases["color.border." + name.dropFirst("outline/".count)] = DesignColorAlias(light: name, dark: name)
+        }
+    }
+
+    /// Emits `color.surface.activityHover` when the theme sets its own; the
+    /// library alias (`alpha/contrast-8`) stays otherwise.
+    private static func activityHoverColor(_ preferences: ThemePreferences, into layer: inout ThemeGeneratedLayer) {
+        guard let hover = preferences.activityHover else { return }
+        let wash = layer.primitives["alpha/contrast-8"] ?? ThemeCompiler.rawLibrary.primitives?["alpha/contrast-8"]
+        var value = DesignPrimitiveColor(light: "#00000000", dark: "#00000000")
+        for mode in modes {
+            guard var rgb = ink(hover.color, mode: mode, layer: layer) ?? wash.flatMap({ ThemeColorMath.rgb(hex: $0[mode]) })
+            else { continue }
+            rgb.a = hover.opacity
+            value[mode] = ThemeColorMath.hex(rgb)
+        }
+        layer.primitives["activity/hover"] = value
+        layer.aliases["color.surface.activityHover"] = DesignColorAlias(light: "activity/hover", dark: "activity/hover")
     }
 
     // MARK: - Accent
@@ -269,9 +338,12 @@ enum ThemeGenerator {
         if preferences.corners == .subtle {
             for (key, value) in subtleRadii { tokens[key] = .both(.number(value)) }
         }
-        if readability.strongerOutlines || highContrast {
-            tokens["stroke.default"] = .both(.number(1.5))
-            tokens["stroke.focus"] = .both(.number(3))
+        // The focus ring keeps twice the outline width (2 at 1 pt, 3 at the
+        // old Stronger Outlines 1.5 pt), within the policy's 4 pt cap.
+        let width = max(preferences.resolvedOutlines.width, highContrast ? 1.5 : 0)
+        if width != 1 {
+            tokens["stroke.default"] = .both(.number(width))
+            tokens["stroke.focus"] = .both(.number(min(max(width * 2, 2), 4)))
         }
         // Frosted is the bundled library's own tint opacity.
         if highContrast || preferences.transparency == .solid {

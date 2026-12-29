@@ -2,7 +2,7 @@
 //  MTPSection.swift
 //  osaurus
 //
-//  Speculative Decoding controls for the Server → Settings tab.
+//  Speculative Decoding controls for the Server settings pages.
 //  Native MTP launch is host-resolved per request via
 //  `resolvedMTPDraftStrategy(...)`; values here persist and validate.
 //
@@ -64,7 +64,7 @@ struct MTPSection: View {
             SettingsRow(
                 title: "Mode",
                 description:
-                    "Default follows the model’s adaptive policy, including compatible bundled DFlash 2 or DSpark. Off disables speculation. On requests a compatible drafter or supported adaptive native MTP. Speed depends on the model and workload."
+                    "Default follows the model’s adaptive policy, including compatible bundled DFlash 2, DFly 2, or DSpark. Off disables speculation. On requests a compatible drafter or supported adaptive native MTP. Speed depends on the model and workload."
             ) {
                 AssignedBaseSegmentedPicker(
                     selection: Binding(
@@ -105,7 +105,7 @@ struct MTPSection: View {
             SettingsFieldRow(
                 label: "DFlash 2 Drafter",
                 hint:
-                    "The drafter must match the target model. A compatible selected or bundled DFlash 2 or DSpark drafter takes priority over native MTP. Incompatible folders are ignored; the resolved model state is shown below."
+                    "The drafter must match the target model. A compatible selected or bundled DFlash 2, DFly 2, or DSpark drafter takes priority over native MTP. Incompatible folders are ignored; the resolved model state is shown below."
             ) {
                 VStack(alignment: .leading, spacing: theme.space.s8) {
                     HStack(spacing: theme.space.s8) {

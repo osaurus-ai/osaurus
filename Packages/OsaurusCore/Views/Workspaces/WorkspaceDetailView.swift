@@ -1508,7 +1508,7 @@ private struct WorkspaceSharedAgentRow: View {
             Circle()
                 .fill(statusColor)
                 .frame(width: 9, height: 9)
-                .overlay(Circle().strokeBorder(theme.surface.raised, lineWidth: theme.stroke.default))
+                .overlay(Circle().strokeBorder(theme.surface.raised, lineWidth: theme.stroke.knockout))
                 .offset(x: 1, y: 1)
         }
     }

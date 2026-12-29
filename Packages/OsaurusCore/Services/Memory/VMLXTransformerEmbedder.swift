@@ -75,9 +75,14 @@ public actor VMLXTransformerEmbedder: VecturaEmbedder {
 
     public func embed(texts: [String]) async throws -> [[Float]] {
         guard !texts.isEmpty else { return [] }
+        let embedActivity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+            reason: "Osaurus local embeddings"
+        )
         inFlight += 1
         idleTask?.cancel()
         defer {
+            ProcessInfo.processInfo.endActivity(embedActivity)
             inFlight -= 1
             if inFlight == 0 { scheduleIdleUnload() }
         }

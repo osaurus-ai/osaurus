@@ -64,6 +64,17 @@ struct ImageGenerationRequestDTO: Decodable, Sendable {
     let aspect_ratio: String?
     let resolution: String?
     let quality: String?
+    var background: String? = nil
+    var task: String? = nil
+    var thinking_level: String? = nil
+    var turbo: Bool? = nil
+    var prompt_optimizer: Bool? = nil
+    var aigc_watermark: Bool? = nil
+    var creativity: String? = nil
+    var intensity: Int? = nil
+    var complexity: Int? = nil
+    var movement: Int? = nil
+    var style_references: [String]? = nil
     let allow_remote_media_spend: Bool?
     /// A Mac chat (docs/MOBILE_PROTOCOL.md §12.5) the owner's phone is
     /// generating in; the prompt and result are appended to it.
@@ -84,6 +95,7 @@ struct ImageEditRequestDTO: Decodable, Sendable {
     /// `defaultImageEditModelId` (Settings → Agent Delegation), matching the
     /// agent `image` tool's (edit mode) default-resolution behavior.
     let model: String?
+    var target: MediaTargetRequestDTO? = nil
     let prompt: String
     let image: String?
     let images: [String]?
@@ -105,6 +117,21 @@ struct ImageEditRequestDTO: Decodable, Sendable {
     let response_format: String?
     let output_format: String?
     let stream: Bool?
+    var aspect_ratio: String? = nil
+    var resolution: String? = nil
+    var quality: String? = nil
+    var background: String? = nil
+    var task: String? = nil
+    var thinking_level: String? = nil
+    var turbo: Bool? = nil
+    var prompt_optimizer: Bool? = nil
+    var aigc_watermark: Bool? = nil
+    var creativity: String? = nil
+    var intensity: Int? = nil
+    var complexity: Int? = nil
+    var movement: Int? = nil
+    var style_references: [String]? = nil
+    var allow_remote_media_spend: Bool? = nil
     let osaurus_session_id: String?
     /// As on `ImageGenerationRequestDTO`.
     var osaurus_create_session: Bool? = nil
@@ -133,10 +160,17 @@ struct VideoGenerationRequestDTO: Decodable {
     let prompt: String
     let negative_prompt: String?
     let source_image: String?
+    var last_frame_image: String? = nil
+    var reference_images: [String]? = nil
+    var reference_videos: [String]? = nil
+    var reference_audios: [String]? = nil
     let duration: String
     let aspect_ratio: String?
     let resolution: String?
     let audio: Bool?
+    var turbo: Bool? = nil
+    var prompt_optimizer: Bool? = nil
+    var aigc_watermark: Bool? = nil
     let quote_token: String?
     let allow_remote_media_spend: Bool?
     var width: Int? = nil
@@ -151,16 +185,34 @@ struct VideoGenerationRequestDTO: Decodable {
         guard let target = target.target() else { return nil }
         let source = source_image.flatMap(HTTPHandler.decodeImageInputWithMIME)
         if source_image != nil, source == nil { return nil }
+        let lastFrame = last_frame_image.flatMap(HTTPHandler.decodeImageInputWithMIME)
+        if last_frame_image != nil, lastFrame == nil { return nil }
+        var refImages: [MediaSourceImage] = []
+        if let rawRefs = reference_images {
+            for item in rawRefs {
+                guard let decoded = HTTPHandler.decodeImageInputWithMIME(item) else { return nil }
+                refImages.append(MediaSourceImage(data: decoded.data, mimeType: decoded.mimeType))
+            }
+        }
         return MediaVideoGenerationRequest(
             target: target,
             prompt: prompt,
             negativePrompt: negative_prompt,
             sourceImage: source?.data,
             sourceImageMIMEType: source?.mimeType,
+            lastFrameImage: lastFrame?.data,
+            lastFrameImageMIMEType: lastFrame?.mimeType,
+            referenceImages: refImages,
+            referenceVideoURLs: reference_videos ?? [],
+            referenceAudioURLs: reference_audios ?? [],
             duration: duration,
             aspectRatio: aspect_ratio,
             resolution: resolution,
-            audio: audio, width: width, height: height, frameCount: frame_count,
+            audio: audio,
+            turbo: turbo,
+            promptOptimizer: prompt_optimizer,
+            aigcWatermark: aigc_watermark,
+            width: width, height: height, frameCount: frame_count,
             fps: fps, steps: steps, guidance: guidance, seed: seed
         )
     }
@@ -202,6 +254,61 @@ struct VideoJobResponseDTO: Encodable {
         error = job.errorMessage
         effective_parameters = job.effectiveVideo
     }
+}
+
+struct VideoCancelRequestDTO: Decodable {
+    let job_id: String
+}
+
+struct VideoCancelResponseDTO: Encodable {
+    let job_id: String
+    let cancelled: Bool
+}
+
+struct VideoModelDTO: Encodable {
+    let id: String
+    let object: String
+    let display_name: String
+    let provider: String
+    let backend: String
+    let provider_id: String?
+    let kind: String
+    let ready: Bool
+    let durations: [String]
+    let aspect_ratios: [String]
+    let resolutions: [String]
+    let audio_configurable: Bool
+    let supports_turbo: Bool
+
+    init(_ info: MediaModelInfo) {
+        id = info.target.modelID
+        object = "model"
+        display_name = info.displayName
+        provider = info.providerName
+        switch info.target.backend {
+        case .local:
+            backend = "local"
+            provider_id = nil
+        case .remoteProvider(let pid):
+            backend = "remote_provider"
+            provider_id = pid.uuidString.lowercased()
+        case .osaurusCloud:
+            backend = "osaurus_cloud"
+            provider_id = nil
+        }
+        kind = info.kind.rawValue
+        ready = info.isAvailable
+        durations = info.constraints.durations
+        aspect_ratios = info.constraints.aspectRatios
+        resolutions = info.constraints.resolutions
+        audio_configurable = info.constraints.audioConfigurable
+        supports_turbo = info.constraints.supportsTurbo
+    }
+}
+
+struct VideoModelsResponseDTO: Encodable {
+    let object: String
+    let data: [VideoModelDTO]
 }
 
 // MARK: - Models list

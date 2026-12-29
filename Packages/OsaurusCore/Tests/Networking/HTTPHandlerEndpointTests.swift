@@ -219,6 +219,9 @@ struct HTTPHandlerEndpointTests {
 
         var request = URLRequest(url: URL(string: "http://\(server.host):\(server.port)/unknown")!)
         request.httpMethod = "POST"
+        let (_, keyless) = try await URLSession.shared.data(for: request)
+        #expect((keyless as? HTTPURLResponse)?.statusCode == 401, "an unlisted route is locked")
+        request.presentOsaurusAppToken()
         let (_, resp) = try await URLSession.shared.data(for: request)
         #expect((resp as? HTTPURLResponse)?.statusCode == 404)
     }
@@ -233,7 +236,7 @@ struct HTTPHandlerEndpointTests {
             let server = try await startServer()
             defer { Task { await server.shutdown() } }
 
-            let (data, resp) = try await URLSession.shared.data(
+            let (data, resp) = try await URLSession.shared.dataAsOsaurusApp(
                 from: URL(string: "http://\(server.host):\(server.port)/admin/runtime-settings")!
             )
 
@@ -534,7 +537,7 @@ struct HTTPHandlerEndpointTests {
             }
 
             // Address resolves to this agent's metadata.
-            let (data, resp) = try await URLSession.shared.data(
+            let (data, resp) = try await URLSession.shared.dataAsOsaurusApp(
                 from: URL(string: "http://\(server.host):\(server.port)/agents/\(address)")!
             )
             #expect((resp as? HTTPURLResponse)?.statusCode == 200)
@@ -545,7 +548,7 @@ struct HTTPHandlerEndpointTests {
             // A blank description is not an error state.
             #expect(obj?["description_required"] == nil)
             #expect(obj?["description_validation"] == nil)
-            let (listData, listResponse) = try await URLSession.shared.data(
+            let (listData, listResponse) = try await URLSession.shared.dataAsOsaurusApp(
                 from: URL(string: "http://\(server.host):\(server.port)/agents")!)
             #expect((listResponse as? HTTPURLResponse)?.statusCode == 200)
             let list = try JSONSerialization.jsonObject(with: listData) as? [String: Any]
@@ -557,7 +560,7 @@ struct HTTPHandlerEndpointTests {
 
             // An address with no registry mapping still fails closed.
             let unknown = "0xdead000000000000000000000000000000000000"
-            let (badData, badResp) = try await URLSession.shared.data(
+            let (badData, badResp) = try await URLSession.shared.dataAsOsaurusApp(
                 from: URL(string: "http://\(server.host):\(server.port)/agents/\(unknown)")!
             )
             #expect((badResp as? HTTPURLResponse)?.statusCode == 400)
@@ -601,7 +604,7 @@ struct HTTPHandlerEndpointTests {
                 AgentIdentityRegistry.shared.update(addresses: [], indices: [], addressByAgentId: [:])
             }
 
-            let (data, resp) = try await URLSession.shared.data(
+            let (data, resp) = try await URLSession.shared.dataAsOsaurusApp(
                 from: URL(string: "http://\(server.host):\(server.port)/agents/\(address)")!
             )
             #expect((resp as? HTTPURLResponse)?.statusCode == 200)
@@ -723,6 +726,7 @@ struct HTTPHandlerEndpointTests {
         )
         request.httpMethod = "PUT"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.presentOsaurusAppToken()
         request.httpBody = try JSONEncoder().encode(settings)
         return try await URLSession.shared.data(for: request)
     }

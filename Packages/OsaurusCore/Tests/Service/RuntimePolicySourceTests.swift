@@ -859,7 +859,7 @@ struct RuntimePolicySourceTests {
         // and both xcworkspace Package.resolved files. Miss one and a release
         // surface resolves a revision nobody proved. OsaurusEvals resolves
         // this manifest transitively and its local Package.resolved is ignored.
-        let expectedRuntimeHardenedRevision = "58c9e2303921267d92038769eeb25d664c13bbe0"
+        let expectedRuntimeHardenedRevision = "c570dba8c7dc1e3f3c9f2b01f7f0089b8886b0ff"
         let manifestRevision = try Self.vmlxPinRevision(in: manifest)
         let coreResolvedRevision = try Self.vmlxPinRevision(in: coreResolved)
         let workspaceRevision = try Self.vmlxPinRevision(in: workspaceResolved)
@@ -1173,8 +1173,9 @@ struct RuntimePolicySourceTests {
             "ServerRuntimeSettingsStore must repair stale persisted paged-cache default files to off"
         )
         #expect(
-            !store.contains("normalized.cache.liveKVCodec = .engineSelected"),
-            "Legacy cache migration must not overwrite explicit existing live-KV choices"
+            store.contains("shouldMigrateLegacyLiveKVCodecToEngineSelected")
+                && store.contains("return cache.liveKVCodec == .none"),
+            "Legacy live-KV migration must only upgrade untouched `.none` configs and never overwrite explicit `.native` or quantized choices"
         )
         #expect(
             store.contains("Engine-selected live KV stays native/fp16 for every"),
@@ -1371,8 +1372,8 @@ struct RuntimePolicySourceTests {
                 #"label: "KV Retention Override (tokens)""#
             )
         )
-        #expect(cache.contains("Usable conversation budget"))
-        #expect(cache.contains("Active loaded policy"))
+        #expect(cache.contains("Usable Conversation Budget"))
+        #expect(cache.contains("Active Loaded Policy"))
         #expect(cache.contains("$draft.cache.defaultMaxKVSize"))
         #expect(!memorySafety.contains("$draft.memorySafety.customDefaultMaxKVSize"))
         #expect(tab.contains("requiresModelReload"))

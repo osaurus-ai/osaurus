@@ -114,12 +114,12 @@ struct WorkflowFailureTests {
     @Test
     func classify_settingBlocksNameTheSetting() {
         let block = WorkflowSettingBlock(
-            message: "Too big.", setting: "Server → Memory Safety", kind: "memory_admission")
+            message: "Too big.", setting: "Server → Memory & Power → Memory Safety", kind: "memory_admission")
         let failure = WorkflowFailure.classify(block)
         #expect(failure.kind == "memory_admission")
         #expect(failure.fixIn == .settings)
         #expect(!failure.retryable)
-        #expect(failure.hint?.contains("Server → Memory Safety") == true)
+        #expect(failure.hint?.contains("Server → Memory & Power → Memory Safety") == true)
         #expect(WorkflowFailure.message(block) == "Too big.")
     }
 

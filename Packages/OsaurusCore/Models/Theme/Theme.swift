@@ -140,6 +140,11 @@ protocol ThemeProtocol: Sendable {
     // Custom theme reference (for editing)
     var customThemeConfig: CustomTheme? { get }
 
+    /// The compiled design snapshot this theme paints its component
+    /// assignments from, when that is not the app's installed one (theme
+    /// previews). nil reads the installed snapshot.
+    var designSnapshot: DesignThemeSnapshot? { get }
+
     /// Changes whenever any token that affects rendering changes (colors,
     /// typography, geometry, materials, font zoom, appearance). Native views
     /// compare it to decide when cached layout and attributed text are stale.
@@ -169,6 +174,7 @@ extension ThemeProtocol {
     var showAgentName: Bool { true }
     var codeHighlightTheme: String? { nil }
     var customThemeConfig: CustomTheme? { nil }
+    var designSnapshot: DesignThemeSnapshot? { nil }
 }
 
 // MARK: - Typography helpers
@@ -513,6 +519,7 @@ struct CustomizableTheme: ThemeProtocol {
 
     let renderFingerprint: Int
     let inspectionRevision: String
+    let designSnapshot: DesignThemeSnapshot?
 
     init(config: CustomTheme, fontScale: Double = ThemeManager.fontScale) {
         self.init(
@@ -521,11 +528,14 @@ struct CustomizableTheme: ThemeProtocol {
     }
 
     /// A theme over `config` exactly as given, without the design overlay
-    /// replacing its tokens.
-    init(resolved config: CustomTheme, fontScale: Double, inspectionRevision: String = "") {
+    /// replacing its tokens. Pass the snapshot `config` was compiled into
+    /// so component assignments resolve from it rather than from whatever
+    /// theme the app has installed.
+    init(resolved config: CustomTheme, fontScale: Double, inspectionRevision: String = "", designSnapshot: DesignThemeSnapshot? = nil) {
         self.config = config
         self.fontScale = fontScale
         self.inspectionRevision = inspectionRevision
+        self.designSnapshot = designSnapshot
         self.colors = config.colors.map { Color(themeHex: $0) }.fillingStatusInk()
         self.renderFingerprint = Self.fingerprint(config: config, fontScale: fontScale)
     }

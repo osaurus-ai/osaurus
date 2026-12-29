@@ -192,7 +192,7 @@ the `LayerKind.deepseekV4` disk serializer instead of generic paged KV blocks.
 
 ## Residency policy
 
-Server → Server Settings → Model Memory → **Unload Model** defaults to
+Server → Memory & Power → Model Memory → **Unload Model** defaults to
 **Automatic** (`ModelIdleResidencyPolicy.standard = .automatic`): the model
 stays loaded while it is in use and unloads for a reason. A chat model unloads
 when the last chat window using it closes, or after **Idle Limit**

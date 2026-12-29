@@ -53,10 +53,12 @@ public final class AgentDraftStore: ObservableObject {
     // MARK: - Creating
 
     /// A new, empty draft. Tools start in auto mode with every installed
-    /// tool assigned, the same set a new agent gets.
+    /// tool assigned, the same set a new agent gets. The avatar is a random
+    /// mascot, so new agents don't all look alike.
     @discardableResult
     public func create(sessionID: String?) -> AgentDraft {
         var agent = AgentManager.newCustomAgentRecord(name: "")
+        agent.avatar = AgentMascot.allCases.randomElement()?.rawValue
         agent.toolSelectionMode = .auto
         agent.manualToolNames = ToolRegistry.shared.listDynamicTools().map(\.name)
         let draft = AgentDraft(sessionID: sessionID, agent: agent)

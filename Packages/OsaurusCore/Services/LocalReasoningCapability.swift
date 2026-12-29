@@ -180,6 +180,11 @@ enum LocalReasoningCapability {
                 supportsThinking: true, hasEnableThinkingKwarg: true,
                 templateInjectsThinkTag: true, defaultThinkingOn: true)
         }
+        if hy4FlashReasoningCapability(at: dir) != nil {
+            return Capability(
+                supportsThinking: true, hasEnableThinkingKwarg: false,
+                templateInjectsThinkTag: true, defaultThinkingOn: true)
+        }
         let declaredCapability = readDeclaredReasoningCapability(at: dir)
         if let template = readChatTemplate(at: dir) {
             let analyzed = merge(
@@ -230,6 +235,20 @@ enum LocalReasoningCapability {
         return Ernie55EffortPolicy.capability
     }
 
+    /// Hy4-flash (`hy_v4_flash`) uses `<think:opensource>` / `</think:opensource>` controlled
+    /// strictly by `reasoning_effort` (`no_think` / `high`, defaulting to `high`).
+    static func hy4FlashReasoningCapability(at directory: URL) -> ReasoningCapability? {
+        guard let data = readSmallConfigFile(directory.appendingPathComponent("config.json")),
+            let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        let topType = config["model_type"] as? String
+        let textType = (config["text_config"] as? [String: Any])?["model_type"] as? String
+        guard Hy4FlashEffortPolicy.applies(to: topType) || Hy4FlashEffortPolicy.applies(to: textType) else {
+            return nil
+        }
+        return Hy4FlashEffortPolicy.capability
+    }
+
     /// Merge template mechanics with an explicit bundle declaration. The
     /// template remains the sole owner of boolean-toggle semantics; metadata
     /// can add the existence of a structured reasoning channel, but cannot
@@ -274,7 +293,11 @@ enum LocalReasoningCapability {
         // Gemma-4 because `<think>` never matched and
         // `hasEnableThinkingKwarg: true` alone didn't flip the flag.
         let hasOpen = lower.contains("<think>") || lower.contains("<|think|>")
+            || lower.contains("<think:opensource>")
+            || (lower.contains("<think{}>") && lower.contains(":opensource"))
         let hasClose = lower.contains("</think>")
+            || lower.contains("</think:opensource>")
+            || (lower.contains("</think{}>") && lower.contains(":opensource"))
         let hasKwarg = lower.contains("enable_thinking")
         // 3. MiniMax-M3 / M3.1: a `<mm:think>` … `</mm:think>` rail (vmlx's
         //    `minimax_m3` parser) and a three-state `thinking_mode` kwarg:
@@ -289,7 +312,7 @@ enum LocalReasoningCapability {
         let miniMaxThinkingMode = hasMiniMaxRail && lower.contains("thinking_mode")
         let injects =
             template.range(
-                of: #"\{\{-?\s*['\"]<\|?think\|?>"#,
+                of: #"\{\{-?\s*['\"](?:\\n|\s)*<\|?think\|?>"#,
                 options: .regularExpression
             ) != nil
         return Capability(
@@ -578,7 +601,8 @@ enum LocalReasoningCapability {
     static func analyzeDeclaredCapabilities(data: Data) -> Capability? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let capabilities = root["capabilities"] as? [String: Any],
-            capabilities["supports_thinking"] as? Bool == true
+            (capabilities["supports_thinking"] as? Bool == true
+                || capabilities["reasoning_toggle"] as? Bool == true)
         else { return nil }
         return Capability(
             supportsThinking: true,

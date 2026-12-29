@@ -32,9 +32,12 @@ enum ArchitectPreviewPhase: Equatable {
 
     /// The pure rule, on plain inputs so tests need no stores.
     /// `isGenerating` wins: while the Architect works, nothing in the
-    /// preview asks the person for anything.
+    /// preview asks the person for anything. A failed turn that left a
+    /// saved workflow unchanged stays on Build: Share would claim the
+    /// work finished.
     static func derive(
-        hasContent: Bool, status: DraftStatus.Kind, isGenerating: Bool, isSaved: Bool, isPublished: Bool
+        hasContent: Bool, status: DraftStatus.Kind, isGenerating: Bool, isSaved: Bool, isPublished: Bool,
+        lastTurnFailed: Bool = false
     ) -> Self {
         guard hasContent else { return .imagining }
         if isGenerating { return .building }
@@ -43,6 +46,7 @@ enum ArchitectPreviewPhase: Equatable {
         case .testFailed: return .didntWork
         default: break
         }
+        if lastTurnFailed && isSaved { return .almostThere }
         if isSaved { return isPublished ? .live : .added }
         switch status {
         case .drafting: return .almostThere
@@ -57,7 +61,48 @@ enum ArchitectPreviewPhase: Equatable {
         let saved = DraftRevisionCache.savedState(draft)
         return derive(
             hasContent: !ArchitectSidebarPanel.hasNothingDrafted(draft.definition), status: status.kind,
-            isGenerating: isGenerating, isSaved: saved.isSaved, isPublished: saved.isPublished)
+            isGenerating: isGenerating, isSaved: saved.isSaved, isPublished: saved.isPublished,
+            lastTurnFailed: lastTurnFailed(forSession: draft.sessionID))
+    }
+
+    /// Whether the Architect chat's latest turn ended in an error or a
+    /// stop, so a saved draft it didn't change is not treated as done.
+    static func lastTurnFailed(
+        isStreaming: Bool, lastStreamError: String?, lastAssistantContent: String?,
+        lastAssistantStopReason: String?
+    ) -> Bool {
+        guard !isStreaming else { return false }
+        if let lastStreamError, !lastStreamError.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return true
+        }
+        if lastAssistantStopReason == "cancelled" || lastAssistantStopReason == "tool_rejected" {
+            return true
+        }
+        if let reason = lastAssistantStopReason, reason.hasPrefix(ChatRunOutcome.stopReasonPrefix) {
+            return true
+        }
+        guard
+            let text = lastAssistantContent?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty
+        else { return false }
+        return text.hasPrefix("Error: ") || text.contains("\n\nError: ")
+    }
+
+    @MainActor
+    static func lastTurnFailed(forSession sessionID: String?) -> Bool {
+        guard let id = sessionID.flatMap(UUID.init(uuidString:)) else { return false }
+        if let live = ChatWindowManager.shared.session(forSessionId: id) {
+            let last = live.turns.last(where: { $0.role == .assistant })
+            return lastTurnFailed(
+                isStreaming: live.isStreaming, lastStreamError: live.lastStreamError,
+                lastAssistantContent: last?.content, lastAssistantStopReason: last?.terminalStopReason)
+        }
+        if let stored = ChatSessionsManager.shared.session(for: id) {
+            let last = stored.turns.last(where: { $0.role == .assistant })
+            return lastTurnFailed(
+                isStreaming: false, lastStreamError: nil, lastAssistantContent: last?.content,
+                lastAssistantStopReason: last?.terminalStopReason)
+        }
+        return false
     }
 
     /// Build → Run → Share.

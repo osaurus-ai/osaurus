@@ -291,7 +291,7 @@ public actor TaskCoalescer<Value: Sendable> {
     }
 
     /// Returns the currently-resolved values. Read-only diagnostic
-    /// helper for the Server → Settings panel; safe to enumerate
+    /// helper for the Server settings pages; safe to enumerate
     /// because the underlying actor serializes against mutations.
     public func resolvedValues() -> [Value] {
         Array(values.values)

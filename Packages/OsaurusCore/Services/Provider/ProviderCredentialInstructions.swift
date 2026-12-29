@@ -223,6 +223,16 @@ public enum ProviderCredentialInstructionsCatalog {
                 storageAuthType: .apiKey,
                 presetId: preset.rawValue
             )
+        case .krea:
+            return ProviderCredentialInstructions(
+                providerType: providerType,
+                displayName: L("Krea"),
+                authMethod: .apiKey,
+                getKeyURL: getKeyURL,
+                keyFormatHint: L("Get an API token from krea.ai/settings/api."),
+                storageAuthType: .apiKey,
+                presetId: preset.rawValue
+            )
         case .xai:
             return ProviderCredentialInstructions(
                 providerType: providerType,

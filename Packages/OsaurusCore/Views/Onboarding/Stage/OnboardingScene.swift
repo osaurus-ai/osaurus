@@ -46,8 +46,15 @@ enum OnboardingScene: String, CaseIterable, Sendable {
     }
 
     /// "Good morning." Never a name: the account's name is not always the
-    /// person at the keyboard.
-    var greeting: String { salutation + "." }
+    /// person at the keyboard. Localized as a full sentence so each locale
+    /// supplies its own terminal punctuation.
+    var greeting: String {
+        switch self {
+        case .morning: return L("Good morning.")
+        case .day: return L("Good afternoon.")
+        case .evening, .night: return L("Good evening.")
+        }
+    }
 }
 
 /// Pacing for the onboarding choreography. Debug builds can slow every

@@ -294,7 +294,9 @@ struct SameTurnSpawnStagingTests {
                 return
             }
             defer { Task { _ = await AgentManager.shared.delete(id: created.id) } }
-            #expect(created.defaultModel == "local/chat-selected-worker-model")
+            // The model it starts on, not one set for it: its chats keep their picker.
+            #expect(created.lastUsedModel == "local/chat-selected-worker-model")
+            #expect(created.defaultModel == nil)
             #expect(AgentManager.shared.effectiveModel(for: created.id) == session.selectedModel)
 
             let names = await buffer.drain().map { $0.function.name }

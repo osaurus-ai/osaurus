@@ -11,7 +11,7 @@
 //  locked to `scripts/build/wa-helper-manifest.json`, a DEBUG-only dev
 //  override env var, and a same-team code-signature carve-out for a copy
 //  sealed inside the app bundle. Digests are pinned to the
-//  `wa-helper-v0.2.3` release archive; rotate them with
+//  `wa-helper-v0.2.4` release archive; rotate them with
 //  `make wa-helper-release` per docs/CHANNEL_RELEASE_RUNBOOK_WHATSAPP.md.
 //
 
@@ -26,7 +26,7 @@ import Security
 
         /// Pinned `osaurus-wa` release. Bump together with the digests below
         /// when rotating the helper.
-        public static let version = "0.2.3"
+        public static let version = "0.2.4"
 
         public static let upstreamRepository = "https://github.com/osaurus-ai/osaurus"
         public static let license = "MIT"
@@ -36,17 +36,17 @@ import Security
         // MARK: - Digests (fail-closed pins)
         //
         // MUST match `scripts/build/wa-helper-manifest.json` (locked by a
-        // unit test). Pinned to the `wa-helper-v0.2.3` release archive; an
+        // unit test). Pinned to the `wa-helper-v0.2.4` release archive; an
         // all-zero pin would mean unpinned and refuse every copy except the
         // DEBUG dev override and an app-sealed same-team signed copy.
 
         public static let executableSHA256 =
-            "8bb150af3e5d617f77a4bc1d0734faaf940adc38684941160b4bba0283a4b1d6"
+            "ded1908b11f3e6de77f36df1d88da73742e236ffe2628cd7f59138245140848c"
 
         public static let archiveURLString =
             "https://github.com/osaurus-ai/osaurus/releases/download/wa-helper-v\(version)/osaurus-wa-macos.zip"
         public static let archiveSHA256 =
-            "156b184b28aa86ef65712c891ed06af4bb343ef479671f2ded6a8c5229501856"
+            "252251cef374f681d6fd7091d9c8e4c4609c8634b6dc419e89d8e257d42c5d0b"
         public static let maxArchiveDownloadBytes = 64 * 1_024 * 1_024
 
         public static let executableRequiredArchitectures = ["arm64"]

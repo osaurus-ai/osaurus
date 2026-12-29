@@ -8,7 +8,6 @@ struct CatalogResolvedTheme: ThemeProtocol {
     let base: any ThemeProtocol
     let family: Int
     var enabled = true
-    private var snapshot: DesignThemeSnapshot? { DesignThemeOverlay.shared.current() }
     private var mode: String { isDark ? "dark" : "light" }
     /// Everything besides the snapshot, family and property that a scoped
     /// read depends on.
@@ -17,7 +16,7 @@ struct CatalogResolvedTheme: ThemeProtocol {
         return .init(property: property, family: family, flags: flags, kind: kind)
     }
     func value(_ property: String) -> JSONValue? {
-        DesignThemeOverlay.shared.memoized(memoKey(property, kind: 0)) { resolve(property, in: $0) }
+        DesignThemeOverlay.shared.memoized(memoKey(property, kind: 0), for: base) { resolve(property, in: $0) }
     }
     private func resolve(_ property: String, in snapshot: DesignThemeSnapshot?) -> JSONValue? {
         guard let snapshot else { return nil }
@@ -26,7 +25,7 @@ struct CatalogResolvedTheme: ThemeProtocol {
         return snapshot.document.tokens[role]?[mode]
     }
     private func color(_ property: String, _ original: Color) -> Color {
-        let assigned: Color? = DesignThemeOverlay.shared.memoized(memoKey(property, kind: 1)) { _ in
+        let assigned: Color? = DesignThemeOverlay.shared.memoized(memoKey(property, kind: 1), for: base) { _ in
             value(property)?.designString.map { Color(themeHex: $0) }
         }
         return assigned ?? original
@@ -35,7 +34,7 @@ struct CatalogResolvedTheme: ThemeProtocol {
         value(property)?.designNumber.map { CGFloat($0) } ?? fallback
     }
     private func recipe(_ property: String) -> ThemeTextStyle? {
-        DesignThemeOverlay.shared.memoized(memoKey(property, kind: 2)) { _ in
+        DesignThemeOverlay.shared.memoized(memoKey(property, kind: 2), for: base) { _ in
             guard case .object(var object)? = value(property) else { return nil }
             let name = object["family"]?.designString ?? "system"
             object["family"] = .string(name == "systemMonospaced" ? "code" : "ui")
@@ -99,7 +98,7 @@ struct CatalogResolvedTheme: ThemeProtocol {
     func hasTypographyOverride(_ role: ThemeTextStyleRole) -> Bool {
         let property = Self.typographyProperty(role)
         return value(property) != nil
-            || DesignThemeOverlay.shared.memoized(memoKey("type." + role.rawValue, kind: 4)) {
+            || DesignThemeOverlay.shared.memoized(memoKey("type." + role.rawValue, kind: 4), for: base) {
                 $0?.changedTokens.contains("type." + role.rawValue) == true
             }
     }
@@ -121,7 +120,7 @@ struct CatalogResolvedTheme: ThemeProtocol {
     var radius: ThemeRadii {
         var r = base.radius
         if let n = value("radius")?.designNumber { r.medium = n; r.large = n; r.xlarge = n; r.bubble = n }
-        let row: Double? = DesignThemeOverlay.shared.memoized(memoKey("row.radius", kind: 3)) { snapshot in
+        let row: Double? = DesignThemeOverlay.shared.memoized(memoKey("row.radius", kind: 3), for: base) { snapshot in
             guard let snapshot, let role = snapshot.document.mappings["component.library.\(family).elements.row.radius"] else { return nil }
             return snapshot.document.tokens[role]?[mode].designNumber
         }
@@ -165,4 +164,5 @@ struct CatalogResolvedTheme: ThemeProtocol {
     var showAgentName: Bool { base.showAgentName }
     var codeHighlightTheme: String? { base.codeHighlightTheme }
     var customThemeConfig: CustomTheme? { base.customThemeConfig }
+    var designSnapshot: DesignThemeSnapshot? { base.designSnapshot }
 }
