@@ -260,6 +260,8 @@ public final class ChatWindowManager: NSObject, ObservableObject {
             restoreRememberedTabs(into: state)
             attachRegistryRuns(to: state)
             observeTabLayout(of: state)
+            // In agent mode a plain window is the Orchestrator's conversation.
+            if sessionData == nil { _ = state.showHomeConversation(for: effectiveAgentId) }
         }
 
         // Show the window if requested
@@ -1373,6 +1375,18 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         return windowId
     }
 
+    // MARK: - Agent mode
+
+    /// Shows the other mode's chats in every open window. Call it once the
+    /// mode has changed.
+    func orchestratorModeChanged(from previous: OrchestratorMode) {
+        persistTabLayoutNow(mode: previous)
+        ChatSessionsManager.shared.refresh()
+        for state in windowStates.values where !state.switchMode() {
+            restoreRememberedTabs(into: state)
+        }
+    }
+
     // MARK: - Remembered Tabs
 
     /// Coalesces the per-window change signals into one write per run-loop
@@ -1399,8 +1413,8 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     /// Write every open window's tabs to `ChatTabLayoutStore`. Records of
     /// windows that are no longer open are left as they are: they are what
     /// the next window restores.
-    func persistTabLayoutNow() {
-        let store = ChatTabLayoutStore.shared
+    func persistTabLayoutNow(mode: OrchestratorMode? = nil) {
+        let store = ChatTabLayoutStore.of(mode ?? DefaultAgentConfigurationStore.load().orchestratorMode)
         // Collect snapshots on the main thread; windowStates is main-actor state.
         let snapshots: [UUID: ChatTabLayoutRecord] = windowStates.reduce(into: [:]) { result, pair in
             result[pair.key] = pair.value.tabLayoutSnapshot()
@@ -1423,7 +1437,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     /// freshly created window, then forget those records so nothing is
     /// restored twice.
     private func restoreRememberedTabs(into state: ChatWindowState) {
-        let store = ChatTabLayoutStore.shared
+        let store = ChatTabLayoutStore.of(DefaultAgentConfigurationStore.load().orchestratorMode)
         let orphans = store.orphanRecords(openWindowIds: Set(windowStates.keys))
         guard !orphans.isEmpty else { return }
         // Remove claimed orphan records immediately so a second window opened

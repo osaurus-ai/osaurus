@@ -253,7 +253,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
         // Refreshes the agent-mode Orchestrator's capability index while the
         // user is away.
-        CapabilityIndexIdleRebuilder.shared.start()
+        if DefaultAgentConfigurationStore.load().orchestratorMode == .agent {
+            CapabilityIndexIdleRebuilder.shared.start()
+        }
 
         // Teammates' shared agents join the Orchestrator's delegation pool as
         // rosters load (removals persist as tombstones; unshared agents are

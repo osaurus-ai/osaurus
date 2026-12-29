@@ -4,8 +4,64 @@
     "A model set here is the only one this agent's chats use. Change it here to change it in chats." : {
 
     },
+    "Agent Mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agentenmodus"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 모드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режим агента"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "代理模式"
+          }
+        }
+      }
+    },
     "Agent's Model" : {
 
+    },
+    "Available once every reply has finished." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verfügbar, sobald jede Antwort abgeschlossen ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 답변이 끝나면 사용할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно, когда все ответы завершены."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有回复完成后可用。"
+          }
+        }
+      }
     },
     "Chosen in each chat" : {
 
@@ -130,11 +186,67 @@
     "The model needs more memory than Memory Safety allows. Use a smaller model, or change Server → Memory & Power → Memory Safety." : {
       "comment" : "Settings and server UI text (WorkflowFailure.swift)."
     },
+    "The Orchestrator does the work itself in one continuous conversation. Each mode keeps its own conversations." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Orchestrator erledigt die Arbeit selbst in einer durchgehenden Unterhaltung. Jeder Modus behält seine eigenen Unterhaltungen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오케스트레이터가 하나의 이어지는 대화에서 직접 작업합니다. 각 모드는 자체 대화를 따로 보관합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оркестратор сам выполняет работу в одной непрерывной беседе. Каждый режим хранит свои беседы отдельно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "协调器在一个连续的对话中亲自完成工作。每种模式保留各自的对话。"
+          }
+        }
+      }
+    },
     "The server is not exposed to the network yet. Set Who Can Connect to Your Network in Server → Network & Access, then come back." : {
       "comment" : "Settings and server UI text (N8nSettingsView.swift)."
     },
     "This Mac and devices on your network, at %@." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Topics appear here as the conversation grows." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Themen erscheinen hier, wenn die Unterhaltung wächst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화가 길어지면 주제가 여기에 표시됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темы появляются здесь по мере роста беседы."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随着对话增长，主题会显示在这里。"
+          }
+        }
+      }
     },
     "Turn Server Off" : {
       "comment" : "Settings and server UI text (MenuBarPanelView.swift)."

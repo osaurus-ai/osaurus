@@ -2443,6 +2443,11 @@ final class NativeMessageCellView: NSTableCellView {
         case let .activityGroup(children):
             configureAsActivityGroup(block: block, children: children, context: context, sameKind: sameKind)
 
+        case let .foldedTopic(title, messages):
+            configureAsActivityGroup(
+                block: block, children: [], title: FoldedTopicRows.label(title: title, messages: messages),
+                context: context, sameKind: sameKind)
+
         case let .userMessage(text, attachments, timestamp, responseTurnId, envelope, author):
             configureAsUserMessage(
                 block: block,
@@ -3120,6 +3125,7 @@ final class NativeMessageCellView: NSTableCellView {
     private func configureAsActivityGroup(
         block: ContentBlock,
         children: [ContentBlock],
+        title: String? = nil,
         context: CellRenderingContext,
         sameKind: Bool
     ) {
@@ -3138,6 +3144,7 @@ final class NativeMessageCellView: NSTableCellView {
         let av = nativeActivityGroupView!
         av.configure(
             children: children,
+            title: title,
             expandedIds: context.expandedIds,
             width: context.width - 2 * context.rowHorizontalInset,
             theme: context.theme,
@@ -4398,7 +4405,7 @@ private func cgColorsEqual(_ lhs: CGColor?, _ rhs: CGColor?) -> Bool {
 
 /// Lightweight discriminator used to detect kind changes without comparing full associated values.
 enum ContentBlockKindTag: Equatable {
-    case header, paragraph, toolCallGroup, thinking, activityGroup, userMessage, pendingToolCall
+    case header, paragraph, toolCallGroup, thinking, activityGroup, foldedTopic, userMessage, pendingToolCall
     case generationStats, typingIndicator, groupSpacer, sharedArtifact, chart
     case assistantActions, emptyResponseNotice, fileDiff, compactionMarker, followUpSuggestions, conversationEvent
     case runLocation, onboardingPanel, runNotice, widgetOffer
@@ -4413,6 +4420,7 @@ extension ContentBlockKind {
         case .toolCallGroup: return .toolCallGroup
         case .thinking: return .thinking
         case .activityGroup: return .activityGroup
+        case .foldedTopic: return .foldedTopic
         case .userMessage: return .userMessage
         case .pendingToolCall: return .pendingToolCall
         case .generationStats: return .generationStats
@@ -4579,6 +4587,10 @@ enum NativeCellHeightEstimator {
         case let .toolCallGroup(calls):
             // each row self-sizes at the node header height + 1pt reserved gap
             return CGFloat(calls.count) * (ActivityInspectionStyle.headerHeight(theme) + ActivityInspectionStyle.metric("borderWidth", 1, theme)) + 8
+
+        case .foldedTopic:
+            return ActivityInspectionStyle.headerHeight(theme, fallback: 44, property: "heading")
+                + ActivityInspectionStyle.metric("padding", theme.space.s4, theme) + 8
 
         case let .activityGroup(children):
             // collapsed: 44pt header + 4pt inset + 8pt cell gap (matches thinking)

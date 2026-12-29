@@ -91,8 +91,11 @@ final class NativeActivityGroupView: NSView {
 
     // MARK: Configure
 
+    /// `title` replaces the "Worked for" text, for a row whose content the
+    /// table shows below it instead of in here.
     func configure(
         children: [ContentBlock],
+        title: String? = nil,
         expandedIds: Set<String>,
         width: CGFloat,
         theme: any ThemeProtocol,
@@ -159,9 +162,9 @@ final class NativeActivityGroupView: NSView {
             shimmerLabel.isHidden = true
             let total = Self.totalDuration(of: children)
             titleLabel.stringValue =
-                total > 0
+                title ?? (total > 0
                 ? "\(L("Worked for")) \(Self.formatDuration(total))"
-                : L("Worked")
+                : L("Worked"))
             titleLabel.isHidden = false
         }
 
@@ -191,7 +194,7 @@ final class NativeActivityGroupView: NSView {
         configuredBlockId = blockId
 
         // A collapse in motion keeps the children drawn until it finishes.
-        let showsContent = expanded || toggled || heightAnimation.isRunning
+        let showsContent = !children.isEmpty && (expanded || toggled || heightAnimation.isRunning)
         contentContainer.isHidden = !showsContent
         separatorView.isHidden = !showsContent
 

@@ -1739,6 +1739,8 @@ final class ChatWindowState: ObservableObject {
         // (or handed to the background registry / unlinked when shared) —
         // the single-session logic below only covers the active tab.
         teardownInactiveTabSessions()
+        for tab in otherModeTabs?.tabs ?? [] { teardownTabSession(tab.session) }
+        otherModeTabs = nil
         AgentCreatorLauncher.dropEmptyDraft(of: session)
         // A registry-shared session is co-owned by its registering owner:
         // this window closing must only unlink, never shut down the shared
@@ -1790,6 +1792,7 @@ final class ChatWindowState: ObservableObject {
     func switchAgent(to newAgentId: UUID) {
         showConversation()
         TTSService.shared.stop()
+        if showHomeConversation(for: newAgentId) { return }
         let scope = ChatTabScope.local(newAgentId)
         if scope == activeScope, activeTab?.workflowID == nil { return }
         if focusExistingTab(in: scope) { return }
@@ -1832,6 +1835,7 @@ final class ChatWindowState: ObservableObject {
     /// New Chat there (a blank tab is reused), otherwise a new tab opens for
     /// the agent.
     func startNewChat(with newAgentId: UUID) {
+        if showHomeConversation(for: newAgentId) { return }
         showConversation()
         if ChatTabScope.local(newAgentId) == activeScope {
             startNewChat()
@@ -2261,6 +2265,7 @@ final class ChatWindowState: ObservableObject {
             agents.contains(where: { $0.id == id }) ? id : nil
         } ?? agentId
         startNewChat(with: target)
+        guard !isOnHomeConversation else { return }
         // `reset`/`installFreshSession` clear membership; re-stamp it.
         session.projectId = project.id
         adoptProjectFolder(project)
@@ -2378,7 +2383,7 @@ final class ChatWindowState: ObservableObject {
     func newTabInCurrentProject() {
         let project = ProjectManager.shared.project(for: session.projectId)
         newTab()
-        guard let project else { return }
+        guard let project, !isOnHomeConversation else { return }
         session.projectId = project.id
         adoptProjectFolder(project)
     }
@@ -2389,6 +2394,7 @@ final class ChatWindowState: ObservableObject {
     /// Callers that stamp project membership afterwards (`startNewChat(in:)`)
     /// act on `session`, which is then the new tab's session.
     func startNewChat() {
+        if case .local(let id) = activeScope, showHomeConversation(for: id) { return }
         showConversation()
         guard isBlank(session) else {
             newTab()
@@ -2614,6 +2620,13 @@ final class ChatWindowState: ObservableObject {
     /// outgoing tab keeps its session untouched (no detach — the tab still
     /// owns it).
     func newTab(agentId newAgentId: UUID? = nil, startsConversation: Bool = true, restoresDraft: Bool = true) {
+        if startsConversation {
+            if let newAgentId {
+                if showHomeConversation(for: newAgentId) { return }
+            } else if case .local(let id) = activeScope, showHomeConversation(for: id) {
+                return
+            }
+        }
         defer {
             if agentId == Agent.architectId { showWorkflowDetail() }
             else { mainSurface = .chat }
@@ -2842,6 +2855,66 @@ final class ChatWindowState: ObservableObject {
             newTab(startsConversation: false)
         }
         loadSession(sessionData)
+    }
+
+    // MARK: Agent mode
+
+    /// The tabs of the mode this window isn't showing.
+    private(set) var otherModeTabs: ModeTabs?
+
+    /// Sets this window's tabs aside and shows the ones of the mode just
+    /// turned on. Returns false when it had none here, so the caller can
+    /// bring back remembered ones.
+    @discardableResult
+    func switchMode() -> Bool {
+        persistActiveSessionForTabSwitch()
+        session.stashDraft()
+        let incoming = otherModeTabs
+        otherModeTabs = ModeTabs(tabs: tabs, activeTabId: activeTabId, surface: mainSurface)
+        // Folding stops with agent mode.
+        for tab in tabs { tab.session.updateHomeThread() }
+        if let incoming, let active = incoming.tabs.first(where: { $0.id == incoming.activeTabId }) {
+            tabs = incoming.tabs
+            activeTabId = active.id
+            adoptTabSession(active.session)
+            mainSurface = incoming.surface
+            return true
+        }
+        if Self.homeConversationId == nil || !showHomeConversation(for: Agent.defaultId) {
+            let blank = ChatTab(id: UUID(), session: makeFreshSession(agentId: Agent.defaultId))
+            show(onlyTab: blank)
+        }
+        return false
+    }
+
+    /// The Orchestrator's conversation in a tab of its own, read from disk
+    /// when it has been used before.
+    func openHomeTab(_ home: UUID) {
+        let fresh = makeFreshSession(agentId: Agent.defaultId)
+        fresh.sessionId = home
+        let tab = ChatTab(id: UUID(), session: fresh)
+        if let outgoing = otherModeTabs, outgoing.tabs.map(\.id) == tabs.map(\.id) {
+            show(onlyTab: tab)
+        } else {
+            persistActiveSessionForTabSwitch()
+            let abandoned = activeTab.flatMap { isAbandonedOnLeave($0) ? $0 : nil }
+            tabs.append(tab)
+            activeTabId = tab.id
+            adoptTabSession(fresh)
+            if let abandoned { dropTab(abandoned) }
+        }
+        mainSurface = .chat
+        if RuntimeEnvironment.isUnderTests {
+            if let stored = ChatSessionStore.load(id: home) { fresh.load(from: stored) }
+        } else {
+            hydrateSessionInBackground(fresh, sessionId: home)
+        }
+    }
+
+    private func show(onlyTab tab: ChatTab) {
+        tabs = [tab]
+        activeTabId = tab.id
+        adoptTabSession(tab.session)
     }
 
     // MARK: Remembered tabs (relaunch / window reopen)

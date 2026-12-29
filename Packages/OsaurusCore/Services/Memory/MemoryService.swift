@@ -1009,8 +1009,15 @@ public actor MemoryService {
                 return !AgentManager.shared.effectiveMemoryDisabled(for: uuid)
             }
 
+            // In agent mode the Orchestrator's one conversation leaves an
+            // episode for each fold (`MemoryFoldEpisodes`) instead of one for
+            // each session. Its facts are still kept here.
+            let isHomeConversation = await MainActor.run {
+                DefaultAgentConfigurationStore.load().agentModeConversations?.home.uuidString == conversationId
+            }
+
             let episodeId: Int
-            if agentMemoryOn {
+            if agentMemoryOn, !isHomeConversation {
                 do {
                     // Id-scoped marking (D2): only the snapshotted ids are
                     // cleared inside the same transaction as the episode insert.
@@ -1032,9 +1039,10 @@ public actor MemoryService {
                 stored.id = episodeId
                 await MemorySearchService.shared.indexEpisode(stored)
             } else {
-                // Agent memory off: clear the snapshotted signals so they
-                // don't redistill, and write nothing to the agent namespace.
-                // The project mirror below is the only durable write.
+                // Agent memory off, or an episode comes from folds: clear the
+                // snapshotted signals so they don't redistill, and write no
+                // episode to the agent namespace. With memory off the project
+                // mirror below is the only durable write.
                 try? db.markSignals(ids: signalIds, status: "processed")
                 episodeId = 0
             }

@@ -25,6 +25,8 @@ final class DeleteConfirmationPreference: ObservableObject {
 }
 
 struct ChatSessionSidebar: View {
+    /// Agent mode's part of the sidebar; nil in router mode.
+    var home: HomeSidebar? = nil
     /// Sessions to display (already filtered by agent if needed)
     let sessions: [ChatSessionData]
     /// The window's currently-active agent: the highlighted Agents row.
@@ -156,6 +158,7 @@ struct ChatSessionSidebar: View {
             ScrollView {
                 VStack(spacing: theme.space.s2) {
                     SyncChatsUnavailableNotice()
+                    if let home { HomeSidebarSection(home: home, query: trimmedNavigatorQuery) }
                     if let onShowAllChats {
                         NavigatorLinkRow(
                             icon: "clock",
@@ -165,16 +168,16 @@ struct ChatSessionSidebar: View {
                         ) { onShowAllChats(AllChatsRequest()) }
                         .padding(.bottom, theme.space.s8)
                     }
-                    if let orchestrator = agentManager.agent(for: Agent.defaultId),
+                    if home == nil, let orchestrator = agentManager.agent(for: Agent.defaultId),
                         navigatorShows(orchestrator)
                     {
                         localAgentSection(orchestrator)
                     }
-                    pinnedSection
-                    if isFilteringNavigator && !hasAgentMatches && filteredPinnedItems.isEmpty {
+                    if home == nil { pinnedSection }
+                    if home == nil, isFilteringNavigator && !hasAgentMatches && filteredPinnedItems.isEmpty {
                         SidebarEmptyState(icon: "magnifyingglass", title: "No agents or chats match")
                     }
-                    if !isFilteringNavigator || !filteredLocalAgents.isEmpty {
+                    if (home == nil && !isFilteringNavigator) || !filteredLocalAgents.isEmpty {
                         sidebarHeader.padding(.top, theme.space.s14)
                     }
                     if !agentsCollapsed || isFilteringNavigator {
@@ -184,14 +187,16 @@ struct ChatSessionSidebar: View {
                             }
                         }
                     }
-                    ForEach(filteredProjects) { project in
-                        VStack(spacing: theme.space.s2) { projectSection(project) }
+                    if home == nil {
+                        ForEach(filteredProjects) { project in
+                            VStack(spacing: theme.space.s2) { projectSection(project) }
+                        }
+                        ForEach(visibleHostedAgents) { host in
+                            hostedAgentsSection(host)
+                        }
+                        workspaceSections
+                        if !directlySharedAgents.isEmpty { sharedAgentsSection(directlySharedAgents) }
                     }
-                    ForEach(visibleHostedAgents) { host in
-                        hostedAgentsSection(host)
-                    }
-                    workspaceSections
-                    if !directlySharedAgents.isEmpty { sharedAgentsSection(directlySharedAgents) }
                     if isFilteringNavigator, let onShowAllChats {
                         NavigatorLinkRow(
                             icon: "text.magnifyingglass",
@@ -293,7 +298,7 @@ struct ChatSessionSidebar: View {
                                 showNewChat(with: agent)
                             }
                         },
-                        onNewChat: onNewChatWithAgent.map { start in
+                        onNewChat: home != nil ? nil : onNewChatWithAgent.map { start in
                             {
                                 newAgentHighlight.markSeen(localAgentId: agent.id)
                                 start(agent.id)
@@ -332,7 +337,7 @@ struct ChatSessionSidebar: View {
                         }
                     )
         if isAgentExpanded(agent) {
-            if !isFilteringNavigator {
+            if home == nil, !isFilteringNavigator {
                 NavigatorLinkRow(
                     icon: "plus",
                     title: L("New chat"),

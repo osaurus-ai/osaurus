@@ -2461,6 +2461,11 @@ final class ChatSession: ObservableObject {
             activeTurnId = last.id
         }
 
+        let topics = homeThread.map {
+            FoldedTopicRows(turns: effectiveTurns, folds: $0.folds, expandedIds: expandedBlocksStore.expandedIds)
+        }
+        if let topics { effectiveTurns = topics.turns }
+
         if MockChatData.isEnabled {
             let mockTurns = MockChatData.mockTurnsForPerformanceTest()
             let newBlocks = blockMemoizer.blocks(
@@ -2481,7 +2486,7 @@ final class ChatSession: ObservableObject {
         // Display-time only, like coalescing/rollup: the LLM compaction
         // divider never enters the memoizer cache, so per-turn incremental
         // regeneration keeps its stable ids.
-        let newBlocks = insertConversationEventsIfNeeded(
+        var newBlocks = insertConversationEventsIfNeeded(
             into: insertOnboardingBlocksIfNeeded(
                 into: insertFollowUpSuggestionsIfNeeded(
                     into: insertWidgetOfferIfNeeded(
@@ -2498,6 +2503,7 @@ final class ChatSession: ObservableObject {
                 )
             )
         )
+        if let topics { newBlocks = topics.inserted(into: newBlocks) }
         let newHeaderMap = blockMemoizer.groupHeaderMap
 
         // After block generation so the fresh array is scanned for the
@@ -2879,13 +2885,15 @@ final class ChatSession: ObservableObject {
             source: source
         )
         return PreviewContextCache.shared.context(forKey: key) {
-            ChatExecutionContext.$currentSessionSource.withValue(source) {
-                SystemPromptComposer.composePreviewContext(
-                    agentId: effectiveId,
-                    executionMode: executionMode,
-                    model: model,
-                    modelType: modelType
-                )
+            Self.withCapabilityExposure(for: effectiveId) {
+                ChatExecutionContext.$currentSessionSource.withValue(source) {
+                    SystemPromptComposer.composePreviewContext(
+                        agentId: effectiveId,
+                        executionMode: executionMode,
+                        model: model,
+                        modelType: modelType
+                    )
+                }
             }
         }
     }
@@ -3983,6 +3991,95 @@ final class ChatSession: ObservableObject {
     /// Auto-trigger gate, checked at send time: the estimated next send is
     /// at ≥85% of the usable budget (the same near-limit signal that turns
     /// the context chip amber) and there is an uncovered span to summarize.
+    /// The Orchestrator's one conversation in agent mode, on topic folds.
+    /// Nil for every other chat, and always in router mode.
+    @Published private(set) var homeThread: HomeThread?
+
+    private var isHomeConversation: Bool {
+        guard let sessionId, (agentId ?? Agent.defaultId) == Agent.defaultId, delegationBudget == nil, !isRemoteAgentTarget
+        else { return false }
+        return sessionId == ChatWindowState.homeConversationId
+    }
+
+    /// Makes `homeThread` match this chat, its model, and its window.
+    func updateHomeThread() {
+        guard isHomeConversation, let model = selectedModel else {
+            if homeThread != nil {
+                homeThread?.stop()
+                homeThread = nil
+                homeThreadChanges = nil
+            }
+            return
+        }
+        let cap = AgentManager.shared.effectiveGenerationSettings(for: Agent.defaultId)?.contextLengthCap
+        let window = AgentLoopBudget.resolveContextWindowSync(modelId: model, agentContextLengthCap: cap)
+        if let homeThread, homeThread.model == model, homeThread.contextWindow == window { return }
+        homeThread?.stop()
+        homeThread = sessionId.flatMap { HomeThread(id: $0, model: model, contextWindow: window) }
+        // A new fold, or a topic opened or closed, changes which turns show.
+        homeThreadChanges = homeThread.map { thread in
+            thread.$folds.map { _ in }
+                .merge(
+                    with: expandedBlocksStore.$expandedIds.map { $0.filter { $0.hasPrefix("topic-") } }
+                        .removeDuplicates().map { _ in })
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in
+                    self?.rebuildVisibleBlocks()
+                    // The sidebar lists the topics.
+                    self?.windowState?.objectWillChange.send()
+                }
+        }
+    }
+
+    private var homeThreadChanges: AnyCancellable?
+
+    /// Prices what `withAgentMode` sends. Every other chat composes as it is.
+    private static func withCapabilityExposure<T>(for agentId: UUID, _ compose: () -> T) -> T {
+        guard AgentManager.shared.effectiveOrchestratorMode(for: agentId) == .agent else { return compose() }
+        return OrchestratorCapabilityExposure.$current.withValue(.gateway) { compose() }
+    }
+
+    /// Runs a turn as the Orchestrator's mode has it: in agent mode through
+    /// the gateway, on the conversation's folds; otherwise as it is.
+    private func withAgentMode(_ agentId: UUID, _ turn: @MainActor () async -> Void) async {
+        guard AgentManager.shared.effectiveOrchestratorMode(for: agentId) == .agent else { return await turn() }
+        updateHomeThread()
+        await OrchestratorCapabilityExposure.$current.withValue(.gateway) {
+            await ReadFoldTool.$conversation.withValue(homeThread?.conversation) { await turn() }
+        }
+    }
+
+    /// Gives the thread this chat's turns, or those before `turnID`.
+    private func syncHomeThread(
+        before turnID: UUID? = nil, images: Bool = false, audio: Bool = false, video: Bool = false,
+        cache: TurnAttachmentMessageCache = TurnAttachmentMessageCache()
+    ) {
+        guard let homeThread else { return }
+        let sent = turnID.flatMap { id in turns.firstIndex { $0.id == id } }.map { Array(turns[..<$0]) } ?? turns
+        let last = turns.last?.id
+        homeThread.sync(sent, existing: Set(turns.map(\.id))) { turn in
+            guard Self.isModelVisible(turn) else { return nil }
+            switch turn.role {
+            case .assistant:
+                return Self.modelVisibleAssistantMessage(turn, isLastTurn: turn.id == last)
+            case .tool:
+                return cache.message(for: turn) {
+                    ToolResultMediaBridge.toolMessage(
+                        content: turn.content, toolCallId: turn.toolCallId, attachments: turn.attachments,
+                        supportsImages: images)
+                }
+            case .user:
+                return cache.message(for: turn) {
+                    Self.buildUserChatMessage(
+                        content: turn.content, attachments: turn.attachments, supportsImages: images,
+                        supportsAudio: audio, supportsVideo: video)
+                }
+            default:
+                return ChatMessage(role: turn.role.rawValue, content: turn.content)
+            }
+        }
+    }
+
     /// The Orchestrator's bounded context (`OrchestratorContextPolicy`): a
     /// local Default-agent chat in router mode that is not a delegated child.
     /// Agent mode compacts like a custom agent.
@@ -3994,7 +4091,7 @@ final class ChatSession: ObservableObject {
     private var shouldAutoCompactBeforeSend: Bool {
         // A harness keeps (and compacts) its own context; the Orchestrator
         // drops old turns instead of summarizing them.
-        guard !isHarnessAgentActive, !usesOrchestratorContextPolicy,
+        guard !isHarnessAgentActive, !usesOrchestratorContextPolicy, homeThread == nil,
             !skipAutoCompactionForNextSend,
             compactionState == .idle,
             hasCompactableConversation,
@@ -4021,7 +4118,7 @@ final class ChatSession: ObservableObject {
         invocation: ModelJobInvocation,
         agentId: UUID
     ) async throws {
-        guard isRunActive(runId), !isHarnessAgentActive, !usesOrchestratorContextPolicy,
+        guard isRunActive(runId), !isHarnessAgentActive, !usesOrchestratorContextPolicy, homeThread == nil,
             !compactionState.isRunning,
             historyBudget > 0,
             Double(historyTokens) / Double(historyBudget)
@@ -4505,6 +4602,7 @@ final class ChatSession: ObservableObject {
 
         sessionState = data.sessionState
         SessionStateRegistry.shared.seed(sessionId: data.id.uuidString, state: data.sessionState)
+        updateHomeThread()
 
         Task { [weak self] in
             await self?.refreshContextEstimates()
@@ -5470,6 +5568,10 @@ final class ChatSession: ObservableObject {
             speculativeDecoding: settledInference?.speculativeDecoding)
         rebuildVisibleBlocks()
         save()
+        if hadLiveRun, let homeThread {
+            syncHomeThread()
+            homeThread.turnEnded()
+        }
         OnboardingFirstRun.shared.runEnded(in: self)
         if let sid = sessionId, let sessionState {
             // A new chat gets its id in `save()`; the next turn's
@@ -8191,6 +8293,11 @@ final class ChatSession: ObservableObject {
                     let executionMode = await prepareChatExecutionMode(agentId: effectiveAgentId, folder: folder)
                     ttftTrace?.mark("prepare_exec_mode_done")
                     guard isRunActive(runId) else { return }
+                    if let homeThread = self.homeThread, let turn = turns.last(where: { $0.role == .user }) {
+                        self.syncHomeThread(before: turn.id)
+                        await homeThread.messageArrived(trimmed, turnID: turn.id)
+                        guard isRunActive(runId) else { return }
+                    }
 
                     let priorUserMessages: [ChatMessage] = turns.compactMap { t in
                         guard t.role == .user, !t.contentIsEmpty else { return nil }
@@ -8702,6 +8809,13 @@ final class ChatSession: ObservableObject {
                         let coveredIds = summary.map { Set($0.coveredTurnIds) } ?? []
                         var summaryInjected = false
                         let latestUserTurnId = turns.last(where: { $0.role == .user })?.id
+
+                        if let homeThread = self.homeThread {
+                            self.syncHomeThread(
+                                images: turnSupportsImages, audio: turnSupportsAudio, video: turnSupportsVideo,
+                                cache: attachmentMessages)
+                            return ToolResultMediaBridge.collapsingOlderImages(msgs + homeThread.conversation.messages())
+                        }
 
                         for (index, t) in turns.enumerated() {
                             if let summary, coveredIds.contains(t.id) {
@@ -10591,7 +10705,7 @@ final class ChatSession: ObservableObject {
             await ChatExecutionContext.$toolResultImagesEnabled.withValue(
                 turnSupportsImages
             ) { [self] () async -> Void in
-                await runTurn()
+                await self.withAgentMode(turnAgentId, runTurn)
             }  // ChatExecutionContext.$toolResultImagesEnabled.withValue
             }  // ChatExecutionContext.$currentKeepCacheInRAM.withValue
             }  // ChatExecutionContext.$currentSpeculativeDecoding.withValue
@@ -12033,11 +12147,35 @@ struct ChatView: View {
         return trimmed.count > 120 ? String(trimmed.prefix(120)) + "…" : trimmed
     }
 
+    /// Opens a folded topic and scrolls to it.
+    private func showTopic(_ topic: TopicFold) {
+        guard let first = topic.coveredTurnIDs.first else { return }
+        isPinnedToBottom = false
+        windowState.session.expandedBlocksStore.expand(FoldedTopicRows.blockId(topic))
+        // After the opened turns have joined the transcript.
+        DispatchQueue.main.async {
+            DispatchQueue.main.async {
+                scrollToTurnId = first
+                scrollToTurnTrigger &+= 1
+            }
+        }
+    }
+
     /// The left rail (agents, then projects), with every window-level
     /// handoff it needs. Kept out of `chatModeContent` so the layout
     /// expression stays type-checkable.
     private func navigatorRail(width sidebarWidth: CGFloat) -> some View {
         ChatSessionSidebar(
+            home: ChatWindowState.homeConversationId.map { home in
+                HomeSidebar(
+                    topics: HomeThread.topics(of: home),
+                    isShown: observedSession.sessionId == home && windowState.showsConversation,
+                    onOpen: { topic in
+                        windowState.startNewChat(with: Agent.defaultId)
+                        if let topic { showTopic(topic) } else { isPinnedToBottom = true }
+                        closeCompactDrawer()
+                    })
+            },
             sessions: windowState.filteredSessions,
             agentId: windowState.agentId,
             width: sidebarWidth,

@@ -94,7 +94,9 @@ public final class SkillManager {
         defer { isRefreshing = false }
         skills = await SkillStore.loadAll()
         hasLoaded = true
-        CapabilityIndexIdleRebuilder.shared.installedSetChanged()
+        if DefaultAgentConfigurationStore.currentOrchestratorMode == .agent {
+            CapabilityIndexIdleRebuilder.shared.installedSetChanged()
+        }
     }
 
     // MARK: - Batch Updates

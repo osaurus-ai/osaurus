@@ -83,10 +83,13 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
     /// Plain-path fallback / display value for `workingFolderBookmark`.
     public var workingFolderPath: String?
 
-    /// How the Orchestrator runs: today's router, or agent mode. A missing
-    /// or unrecognized value is `.router`. Not shown in Settings or the
-    /// settings catalog until agent mode ships.
+    /// How the Orchestrator runs: the router, or agent mode (Settings →
+    /// Orchestrator → Agent mode, a beta). A missing or unrecognized value is
+    /// `.router`. The app changes it with `AgentManager.setOrchestratorMode`.
     public var orchestratorMode: OrchestratorMode
+
+    /// Which chats are agent mode's. Nil until it has been on once.
+    public var agentModeConversations: AgentModeConversations?
 
     /// Agent mode: capability names promoted from the gateway to native
     /// tools. Read only at an idle rebuild (`CapabilityIndexStore`), so an
@@ -123,6 +126,7 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         workingFolderBookmark: Data? = nil,
         workingFolderPath: String? = nil,
         orchestratorMode: OrchestratorMode = .router,
+        agentModeConversations: AgentModeConversations? = nil,
         capabilityHotSet: [String] = []
     ) {
         self.displayName = displayName
@@ -140,6 +144,7 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         self.workingFolderBookmark = workingFolderBookmark
         self.workingFolderPath = workingFolderPath?.isEmpty == false ? workingFolderPath : nil
         self.orchestratorMode = orchestratorMode
+        self.agentModeConversations = agentModeConversations
         self.capabilityHotSet = capabilityHotSet
     }
 
@@ -163,6 +168,7 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         let path = try? c.decodeIfPresent(String.self, forKey: .workingFolderPath)
         workingFolderPath = path?.isEmpty == false ? path : nil
         orchestratorMode = (try? c.decodeIfPresent(OrchestratorMode.self, forKey: .orchestratorMode)) ?? .router
+        agentModeConversations = try? c.decodeIfPresent(AgentModeConversations.self, forKey: .agentModeConversations)
         capabilityHotSet = (try? c.decodeIfPresent([String].self, forKey: .capabilityHotSet)) ?? []
         // Legacy `manualSkillNames` keys are intentionally ignored: skills are
         // universally available to custom agents.

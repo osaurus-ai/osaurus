@@ -1,0 +1,184 @@
+//
+//  HomeThread.swift
+//  osaurus
+//
+//  Runs the Orchestrator's one conversation on topic folds: the chat's own
+//  turns, read into a `HomeConversation` before each request, with folds
+//  prepared between turns and while the user is away. The chat's transcript
+//  is never changed. Exists only in agent mode.
+//
+
+import Combine
+import Foundation
+
+@MainActor
+final class HomeThread: ObservableObject {
+    let conversation: HomeConversation
+    let model: String
+    let contextWindow: Int
+    /// The folds, for the sidebar's topics and the transcript's folded rows.
+    @Published private(set) var folds: [TopicFold]
+
+    private let background: BackgroundFold
+    private let recall: any FoldRecallProvider
+    private let attachments: FoldAttachmentStore
+    private var attached: [UUID: String]
+    private var isTurnRunning = false
+    private var idleCheck: Task<Void, Never>?
+
+    init(
+        conversation: HomeConversation, model: String, contextWindow: Int, pass: FoldPass, recall: any FoldRecallProvider,
+        attachments: FoldAttachmentStore = FoldAttachmentStore()
+    ) {
+        self.conversation = conversation
+        self.model = model
+        self.contextWindow = contextWindow
+        self.recall = recall
+        self.attachments = attachments
+        background = BackgroundFold(conversation: conversation, pass: pass)
+        attached = attachments.load(conversation.id)
+        folds = conversation.state.folds
+        Self.known[conversation.id] = conversation.state.topics
+    }
+
+    /// The topics of each conversation read so far, so a list can show them
+    /// while no window has the conversation open.
+    private static var known: [UUID: [TopicFold]] = [:]
+
+    static func topics(of conversation: UUID) -> [TopicFold] {
+        if let topics = known[conversation] { return topics }
+        let topics = FoldStore().load(conversation).topics
+        known[conversation] = topics
+        return topics
+    }
+
+    /// Nil when the bundled runtime config is missing.
+    convenience init?(id: UUID, model: String, contextWindow: Int) {
+        guard let config = AgentModeRuntimeConfig.bundled?.folds else { return nil }
+        self.init(
+            conversation: HomeConversation(
+                id: id, budget: FoldBudget(config: config, contextWindow: contextWindow), store: FoldStore()),
+            model: model, contextWindow: contextWindow,
+            pass: FoldPass(
+                writer: ChatModelFoldWriter(model: model),
+                episodes: HomeEpisodes(memory: MemoryFoldEpisodes(agentId: Agent.defaultId.uuidString, model: model))),
+            recall: EmbeddingFoldRecall())
+    }
+
+    deinit { idleCheck?.cancel() }
+
+    // MARK: The transcript
+
+    /// Takes the chat's turns as they are now. `message` renders one without
+    /// its frozen prefix; nil leaves it out of the request. `existing` are
+    /// all the chat's turns, when `turns` stops before the end.
+    func sync(_ turns: [ChatTurn], existing: Set<UUID>, message: (ChatTurn) -> ChatMessage?) {
+        var tools: [String: String] = [:]
+        var read: [HomeTurn] = []
+        for turn in turns {
+            for call in turn.toolCalls ?? [] { tools[call.id] = call.function.name }
+            guard let rendered = message(turn) else { continue }
+            let kind: HomeTurn.Kind
+            switch turn.role {
+            case .user: kind = .user
+            case .assistant: kind = .assistant
+            case .tool: kind = .toolResult
+            default: kind = .notice
+            }
+            read.append(
+                HomeTurn(
+                    id: turn.id, kind: kind, at: turn.createdAt, message: rendered,
+                    prefix: kind == .user ? turn.injectedContextPrefix : nil,
+                    unpacked: kind == .user ? attached[turn.id] : nil,
+                    tool: kind == .toolResult ? turn.toolCallId.flatMap { tools[$0] } : nil))
+        }
+        conversation.replaceTurns(read, existing: existing)
+        publish()
+    }
+
+    // MARK: Turns
+
+    /// A message arrived and `sync` has taken it in: folds if that is due,
+    /// then attaches what an earlier topic holds about it.
+    func messageArrived(_ text: String, turnID: UUID) async {
+        isTurnRunning = true
+        await background.messageArrived()
+        publish()
+        guard attached[turnID] == nil else { return }
+        guard let block = await FoldUnpacker.block(for: text, in: conversation, recall: recall).block else { return }
+        attached[turnID] = block
+        attachments.save(attached, for: conversation.id)
+    }
+
+    /// The reply is in, and `sync` has taken it in.
+    func turnEnded() {
+        isTurnRunning = false
+        background.turnEnded()
+        checkForIdle()
+    }
+
+    /// Folds while the user is away, once per absence.
+    private func checkForIdle() {
+        guard idleCheck == nil, let idle = AgentModeRuntimeConfig.bundled?.idle else { return }
+        idleCheck = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(idle.checkSeconds))
+                guard let self, !Task.isCancelled else { return }
+                guard !self.isTurnRunning, CapabilityIndexIdleRebuilder.isIdle(for: idle.thresholdSeconds) else { continue }
+                if await self.background.userAway() { self.publish() }
+                self.idleCheck = nil
+                return
+            }
+        }
+    }
+
+    /// Stops all work: the user turned agent mode off or closed the chat.
+    func stop() {
+        idleCheck?.cancel()
+        idleCheck = nil
+        background.stop()
+    }
+
+    private func publish() {
+        guard folds != conversation.state.folds else { return }
+        Self.known[conversation.id] = conversation.state.topics
+        folds = conversation.state.folds
+    }
+}
+
+/// Writes fold episodes only while the Orchestrator builds memory.
+private struct HomeEpisodes: FoldEpisodeSink {
+    let memory: MemoryFoldEpisodes
+
+    func record(_ fold: TopicFold, conversation: UUID, at: Date) async {
+        guard MemoryConfigurationStore.load().enabled else { return }
+        guard await !AgentManager.shared.effectiveMemoryDisabled(for: Agent.defaultId) else { return }
+        await memory.record(fold, conversation: conversation, at: at)
+    }
+}
+
+/// The fold text the host attached to user turns, kept so a relaunch sends
+/// the same bytes. One file per conversation, beside its folds.
+struct FoldAttachmentStore: Sendable {
+    let directory: URL
+
+    init(directory: URL = OsaurusPaths.orchestratorFoldsDirectory()) { self.directory = directory }
+
+    private func file(_ conversation: UUID) -> URL {
+        directory.appendingPathComponent("\(conversation.uuidString).attached.json")
+    }
+
+    func load(_ conversation: UUID) -> [UUID: String] {
+        guard let data = try? Data(contentsOf: file(conversation)) else { return [:] }
+        return (try? JSONDecoder().decode([UUID: String].self, from: data)) ?? [:]
+    }
+
+    func save(_ attached: [UUID: String], for conversation: UUID) {
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try JSONEncoder().encode(attached).write(to: file(conversation), options: .atomic)
+        } catch {
+            print("[Osaurus][Folds] saving attached folds failed: \(error.localizedDescription)")
+        }
+    }
+}

@@ -32,9 +32,22 @@ final class CapabilityIndexIdleRebuilder {
         self.isWorkInProgress = isWorkInProgress
     }
 
-    /// Watches for changes. The app calls this once at launch.
+    var isWatching: Bool { !observers.isEmpty }
+
+    /// Stops watching: the user turned agent mode off.
+    func stop() {
+        CapabilityUseLog.isOn = false
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        workflowChanges = nil
+        pending?.cancel()
+        pending = nil
+    }
+
+    /// Watches for changes. Called at launch in agent mode, and when the
+    /// user turns it on.
     func start() {
-        guard observers.isEmpty else { return }
+        guard !isWatching else { return }
         CapabilityUseLog.isOn = true
         for name in [Notification.Name.toolsListChanged, .agentUpdated, .appConfigurationChanged] {
             observers.append(
@@ -45,11 +58,13 @@ final class CapabilityIndexIdleRebuilder {
         workflowChanges = InstalledWorkflowStore.shared.$workflows.dropFirst().map { _ in }
             .merge(with: HostedWorkflowLinkStore.shared.$links.dropFirst().map { _ in })
             .sink { [weak self] in self?.installedSetChanged() }
+        // What changed while nothing watched.
+        installedSetChanged()
     }
 
     func installedSetChanged() {
         CapabilityIndexStore.markStale()
-        guard !observers.isEmpty, pending == nil, CapabilityIndexStore.isStale, let idle else { return }
+        guard isWatching, pending == nil, CapabilityIndexStore.isStale, let idle else { return }
         pending = Task { [weak self] in
             while !Task.isCancelled, CapabilityIndexStore.isStale {
                 try? await Task.sleep(for: .seconds(idle.checkSeconds))
@@ -70,7 +85,10 @@ final class CapabilityIndexIdleRebuilder {
         return true
     }
 
-    private static func appIsWorking() -> Bool {
+    /// Whether the user has been away this long with nothing running.
+    static func isIdle(for seconds: TimeInterval) -> Bool { !appIsWorking() && systemIdleSeconds() >= seconds }
+
+    static func appIsWorking() -> Bool {
         ChatWindowManager.shared.hasSessionInProgress
             || BackgroundTaskManager.shared.backgroundTasks.values.contains { $0.status.isActive }
     }

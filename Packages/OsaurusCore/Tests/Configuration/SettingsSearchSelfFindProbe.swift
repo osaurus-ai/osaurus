@@ -504,6 +504,7 @@ struct SettingsSearchSelfFindProbe {
             ("Run Test Workflows", "settings.architect.permissions.test"),
             ("Avatar", "settings.orchestrator.avatar"),
             ("pick a dino", "settings.orchestrator.avatar"),
+            ("Agent Mode", "settings.orchestrator.agentMode"),
             ("System Prompt", "settings.orchestrator.systemPrompt"),
             // Settings → Configurator controls.
             ("Configurator Model", "settings.configurator.model"),
