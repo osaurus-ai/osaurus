@@ -15,6 +15,7 @@ struct ModeTabs {
     let tabs: [ChatTab]
     let activeTabId: UUID
     let surface: ChatWindowState.MainSurface
+    let isSetAside: Bool
 }
 
 extension ChatWindowState {
@@ -42,6 +43,7 @@ extension ChatWindowState {
         }
         if focusTab(forSessionId: home) { return true }
         if ChatWindowManager.shared.revealOpenSession(home, excludingWindowId: windowId) != nil { return true }
+        isSetAside = false
         openHomeTab(home)
         return true
     }

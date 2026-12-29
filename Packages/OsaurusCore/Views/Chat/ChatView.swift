@@ -4455,7 +4455,10 @@ final class ChatSession: ObservableObject {
         }
 
         // Auto-generate title from first user message if still default
-        if title == "New Chat" {
+        if title == "New Chat", isHomeConversation {
+            // It holds every topic, so it is named after the agent.
+            title = AgentManager.shared.agent(for: Agent.defaultId)?.displayName ?? Agent.default.displayName
+        } else if title == "New Chat" {
             let turnData = turns.map { ChatTurnData(from: $0) }
             title = ChatSessionData.generateTitle(from: turnData, source: runtimeSource)
         }
@@ -5627,6 +5630,8 @@ final class ChatSession: ObservableObject {
         sessionState = finished
         isDirty = true
         guard
+            // Only router mode sends the state to the model.
+            homeThread == nil,
             SessionStateExtraction.applies(interrupted: interrupted, lastStepEndedOn: ending),
             let model
         else { return }
@@ -13529,18 +13534,21 @@ struct ChatView: View {
             ChatShellLayout.toolbarLeadingChromeWidth - contentLeadingX,
             ChatShellLayout.toolbarTrailingChromeWidth - trailingPaneWidth)
         return HStack(spacing: theme.space.s6) {
+            let isHome = windowState.isOnHomeConversation
             if showsTitle {
-                Text(chatHeaderTitle)
+                Text(isHome ? windowState.effectiveChatIdentity.name : chatHeaderTitle)
                     .textStyle(.label, weight: 600)
                     .foregroundStyle(theme.text.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(1)
-                Text(verbatim: windowState.effectiveChatIdentity.name)
-                    .textStyle(.label)
-                    .foregroundStyle(theme.text.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                if !isHome {
+                    Text(verbatim: windowState.effectiveChatIdentity.name)
+                        .textStyle(.label)
+                        .foregroundStyle(theme.text.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
         }
         .padding(.horizontal, sideInset)

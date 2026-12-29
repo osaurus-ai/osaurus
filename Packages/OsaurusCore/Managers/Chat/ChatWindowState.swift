@@ -2862,6 +2862,10 @@ final class ChatWindowState: ObservableObject {
     /// The tabs of the mode this window isn't showing.
     private(set) var otherModeTabs: ModeTabs?
 
+    /// Agent mode's one conversation is open in another window, so this one
+    /// has nothing to show and stays hidden until router mode returns.
+    var isSetAside = false
+
     /// Sets this window's tabs aside and shows the ones of the mode just
     /// turned on. Returns false when it had none here, so the caller can
     /// bring back remembered ones.
@@ -2870,17 +2874,25 @@ final class ChatWindowState: ObservableObject {
         persistActiveSessionForTabSwitch()
         session.stashDraft()
         let incoming = otherModeTabs
-        otherModeTabs = ModeTabs(tabs: tabs, activeTabId: activeTabId, surface: mainSurface)
+        otherModeTabs = ModeTabs(
+            tabs: tabs, activeTabId: activeTabId, surface: mainSurface, isSetAside: isSetAside)
         // Folding stops with agent mode.
         for tab in tabs { tab.session.updateHomeThread() }
         if let incoming, let active = incoming.tabs.first(where: { $0.id == incoming.activeTabId }) {
             tabs = incoming.tabs
             activeTabId = active.id
             adoptTabSession(active.session)
-            mainSurface = incoming.surface
+            isSetAside = incoming.isSetAside
+            // The switch is in Settings, which stays open.
+            if mainSurface != .settings { mainSurface = incoming.surface }
             return true
         }
-        if Self.homeConversationId == nil || !showHomeConversation(for: Agent.defaultId) {
+        if let home = Self.homeConversationId,
+            ChatWindowManager.shared.revealOpenSession(home, showImmediately: false) == nil
+        {
+            openHomeTab(home)
+        } else {
+            isSetAside = Self.homeConversationId != nil
             let blank = ChatTab(id: UUID(), session: makeFreshSession(agentId: Agent.defaultId))
             show(onlyTab: blank)
         }
@@ -2896,6 +2908,7 @@ final class ChatWindowState: ObservableObject {
         if let outgoing = otherModeTabs, outgoing.tabs.map(\.id) == tabs.map(\.id) {
             show(onlyTab: tab)
         } else {
+            mainSurface = .chat
             persistActiveSessionForTabSwitch()
             let abandoned = activeTab.flatMap { isAbandonedOnLeave($0) ? $0 : nil }
             tabs.append(tab)
@@ -2903,7 +2916,6 @@ final class ChatWindowState: ObservableObject {
             adoptTabSession(fresh)
             if let abandoned { dropTab(abandoned) }
         }
-        mainSurface = .chat
         if RuntimeEnvironment.isUnderTests {
             if let stored = ChatSessionStore.load(id: home) { fresh.load(from: stored) }
         } else {

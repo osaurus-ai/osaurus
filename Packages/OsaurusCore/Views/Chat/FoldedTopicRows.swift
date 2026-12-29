@@ -18,6 +18,13 @@ struct FoldedTopicRows {
 
     static func label(title: String, messages: Int) -> String { "\(title) · \(L("\(messages) messages"))" }
 
+    /// The messages a person sees: tool calls and their results are steps.
+    private static func messages(in fold: TopicFold, _ turns: [UUID: ChatTurn]) -> Int {
+        fold.coveredTurnIDs.compactMap { turns[$0] }.count { turn in
+            turn.role == .user || (turn.role == .assistant && !turn.contentIsEmpty)
+        }
+    }
+
     /// An open topic's turns are drawn together under its row, though other
     /// topics may have come between them.
     init(turns all: [ChatTurn], folds: [TopicFold], expandedIds: Set<String>) {
@@ -42,7 +49,7 @@ struct FoldedTopicRows {
                 waiting.append(
                     ContentBlock(
                         id: id, turnId: turn.id,
-                        kind: .foldedTopic(title: fold.title, messages: fold.coveredTurnIDs.count), position: .only))
+                        kind: .foldedTopic(title: fold.title, messages: Self.messages(in: fold, byID)), position: .only))
                 if expandedIds.contains(id) { fold.coveredTurnIDs.compactMap { byID[$0] }.forEach(draw) }
             }
             if !covered.contains(turn.id) { draw(turn) }

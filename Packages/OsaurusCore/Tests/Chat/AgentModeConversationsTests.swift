@@ -163,7 +163,68 @@ struct AgentModeConversationsTests {
         }
     }
 
+    @Test func aSecondWindowShowsNoRouterChatAndComesBack() async throws {
+        try await run {
+            let first = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let second = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            first.session.turns.append(ChatTurn(role: .user, content: "first"))
+            second.session.turns.append(ChatTurn(role: .user, content: "second"))
+            ChatWindowManager.shared.withRegisteredWindowStateForTesting(first) {
+                ChatWindowManager.shared.withRegisteredWindowStateForTesting(second) {
+                    AgentManager.shared.setOrchestratorMode(.agent)
+                    #expect([first, second].allSatisfy { $0.session.turns.isEmpty })
+                    #expect([first, second].count { $0.isOnHomeConversation } == 1)
+                    #expect([first, second].count { $0.isSetAside } == 1)
+                    AgentManager.shared.setOrchestratorMode(.router)
+                }
+            }
+            #expect(first.session.turns.map(\.content) == ["first"])
+            #expect(second.session.turns.map(\.content) == ["second"])
+            #expect(!first.isSetAside && !second.isSetAside)
+        }
+    }
+
+    @Test func settingsStaysOpenWhenTheModeChanges() async throws {
+        try await run {
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            ChatWindowManager.shared.withRegisteredWindowStateForTesting(window) {
+                window.mainSurface = .settings
+                AgentManager.shared.setOrchestratorMode(.agent)
+                #expect(window.mainSurface == .settings)
+                window.mainSurface = .chat
+                window.mainSurface = .settings
+                AgentManager.shared.setOrchestratorMode(.router)
+                #expect(window.mainSurface == .settings)
+            }
+        }
+    }
+
+    @Test func theConversationIsNamedAfterTheAgent() async throws {
+        try await run {
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            ChatWindowManager.shared.withRegisteredWindowStateForTesting(window) {
+                AgentManager.shared.setOrchestratorMode(.agent)
+                window.session.turns.append(ChatTurn(role: .user, content: "Plan a trip"))
+                window.session.save()
+                #expect(window.session.title == Agent.default.displayName)
+                AgentManager.shared.setOrchestratorMode(.router)
+            }
+        }
+    }
+
     // MARK: Folded topics
+
+    @Test func aTopicCountsMessagesNotSteps() {
+        let turns = [
+            ChatTurn(role: .user, content: "question"), ChatTurn(role: .assistant, content: ""),
+            ChatTurn(role: .tool, content: "result"), ChatTurn(role: .assistant, content: "answer"),
+        ]
+        let fold = TopicFold(
+            id: UUID(), number: 1, topicID: UUID(), title: "Trip", line: "", summary: "", decisions: [], openItems: [],
+            references: [], coveredTurnIDs: turns.map(\.id), createdInPass: 1)
+        let rows = FoldedTopicRows(turns: turns, folds: [fold], expandedIds: []).inserted(into: [])
+        #expect(rows.first?.kind == .foldedTopic(title: "Trip", messages: 2))
+    }
 
     @Test func aFoldedTopicIsOneRowUntilItIsOpened() {
         let turns = (0..<6).map { ChatTurn(role: $0 % 2 == 0 ? .user : .assistant, content: "turn \($0)") }

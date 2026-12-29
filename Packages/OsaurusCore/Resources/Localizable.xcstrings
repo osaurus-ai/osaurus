@@ -220,6 +220,34 @@
     "This Mac and devices on your network, at %@." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
     },
+    "Ask a question, hand over a task, or change a setting. It all stays in this one conversation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stelle eine Frage, gib eine Aufgabe ab oder ändere eine Einstellung. Alles bleibt in dieser einen Unterhaltung."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "질문하거나, 작업을 맡기거나, 설정을 바꿔 보세요. 모든 내용이 이 하나의 대화에 남습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задайте вопрос, поручите задачу или измените настройку. Всё остаётся в этой одной беседе."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提问、交办任务或更改设置。所有内容都保留在这一个对话中。"
+          }
+        }
+      }
+    },
     "Topics appear here as the conversation grows." : {
       "localizations" : {
         "de" : {

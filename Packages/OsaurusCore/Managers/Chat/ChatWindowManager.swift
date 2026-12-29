@@ -232,6 +232,12 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         // unless `new_chat_agent` says otherwise) — not on whichever agent
         // the last window happened to be browsing.
         let effectiveAgentId = agentId ?? AgentManager.shared.newChatAgentId
+        // Agent mode has one conversation, so it never needs a second window.
+        if sessionData == nil, effectiveAgentId == Agent.defaultId, let home = ChatWindowState.homeConversationId,
+            let owner = revealOpenSession(home, showImmediately: showImmediately)
+        {
+            return owner
+        }
 
         let info = ChatWindowInfo(
             id: windowId,
@@ -374,6 +380,10 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         guard let window = nsWindows[id] else {
             print("[ChatWindowManager] No window found for ID \(id)")
             return
+        }
+        if let state = windowStates[id], state.isSetAside {
+            _ = state.showHomeConversation(for: Agent.defaultId)
+            if state.isSetAside { return }
         }
 
         // Unhide app if hidden
@@ -1382,8 +1392,15 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     func orchestratorModeChanged(from previous: OrchestratorMode) {
         persistTabLayoutNow(mode: previous)
         ChatSessionsManager.shared.refresh()
-        for state in windowStates.values where !state.switchMode() {
-            restoreRememberedTabs(into: state)
+        // The conversation opens in the window the user is in.
+        let states = windowStates.values.sorted { a, b in
+            a.windowId == lastFocusedWindowId && b.windowId != lastFocusedWindowId
+        }
+        for state in states {
+            let wasSetAside = state.isSetAside
+            if !state.switchMode() { restoreRememberedTabs(into: state) }
+            guard state.isSetAside != wasSetAside, let window = nsWindows[state.windowId] else { continue }
+            if state.isSetAside { hideWindow(id: state.windowId) } else { window.orderBack(nil) }
         }
     }
 
