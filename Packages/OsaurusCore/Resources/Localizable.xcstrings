@@ -1,17 +1,357 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A Mac that was removed from your devices can't sign out and keep its chats. They stay here to read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Mac, der aus deinen Geräten entfernt wurde, kann sich nicht abmelden und dabei seine Chats behalten. Sie bleiben hier lesbar."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기에서 제거된 Mac은 채팅을 유지한 채 로그아웃할 수 없습니다. 채팅은 여기에서 계속 읽을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mac, удалённый из ваших устройств, не может выйти, сохранив чаты. Они остаются здесь для чтения."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已从你的设备中移除的 Mac 无法在保留聊天的情况下退出登录。聊天仍可在此阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已從你的裝置中移除的 Mac 無法在保留聊天的情況下登出。聊天仍可在此閱讀。"
+          }
+        }
+      }
+    },
     "A model set here is the only one this agent's chats use. Change it here to change it in chats." : {
 
     },
     "Agent's Model" : {
 
     },
+    "bring this Mac back into your sync account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "diesen Mac in deinen Sync-Account zurückholen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac을 동기화 계정으로 되돌리기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "вернуть этот Mac в ваш аккаунт синхронизации"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "让此 Mac 回到你的同步账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "讓此 Mac 回到你的同步帳號"
+          }
+        }
+      }
+    },
     "Chosen in each chat" : {
 
     },
+    "Did You Remove This Mac?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hast du diesen Mac entfernt?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac을 제거하셨나요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вы удалили этот Mac?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "是你移除了此 Mac 吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "是你移除了此 Mac 嗎？"
+          }
+        }
+      }
+    },
+    "It syncs with your account again. If it doesn't with one of your devices, update Osaurus there or pair this Mac again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er synchronisiert wieder mit deinem Account. Falls nicht mit einem deiner Geräte, aktualisiere Osaurus dort oder kopple diesen Mac erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정과 다시 동기화됩니다. 동기화되지 않는 기기가 있으면 그 기기의 Osaurus를 업데이트하거나 이 Mac을 다시 페어링하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Он снова синхронизируется с вашим аккаунтом. Если с каким-то из устройств этого не происходит, обновите на нём Osaurus или подключите этот Mac заново."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它重新与你的账户同步。如果与某台设备不同步，请在那台设备上更新 Osaurus，或重新配对此 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它重新與你的帳號同步。如果與某部裝置不同步，請在那部裝置上更新 Osaurus，或重新配對此 Mac。"
+          }
+        }
+      }
+    },
+    "It was taken out of your account and no longer syncs. Its chats are still here to read. If you didn't remove it, restore it from your recovery phrase or pair it again, and it keeps its chats. A Mac that has never synced with this account needs pairing even after the phrase. If one of your own devices did remove it, neither brings it back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er wurde aus deinem Account genommen und synchronisiert nicht mehr. Seine Chats sind weiterhin hier zu lesen. Wenn du ihn nicht entfernt hast, stelle ihn mit deiner Wiederherstellungsphrase wieder her oder kopple ihn erneut. Seine Chats behält er dabei. Ein Mac, der noch nie mit diesem Account synchronisiert hat, muss auch nach der Phrase gekoppelt werden. Wenn eines deiner eigenen Geräte ihn entfernt hat, holt ihn beides nicht zurück."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 계정에서 빠져 더 이상 동기화되지 않습니다. 채팅은 여기에서 계속 읽을 수 있습니다. 직접 제거하지 않았다면 복구 문구로 복원하거나 다시 페어링하세요. 채팅은 그대로 유지됩니다. 이 계정과 한 번도 동기화한 적이 없는 Mac은 문구를 입력한 뒤에도 페어링해야 합니다. 사용자의 다른 기기가 제거한 경우에는 두 방법 모두 이 Mac을 되돌릴 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Он исключён из аккаунта и больше не синхронизируется. Его чаты по-прежнему можно читать здесь. Если вы его не удаляли, восстановите его по фразе восстановления или подключите заново: чаты сохранятся. Mac, который ещё ни разу не синхронизировался с этим аккаунтом, нужно подключить и после ввода фразы. Если его удалило одно из ваших устройств, ни то, ни другое его не вернёт."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它已从你的账户中移除，不再同步。它的聊天仍可在此阅读。如果不是你移除的，请用恢复短语恢复它，或重新配对，它的聊天会保留。从未与此账户同步过的 Mac，即使输入了短语也需要配对。如果是你自己的设备移除了它，这两种方法都无法让它回来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它已從你的帳號中移除，不再同步。它的聊天仍可在此閱讀。如果不是你移除的，請用復原片語復原它，或重新配對，它的聊天會保留。從未與此帳號同步過的 Mac，即使輸入了片語也需要配對。如果是你自己的裝置移除了它，這兩種方法都無法讓它回來。"
+          }
+        }
+      }
+    },
     "Off. Chat in Osaurus and Sync with your iPhone still work." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "On another Mac or PC in the account, open Devices, choose Add Device, and copy the pairing link under Adding a Mac? Then paste it here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Öffne auf einem anderen Mac oder PC des Accounts „Geräte“, wähle „Gerät hinzufügen“ und kopiere den Kopplungslink unter „Einen Mac hinzufügen?“. Füge ihn dann hier ein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정에 있는 다른 Mac이나 PC에서 ‘기기’를 열고 ‘기기 추가’를 선택한 다음 ‘Mac을 추가하나요?’ 아래의 페어링 링크를 복사하세요. 그런 다음 여기에 붙여넣으세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "На другом Mac или ПК из этого аккаунта откройте «Устройства», выберите «Добавить устройство» и скопируйте ссылку для сопряжения в разделе «Добавляете Mac?». Затем вставьте её здесь."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在账户中的另一台 Mac 或 PC 上打开“设备”，选择“添加设备”，然后复制“要添加 Mac？”下的配对链接，再粘贴到此处。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在帳號中的另一部 Mac 或 PC 上打開「裝置」，選擇「加入裝置」，然後複製「要加入 Mac？」下的配對連結，再貼到此處。"
+          }
+        }
+      }
+    },
+    "One of your own devices removed this Mac, so neither the phrase nor pairing can bring it back. Its chats are still here to read. To sync this Mac again, you would have to start over with Sign Out and Remove Chats in Developer Tools → Sync. That deletes every chat on this Mac, and chats that are only here are lost." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eines deiner eigenen Geräte hat diesen Mac entfernt, daher können ihn weder die Phrase noch das Koppeln zurückholen. Seine Chats sind weiterhin hier zu lesen. Um diesen Mac wieder zu synchronisieren, müsstest du mit „Abmelden und Chats entfernen“ unter Entwicklerwerkzeuge → Sync neu anfangen. Das löscht alle Chats auf diesem Mac, und Chats, die es nur hier gibt, gehen verloren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "사용자의 다른 기기가 이 Mac을 제거했으므로 문구로도 페어링으로도 되돌릴 수 없습니다. 채팅은 여기에서 계속 읽을 수 있습니다. 이 Mac을 다시 동기화하려면 개발자 도구 → 동기화에서 ‘로그아웃하고 채팅 제거’로 처음부터 시작해야 합니다. 그러면 이 Mac의 모든 채팅이 삭제되고, 여기에만 있는 채팅은 사라집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac удалило одно из ваших устройств, поэтому ни фраза, ни повторное подключение его не вернут. Его чаты по-прежнему можно читать здесь. Чтобы снова синхронизировать этот Mac, придётся начать заново: «Выйти и удалить чаты» в разделе «Инструменты разработчика» → «Синхронизация». При этом удалятся все чаты на этом Mac, а чаты, которые есть только здесь, будут потеряны."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "是你自己的设备移除了此 Mac，因此短语和配对都无法让它回来。它的聊天仍可在此阅读。要让此 Mac 重新同步，你需要在“开发者工具 → 同步”中选择“退出登录并移除聊天”，从头开始。这会删除此 Mac 上的所有聊天，只存在于此处的聊天将会丢失。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "是你自己的裝置移除了此 Mac，因此片語和配對都無法讓它回來。它的聊天仍可在此閱讀。要讓此 Mac 重新同步，你需要在「開發者工具 → 同步」中選擇「登出並移除聊天」，從頭開始。這會刪除此 Mac 上的所有聊天，只存在於此處的聊天將會遺失。"
+          }
+        }
+      }
+    },
+    "Only if nothing else brought this Mac back. Deletes every chat on this Mac. Chats that are only on this Mac are lost for good." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur wenn nichts anderes diesen Mac zurückgeholt hat. Löscht alle Chats auf diesem Mac. Chats, die es nur auf diesem Mac gibt, sind endgültig verloren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 방법으로 이 Mac을 되돌릴 수 없을 때만 사용하세요. 이 Mac의 모든 채팅을 삭제합니다. 이 Mac에만 있는 채팅은 영구적으로 사라집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Только если ничто другое не вернуло этот Mac. Удаляет все чаты на этом Mac. Чаты, которые есть только на этом Mac, будут потеряны навсегда."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仅在其他方法都无法让此 Mac 回来时使用。删除此 Mac 上的所有聊天。只存在于此 Mac 上的聊天将永久丢失。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "僅在其他方法都無法讓此 Mac 回來時使用。刪除此 Mac 上的所有聊天。只存在於此 Mac 上的聊天將永久遺失。"
+          }
+        }
+      }
+    },
+    "Pair Again…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erneut koppeln…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다시 페어링…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Подключить заново…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新配对…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新配對…"
+          }
+        }
+      }
+    },
+    "Pair This Mac Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diesen Mac erneut koppeln"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac 다시 페어링"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Подключить этот Mac заново"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新配对此 Mac"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新配對此 Mac"
+          }
+        }
+      }
     },
     "Phones, iPads and other devices on your network" : {
       "comment" : "Settings and server UI text (ServerView.swift)."
@@ -112,6 +452,40 @@
     "Proxy" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
     },
+    "Restore From Phrase…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aus Phrase wiederherstellen…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "문구로 복원…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Восстановить по фразе…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通过短语恢复…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "透過短語復原…"
+          }
+        }
+      }
+    },
     "Sampling" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
     },
@@ -127,14 +501,252 @@
     "Speculative" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
     },
+    "That device is in another account, so pairing with it can't bring this Mac back. Use a device of the account this Mac was in." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieses Gerät ist in einem anderen Account, daher kann das Koppeln mit ihm diesen Mac nicht zurückholen. Verwende ein Gerät aus dem Account, in dem dieser Mac war."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "그 기기는 다른 계정에 있으므로 페어링해도 이 Mac을 되돌릴 수 없습니다. 이 Mac이 속해 있던 계정의 기기를 사용하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Это устройство в другом аккаунте, поэтому подключение к нему не вернёт этот Mac. Используйте устройство из аккаунта, в котором был этот Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "那台设备属于另一个账户，因此与它配对无法让此 Mac 回来。请使用此 Mac 原来所在账户的设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "那部裝置屬於另一個帳號，因此與它配對無法讓此 Mac 回來。請使用此 Mac 原來所在帳號的裝置。"
+          }
+        }
+      }
+    },
+    "That isn't the recovery phrase of the account this Mac was in, so nothing changed. If the phrase was changed when this Mac was removed, it can't bring this Mac back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das ist nicht die Wiederherstellungsphrase des Accounts, in dem dieser Mac war, daher wurde nichts geändert. Falls die Phrase beim Entfernen dieses Macs geändert wurde, kann sie ihn nicht zurückholen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 속해 있던 계정의 복구 문구가 아니므로 아무것도 변경되지 않았습니다. 이 Mac을 제거할 때 문구가 변경되었다면 문구로 이 Mac을 되돌릴 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Это не фраза восстановления аккаунта, в котором был этот Mac, поэтому ничего не изменилось. Если фразу сменили при удалении этого Mac, она его не вернёт."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这不是此 Mac 原来所在账户的恢复短语，因此没有任何更改。如果移除此 Mac 时更换了短语，短语就无法让它回来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這不是此 Mac 原來所在帳號的復原片語，因此沒有任何變更。如果移除此 Mac 時更換了片語，片語就無法讓它回來。"
+          }
+        }
+      }
+    },
     "The model needs more memory than Memory Safety allows. Use a smaller model, or change Server → Memory & Power → Memory Safety." : {
       "comment" : "Settings and server UI text (WorkflowFailure.swift)."
+    },
+    "The other device didn't answer. Check that Osaurus is open there and still shows the link, then try again. If that doesn't help, one of your own devices may have removed this Mac, and then pairing can't bring it back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das andere Gerät hat nicht geantwortet. Prüfe, ob Osaurus dort geöffnet ist und den Link noch anzeigt, und versuche es erneut. Wenn das nicht hilft, hat möglicherweise eines deiner eigenen Geräte diesen Mac entfernt. Dann kann ihn das Koppeln nicht zurückholen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기가 응답하지 않았습니다. 그 기기에서 Osaurus가 열려 있고 링크가 아직 표시되는지 확인한 다음 다시 시도하세요. 그래도 안 되면 사용자의 다른 기기가 이 Mac을 제거했을 수 있으며, 이 경우 페어링으로 되돌릴 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Другое устройство не ответило. Проверьте, что Osaurus там открыт и всё ещё показывает ссылку, и повторите попытку. Если это не поможет, возможно, этот Mac удалило одно из ваших устройств, и тогда повторное подключение его не вернёт."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一台设备没有回应。请确认那台设备上的 Osaurus 已打开并仍显示链接，然后重试。如果仍然不行，可能是你自己的设备移除了此 Mac，这种情况下配对无法让它回来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一部裝置沒有回應。請確認那部裝置上的 Osaurus 已打開並仍顯示連結，然後重試。如果仍然不行，可能是你自己的裝置移除了此 Mac，這種情況下配對無法讓它回來。"
+          }
+        }
+      }
+    },
+    "The phrase can't bring it back. Its chats are still here to read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Phrase kann ihn nicht zurückholen. Seine Chats sind weiterhin hier zu lesen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "문구로 되돌릴 수 없습니다. 채팅은 여기에서 계속 읽을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Фраза его не вернёт. Его чаты по-прежнему можно читать здесь."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "短语无法让它回来。它的聊天仍可在此阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "片語無法讓它回來。它的聊天仍可在此閱讀。"
+          }
+        }
+      }
     },
     "The server is not exposed to the network yet. Set Who Can Connect to Your Network in Server → Network & Access, then come back." : {
       "comment" : "Settings and server UI text (N8nSettingsView.swift)."
     },
     "This Mac and devices on your network, at %@." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "This Mac Is Back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac ist zurück"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 돌아왔습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac снова с вами"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 已恢复"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 已恢復"
+          }
+        }
+      }
+    },
+    "To keep them, try your recovery phrase or pairing this Mac again first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Um sie zu behalten, versuche es zuerst mit deiner Wiederherstellungsphrase oder kopple diesen Mac erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅을 유지하려면 먼저 복구 문구를 입력하거나 이 Mac을 다시 페어링해 보세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы сохранить их, сначала попробуйте фразу восстановления или подключите этот Mac заново."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要保留它们，请先尝试恢复短语或重新配对此 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要保留它們，請先嘗試復原片語或重新配對此 Mac。"
+          }
+        }
+      }
+    },
+    "To sync with your other devices, pair this Mac with one of them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Um mit deinen anderen Geräten zu synchronisieren, kopple diesen Mac mit einem davon."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기와 동기화하려면 그중 한 기기와 이 Mac을 페어링하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы синхронизироваться с другими устройствами, подключите этот Mac к одному из них."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要与你的其他设备同步，请将此 Mac 与其中一台配对。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要與你的其他裝置同步，請將此 Mac 與其中一部配對。"
+          }
+        }
+      }
     },
     "Turn Server Off" : {
       "comment" : "Settings and server UI text (MenuBarPanelView.swift)."
@@ -144,6 +756,74 @@
     },
     "Unlimited" : {
       "comment" : "Settings and server UI text (MemorySafetySection.swift)."
+    },
+    "Your Account Removed This Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dein Account hat diesen Mac entfernt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정에서 이 Mac을 제거했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваш аккаунт удалил этот Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的账户移除了此 Mac"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的帳號移除了此 Mac"
+          }
+        }
+      }
+    },
+    "Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to bring it back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats bleiben auf diesem Mac lesbar, werden aber nicht mehr synchronisiert. Unter „Geräte“ steht, wie du ihn zurückholst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅은 이 Mac에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 되돌리는 방법은 ‘기기’에서 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты остаются на этом Mac для чтения, но больше не синхронизируются. Как вернуть его, указано в разделе «Устройства»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天仍可在此 Mac 上阅读，但不再同步。打开“设备”查看如何让它回来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天仍可在此 Mac 上閱讀，但不再同步。打開「裝置」查看如何讓它回來。"
+          }
+        }
+      }
     },
     "Your Network" : {
       "comment" : "Settings and server UI text (ServerView.swift)."
@@ -355354,40 +356034,6 @@
         }
       }
     },
-    "This Mac Was Removed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Mac wurde entfernt"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 Mac이 제거됨"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Этот Mac удалён"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac 已被移除"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac 已被移除"
-          }
-        }
-      }
-    },
     "This Mac was removed from your devices" : {
       "localizations" : {
         "de" : {
@@ -409139,40 +409785,6 @@
         }
       }
     },
-    "A Mac that was removed from your devices can't sign out and keep its chats. They stay here to read until you choose Sign Out and Remove Chats." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ein Mac, der aus deinen Geräten entfernt wurde, kann sich nicht abmelden und dabei seine Chats behalten. Sie bleiben hier lesbar, bis du „Abmelden und Chats entfernen“ wählst."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "기기에서 제거된 Mac은 채팅을 유지한 채 로그아웃할 수 없습니다. ‘로그아웃하고 채팅 제거’를 선택할 때까지 채팅을 여기에서 읽을 수 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Mac, удалённый из ваших устройств, не может выйти, сохранив чаты. Они остаются здесь для чтения, пока вы не выберете «Выйти и удалить чаты»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已从你的设备中移除的 Mac 无法在保留聊天的情况下退出登录。在你选择“退出登录并移除聊天”之前，聊天仍可在此阅读。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已從你的裝置中移除的 Mac 無法在保留聊天的情況下登出。在你選擇「登出並移除聊天」之前，聊天仍可在此閱讀。"
-          }
-        }
-      }
-    },
     "Accent" : {
       "localizations" : {
         "de" : {
@@ -409337,74 +409949,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "将指针悬停在行上进行测试"
-          }
-        }
-      }
-    },
-    "Its chats stay here to read, but they no longer sync. To pair this Mac again, choose Sign Out and Remove Chats below, which deletes its copy of them." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Seine Chats bleiben hier lesbar, werden aber nicht mehr synchronisiert. Um diesen Mac wieder zu koppeln, wähle unten „Abmelden und Chats entfernen“. Dabei wird seine Kopie der Chats gelöscht."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "채팅은 여기에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 아래에서 ‘로그아웃하고 채팅 제거’를 선택하세요. 이 Mac의 채팅 사본이 삭제됩니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Его чаты остаются здесь для чтения, но больше не синхронизируются. Чтобы снова подключить этот Mac, выберите ниже «Выйти и удалить чаты». При этом его копия чатов будет удалена."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "其聊天仍可在此阅读，但不再同步。要重新配对此 Mac，请在下方选择“退出登录并移除聊天”，这会删除此 Mac 上的聊天副本。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "其聊天仍可在此閱讀，但不再同步。若要重新配對此 Mac，請在下方選擇「登出並移除聊天」，這會刪除此 Mac 上的聊天副本。"
-          }
-        }
-      }
-    },
-    "Its chats stay here to read, but they no longer sync. To pair this Mac again, sign out in Developer Tools → Sync, which deletes its copy of them." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Seine Chats bleiben hier lesbar, werden aber nicht mehr synchronisiert. Um diesen Mac wieder zu koppeln, melde dich unter Entwicklerwerkzeuge → Sync ab. Dabei wird seine Kopie der Chats gelöscht."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "채팅은 여기에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 개발자 도구 → 동기화에서 로그아웃하세요. 로그아웃하면 이 Mac의 채팅 사본이 삭제됩니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Его чаты остаются здесь для чтения, но больше не синхронизируются. Чтобы снова подключить этот Mac, выйдите в разделе «Инструменты разработчика» → «Синхронизация». При этом его копия чатов будет удалена."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "其聊天仍可在此阅读，但不再同步。要重新配对此 Mac，请在“开发者工具 → 同步”中退出登录，这会删除此 Mac 上的聊天副本。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "其聊天仍可在此閱讀，但不再同步。若要重新配對此 Mac，請在「開發者工具 → 同步」中登出，這會刪除此 Mac 上的聊天副本。"
           }
         }
       }
@@ -409657,40 +410201,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "窗口"
-          }
-        }
-      }
-    },
-    "Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to pair it again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Deine Chats bleiben auf diesem Mac lesbar, werden aber nicht mehr synchronisiert. Unter „Geräte“ steht, wie du ihn wieder koppelst."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "채팅은 이 Mac에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 다시 페어링하는 방법은 ‘기기’에서 확인하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ваши чаты остаются на этом Mac для чтения, но больше не синхронизируются. Как подключить его снова, указано в разделе «Устройства»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "你的聊天仍可在此 Mac 上阅读，但不再同步。打开“设备”查看如何重新配对。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "你的聊天仍可在此 Mac 上閱讀，但不再同步。打開「裝置」查看如何重新配對。"
           }
         }
       }

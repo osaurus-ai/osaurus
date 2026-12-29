@@ -419,6 +419,21 @@ then delivers `selfRevoked` and `wiped`. By then `accountVersion()` reads 1, so
 to 1 on the same core, and says it once for both events. On a version 1 account `selfRevoked`
 alone gets version 1's toast, "This Mac was removed from your devices": its chats stay readable,
 and **Sign Out and Keep Chats** is off with the reason, since the core refuses it on a removed Mac.
+
+A signed-out version 1 Mac asks **Did You Remove This Mac?** on the Devices page and in Developer
+Tools → Sync (`SyncWayBackNotice`, words and phrase in `SyncWayBack`). **Restore From Phrase…** and
+**Pair Again…** bring it back with its chats (osaurus-sync 0.2.0-beta.10), unless one of the account's
+own devices removed it. The core doesn't say which it is beforehand:
+
+- It takes the phrase either way, so `SyncStatusModel.recover` reads this Mac's own row afterwards.
+  Still removed, the notice turns into **Your Account Removed This Mac**, the only one that names
+  **Sign Out and Remove Chats**. Any other account's phrase is refused and changes nothing.
+- It never answers a pairing on a Mac its own account removed, so a join that times out says that too
+  (`unansweredMessage`). **Add Device** opens the same join sheet there, since nobody can join a
+  signed-out Mac.
+- A Mac that never synced with the account's devices isn't found by the phrase alone and has to be
+  paired as well.
+
 On version 2 `SyncService` closes the
 core, posts `didReplaceIdentity` (so caches and chat lists drop what they held) and opens it again
 under the new key, off the listener's thread. Chats that were only on this Mac stay, and from
@@ -888,6 +903,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncNetworkDirectoryTests` | Server list fetch, validation, cache and fallback; the Anywhere default and the one-time move of an old `sync.json`. |
 | `SyncLocalNetworkTests` | The Bonjour probe's denial mapping, which Local Network notice shows by Find Devices, the blocked join message. |
 | `PhonePairingLinkTests` | What the QR code shows by offer version, the link forms, address hints (from the core's address, in the link, back to `addPeerAddress`). |
+| `SyncWayBackTests` | A signed-out version 1 Mac: what each state says, its own phrase and another account's, with real cores, the wallet's phrase, pairing without an answer. |
 | `SyncRecoveryTests` | Store issue and Retry, never Reset; a lost key sets the database aside until dismissed. |
 | `SyncWalletLinkTests` | The wallet-derived phrase, BIP39 vectors and core compatibility, one identity across Macs, unlink on rotation and handoff. |
 | `SyncHostedRunTests` | Directory over loopback, the host's run, declines and stop, held approvals, the caller's waiting state, edit and resend. |

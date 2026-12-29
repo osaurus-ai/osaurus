@@ -74,13 +74,8 @@ struct SyncAdvancedView: View {
                 SettingsButton(.secondary, "Try again") { model.retryOpen() }
             }
         }
-        if model.revoked {
-            SettingsCallout(
-                icon: "iphone.slash",
-                title: "This Mac Was Removed",
-                message: "Its chats stay here to read, but they no longer sync. To pair this Mac again, choose Sign Out and Remove Chats below, which deletes its copy of them.",
-                tone: .warning
-            )
+        if model.revoked, !account.isVersion2 {
+            SyncWayBackNotice(model: model, onPair: DevicesPage.requestAdd, onError: { actionError = $0 })
         }
         SyncLocalNetworkCallout(model: model)
         if let actionError {
@@ -504,9 +499,7 @@ struct SyncAdvancedView: View {
         SettingsDestructiveZone(title: "Sign Out") {
             SettingsDestructiveRow(
                 title: "Sign Out and Keep Chats",
-                description: model.revoked
-                    ? "A Mac that was removed from your devices can't sign out and keep its chats. They stay here to read until you choose Sign Out and Remove Chats."
-                    : "This Mac stops syncing. Its chats stay here, on this Mac only, and you can pair it again later.",
+                description: SyncWayBack.keepChatsDescription(removed: model.revoked),
                 actionTitle: "Sign Out…",
                 severity: .warning,
                 anchorId: "settings.sync.signOutKeep"
@@ -517,7 +510,7 @@ struct SyncAdvancedView: View {
             .disabled(!model.isOpen || isSigningOut || model.revoked)
             SettingsDestructiveRow(
                 title: "Sign Out and Remove Chats",
-                description: "Deletes this Mac's copy of every chat and its sync keys. Your other devices keep theirs.",
+                description: SyncWayBack.removeChatsDescription(removed: model.revoked),
                 actionTitle: "Remove…",
                 anchorId: "settings.sync.signOutRemove"
             ) {
@@ -537,7 +530,7 @@ struct SyncAdvancedView: View {
             )
             : SyncAccountActions.confirm(
                 L("Remove chats from this Mac?"),
-                L("Every chat on this Mac and its sync keys are deleted, and so are chats set aside to wait for a recovery phrase. Chats that weren't synced to another device are lost."),
+                SyncWayBack.removeChatsConfirmation(removed: model.revoked),
                 action: L("Remove Chats")
             )
         guard confirmed else { return }
