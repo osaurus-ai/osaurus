@@ -127941,6 +127941,12 @@
             "value" : "Beschreibe das Problem"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "問題を説明"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -242285,6 +242291,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Osaurus-Team"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurusチーム"
           }
         },
         "ko" : {
@@ -380345,6 +380357,12 @@
             "value" : "Wartet auf uns"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返信待ち"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -391167,6 +391185,12 @@
             "value" : "Antwort schreiben"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返信を書く"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -399107,6 +399131,12 @@
             "value" : "Alle Berichte"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべてのレポート"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -399597,6 +399627,12 @@
             "value" : "Wähle Bildschirmfotos oder Fotos zum Anhängen aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添付するスクリーンショットまたは写真を選択"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -399949,6 +399985,12 @@
             "value" : "Zum Beispiel 1.4"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "例: 1.4"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -399983,6 +400025,12 @@
             "value" : "Zum Beispiel 18.2"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "例: 18.2"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -400015,6 +400063,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zum Beispiel iPhone 16 Pro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "例: iPhone 16 Pro"
           }
         },
         "zh-Hans" : {
@@ -400623,6 +400677,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Offen und gelöst"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未解決と解決済み"
           }
         },
         "zh-Hans" : {
