@@ -96,9 +96,13 @@ public enum CapabilityIndexScope {
 /// Builds the index from what is installed and granted to the Orchestrator.
 @MainActor
 enum CapabilityIndexBuilder {
+    /// The Orchestrator never holds a Mac app's tools, also when an older
+    /// plugin installed them under the same names. An agent can.
     static func grantedTools(agentId: UUID) -> [ToolRegistry.ToolEntry] {
         let registry = ToolRegistry.shared
-        return registry.listDynamicTools().filter { registry.isDynamicToolGranted($0.name, agentId: agentId) }
+        return registry.listDynamicTools().filter {
+            registry.isDynamicToolGranted($0.name, agentId: agentId) && AppleApp.app(forTool: $0.name) == nil
+        }
     }
 
     static func build(agentId: UUID, hotSet: [String]) -> CapabilityIndex {

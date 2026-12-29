@@ -889,6 +889,14 @@ public final class ToolRegistry: ObservableObject {
                 "'\(tool)' belongs to the built-in \(app.displayName) app and only runs inside an Osaurus agent that has \(app.displayName) enabled."
             )
         }
+        if agentId == Agent.defaultId, DefaultAgentConfigurationStore.currentOrchestratorMode == .agent {
+            return (
+                .toolNotFound,
+                "'\(tool)' belongs to the built-in \(app.displayName) app, which you never use yourself. "
+                    + "An agent that has \(app.displayName) on can do it with \(RunWorkflowTool.toolName). "
+                    + "If there is none, say so."
+            )
+        }
         if agentId == Agent.defaultId {
             return (
                 .toolNotFound,
