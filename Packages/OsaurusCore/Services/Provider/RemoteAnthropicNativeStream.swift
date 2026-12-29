@@ -15,7 +15,12 @@ final class RemoteAnthropicNativeStream: RemoteNativeStreamConsumer, @unchecked 
         let name: String
         let initialArguments: String
         var deltaArguments: String?
-        var arguments: String { deltaArguments ?? initialArguments }
+        /// A no-input tool_use may stream a single empty `partial_json`; the
+        /// `input` from `content_block_start` is then the whole argument object.
+        var arguments: String {
+            if let deltaArguments, !deltaArguments.isEmpty { return deltaArguments }
+            return initialArguments
+        }
     }
     private struct State {
         var observed = false

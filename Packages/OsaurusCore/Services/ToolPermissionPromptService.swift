@@ -311,9 +311,14 @@ enum ToolPermissionPromptService {
         aheadQueue.removeAll()
     }
 
-    // MARK: - Remote approvals (Osaurus Connect)
+    /// Whether the outstanding card `id` offers "Allow for This Task".
+    static func offersRunLeaseForTesting(id: UUID) -> Bool? {
+        pendingRequest(id: id).map { $0.offersRunLease && !$0.perCallApprovalOnly }
+    }
 
-    /// One card as a paired phone sees it (docs/MOBILE_PROTOCOL.md §16).
+    // MARK: - Terminal approvals
+
+    /// One card as `osaurus agent run` sees it (`GET /approvals?session=`).
     struct RemotePrompt: Sendable, Equatable {
         let id: UUID
         let toolName: String
@@ -325,19 +330,6 @@ enum ToolPermissionPromptService {
         let surface: String?
         /// True for the card on screen; the rest are queued behind it.
         let isPresented: Bool
-    }
-
-    /// Everything outstanding from the paired phone's runs, presented card
-    /// first. The phone shows these and answers them with `resolveRemotely`.
-    static var remotePrompts: [RemotePrompt] {
-        var result: [RemotePrompt] = []
-        if let slot, let request = presentedRequest, request.fromPairedPhone {
-            result.append(remotePrompt(id: slot.id, request: request, isPresented: true))
-        }
-        for entry in queue where entry.id != slot?.id && entry.request.fromPairedPhone {
-            result.append(remotePrompt(id: entry.id, request: entry.request, isPresented: false))
-        }
-        return result
     }
 
     /// The cards raised by the terminal run with approval `session`,
@@ -392,25 +384,6 @@ enum ToolPermissionPromptService {
         )
     }
 
-    /// Answers a card from a paired phone, exactly as the panel's buttons do:
-    /// the waiting run resumes and any open panel is torn down. False when
-    /// the id is unknown — already answered on the Mac, or the run ended —
-    /// or the card is not from one of the phone's runs.
-    @discardableResult
-    static func resolveRemotely(id: UUID, outcome: PromptResolution) -> Bool {
-        guard continuations[id] != nil, pendingRequest(id: id)?.fromPairedPhone == true else { return false }
-        resolve(
-            id: id,
-            outcome: outcome,
-            attention: AttentionResolution(
-                outcome: attentionOutcome(for: outcome),
-                surface: .phone,
-                decidedBy: .ownerDevice(L("iPhone"))
-            )
-        )
-        return true
-    }
-
     // MARK: - Synced-device approvals
 
     /// Posted when the cards held for a sync conversation change;
@@ -424,6 +397,9 @@ enum ToolPermissionPromptService {
         let description: String
         let argumentsJSON: String
         let offersRunLease: Bool
+        /// Whether "Always Allow" is on offer: never for a tool that asks on every call (`PerCallApprovalTool`, e.g.
+        /// `arrange_callback`), whose stored policy it could never change.
+        let offersAlwaysAllow: Bool
         let surface: String?
         let requestedAt: Date
     }
@@ -446,6 +422,7 @@ enum ToolPermissionPromptService {
                 description: request.description,
                 argumentsJSON: request.argumentsJSON,
                 offersRunLease: request.offersRunLease && !request.perCallApprovalOnly,
+                offersAlwaysAllow: !request.perCallApprovalOnly,
                 surface: request.executionSurface?.rawValue,
                 requestedAt: Date()
             ),
@@ -470,7 +447,15 @@ enum ToolPermissionPromptService {
     @discardableResult
     static func resolveFromSyncedDevice(id: UUID, scope: String, outcome: PromptResolution) -> Bool {
         guard let held = syncedHeld[id], held.scope == scope else { return false }
-        let outcome = !held.prompt.offersRunLease && outcome == .allowForRun ? .allowOnce : outcome
+        // Only what the card offered, as `resolveFromTerminal` does: a phone answering Always Allow to a tool that
+        // asks every call is taken as Allow Once, not stored as a policy that is never honoured.
+        let outcome: PromptResolution =
+            switch outcome {
+            case .allowForRun where !held.prompt.offersRunLease: .allowOnce
+            case .alwaysAllow where !held.prompt.offersAlwaysAllow: .allowOnce
+            case .alwaysAllowForAgent, .neverAskForAgent: .allowOnce
+            default: outcome
+            }
         resolve(id: id, outcome: outcome)
         return true
     }

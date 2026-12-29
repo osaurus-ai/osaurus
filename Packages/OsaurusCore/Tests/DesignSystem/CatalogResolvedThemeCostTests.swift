@@ -66,6 +66,28 @@ struct CatalogResolvedThemeCostTests {
         #expect(CatalogLayoutAssignments.resolve(key, snapshot: snapshot, mode: "dark", inheriting: 4) == assigned)
     }
 
+    @Test func previewThemesResolveAssignmentsFromTheirOwnSnapshot() throws {
+        func preview(_ swatch: ThemeAccentSwatch) throws -> (CustomizableTheme, DesignThemeSnapshot) {
+            let document = ThemeDocument(name: swatch.rawValue, preferences: ThemePreferences(accent: .swatch(swatch)))
+            let snapshot = try ThemeCompiler.compile(document, highContrast: false).snapshot
+            return (CustomizableTheme(resolved: snapshot.light, fontScale: 1, designSnapshot: snapshot), snapshot)
+        }
+        let key = "component.button.primary.default.background"
+        func expected(_ snapshot: DesignThemeSnapshot) throws -> String {
+            let role = try #require(snapshot.document.mappings[key])
+            return try #require(snapshot.document.tokens[role]?.light.designString)
+        }
+        let (violet, violetSnapshot) = try preview(.violet)
+        let (rose, roseSnapshot) = try preview(.rose)
+        let violetHex = try expected(violetSnapshot)
+        let roseHex = try expected(roseSnapshot)
+        #expect(violetHex != roseHex)
+        // Neither snapshot is installed; each preview still reads its own.
+        #expect(DesignButtonBindings.value(key, theme: violet)?.designString == violetHex)
+        #expect(DesignButtonBindings.value(key, theme: rose)?.designString == roseHex)
+        #expect(DesignButtonBindings.value(key, theme: violet.catalogFamily(5))?.designString == violetHex)
+    }
+
     @Test func onboardingKeepsItsOwnTypeRamp() {
         let root = ThemeManager.shared.currentTheme
         let onboarding = root.catalogFamily(55).typography.styles

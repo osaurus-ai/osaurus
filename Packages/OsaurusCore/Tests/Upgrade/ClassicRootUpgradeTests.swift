@@ -77,7 +77,9 @@ struct ClassicRootUpgradeTests {
                 let agent = try #require(AgentStore.load(id: Self.agentId))
                 #expect(agent.name == "Fixture Researcher")
                 #expect(agent.systemPrompt == "You research questions and cite your sources.")
-                #expect(agent.defaultModel == "fixture/remote-model")
+                // Classic had no model lock, so its model was the last pick.
+                #expect(agent.lastUsedModel == "fixture/remote-model")
+                #expect(agent.defaultModel == nil)
                 #expect(agent.temperature == 0.4)
                 let provider = try #require(
                     RemoteProviderConfigurationStore.load().providers.first { $0.id == Self.providerId })

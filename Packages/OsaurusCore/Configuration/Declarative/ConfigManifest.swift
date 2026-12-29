@@ -298,11 +298,14 @@ public enum ConfigManifest {
                             + "; \"\" = the name's initial"),
                     ConfigKeySpec(
                         "model", .scalar(.string, example: "null", nullable: true),
-                        comment: "same format as default_agent.model; omitted = the Orchestrator's model"),
+                        comment: "same format as default_agent.model. Set: every chat runs on it, the chat",
+                        moreComments: [
+                            "picker is fixed, and a missing model fails instead of falling back.",
+                            "null or omitted: each chat chooses, starting on the Orchestrator's model",
+                        ]),
                     ConfigKeySpec(
-                        "model_locked", .scalar(.boolean, example: "false"),
-                        comment: "true: chats always run on model, the chat picker is fixed,",
-                        moreComments: ["and a missing model fails instead of falling back"]),
+                        "model_locked", .scalar(.boolean, example: "true"),
+                        comment: "implied by model; read from older documents, false changes nothing"),
                     ConfigKeySpec(
                         "temperature", .scalar(.number, example: "null", nullable: true),
                         comment: "0..2"),
@@ -312,6 +315,25 @@ public enum ConfigManifest {
                     ConfigKeySpec(
                         "follow_up_suggestions", .scalar(.boolean, example: "true"),
                         comment: "false hides follow-up suggestions in this agent's chats; chat.follow_up_suggestions still gates all agents"),
+                    ConfigKeySpec(
+                        "quick_actions",
+                        .entityList(
+                            [
+                                ConfigKeySpec(
+                                    "label", .scalar(.string, example: "Plan My Meals"),
+                                    comment: "button text, 1-4 words, Title Case"),
+                                ConfigKeySpec(
+                                    "prompt", .scalar(.string, example: "Plan my meals for the next 7 days."),
+                                    comment: "fills the composer when tapped"),
+                                ConfigKeySpec(
+                                    "icon", .scalar(.string, example: "fork.knife"),
+                                    comment: "SF Symbol; one not in the symbol catalog becomes sparkles"),
+                            ], requiredKey: "label"),
+                        comment: "Action Bar starters. From chat: ADD ONLY, at most 4 per apply and 8 per agent;",
+                        moreComments: [
+                            "duplicates skipped, nothing removed or replaced (removing is General → Action Bar).",
+                            "Other callers set the list exactly; [] restores the defaults.",
+                        ]),
                     ConfigKeySpec(
                         "generation_settings", .nullableMapping(agentGenerationKeys),
                         comment: "replaces advanced overrides; absent preserves, null clears"),

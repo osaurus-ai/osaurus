@@ -495,12 +495,12 @@ public enum OnboardingEvalHarness {
 
         let agent = Agent(name: "Bridge Eval \(UUID().uuidString)", systemPrompt: "")
         AgentManager.shared.add(agent)
-        AgentManager.shared.updateDefaultModel(for: agent.id, model: local)
+        AgentManager.shared.updateLastUsedModel(for: agent.id, model: local)
         probe.expect(
             LocalSetupBridge.runModel(forAgent: agent.id, items: [router], downloadState: downloading) == router.id,
             "a teammate pinned to the downloading model runs on the stand-in")
         probe.expect(AgentManager.shared.effectiveModel(for: agent.id) == local, "the pin stays on the local model")
-        AgentManager.shared.updateModelLocked(for: agent.id, locked: true)
+        AgentManager.shared.updateDefaultModel(for: agent.id, model: local)
         probe.expect(
             LocalSetupBridge.runModel(forAgent: agent.id, items: [router], downloadState: downloading) == local,
             "a locked teammate never moves to the stand-in")
@@ -544,11 +544,11 @@ public enum OnboardingEvalHarness {
 
         env.modelDownloading = { LocalSetupBridge.isPending($0, availableIds: [router.id], downloadState: downloading) }
         env.modelStandIn = { LocalSetupBridge.standIn(for: $0, items: [router], downloadState: downloading) }
-        var teammate = Agent(name: "Bridge Eval", systemPrompt: "", defaultModel: local)
+        var teammate = Agent(name: "Bridge Eval", systemPrompt: "", lastUsedModel: local)
         probe.expect(
             !SetupChecker.check(teammate, environment: env).hasBlockers,
             "the setup check does not refuse a hand-off to a teammate pinned to the downloading model")
-        teammate.modelLocked = true
+        teammate.defaultModel = local
         probe.expect(
             SetupChecker.check(teammate, environment: env).hasBlockers,
             "a locked teammate's hand-off waits for the download")

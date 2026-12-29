@@ -14,5 +14,8 @@ python3 "$ROOT/scripts/i18n/check-swift-catalog-keys.py" \
 python3 "$ROOT/scripts/i18n/check-settings-kit-keys.py" \
     --catalog "$ROOT/Packages/OsaurusCore/Resources/Localizable.xcstrings" \
     --swift-root "$ROOT/Packages/OsaurusCore"
+python3 "$ROOT/scripts/i18n/check-swift-localizing-params.py" \
+    --catalog "$ROOT/Packages/OsaurusCore/Resources/Localizable.xcstrings" \
+    --swift-root "$ROOT/Packages/OsaurusCore"
 
 bash "$ROOT/scripts/i18n/lint-swift-literals.sh"

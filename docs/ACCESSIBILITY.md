@@ -168,7 +168,7 @@ so every theme keeps the contrast contract above:
   under High contrast). A custom color keeps its hue; chroma is capped so
   extreme picks stay calm.
 - **Contrast → High** raises text to 7:1 and control borders to 4.5:1, and
-  **Stronger Outlines** / **Larger Controls** thicken borders and enlarge hit
+  **Outline Thickness** / **Larger Controls** thicken borders and enlarge hit
   targets. macOS **Increase Contrast** switches every theme to its high-contrast
   colors automatically.
 - Hand-edited JSON is kept within safe ranges (minimum text sizes, line height,

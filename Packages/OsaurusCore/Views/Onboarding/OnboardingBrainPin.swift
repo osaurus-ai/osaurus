@@ -16,8 +16,9 @@ enum OnboardingBrainPin {
     /// Osaurus Cloud was chosen and no Cloud model has been pinned yet.
     private(set) static var cloudPending = false
 
-    /// Pin the given agents' default model to the brain source the user
-    /// committed to (Osaurus Cloud, local, a provider key, or Claude Code).
+    /// Start the given agents on the brain source the user committed to
+    /// (Osaurus Cloud, local, a provider key, or Claude Code). A custom agent
+    /// keeps its chat picker: setup chooses a starting model, not a lock.
     /// Selecting local or a provider never routes through the hosted router
     /// implicitly; only the explicit `.osaurus` choice pins a router model.
     static func pin(_ state: ConfigureAIState, forAgents targets: [UUID]) {
@@ -32,7 +33,7 @@ enum OnboardingBrainPin {
             // `ChatView.refreshPickerItems` re-resolves it once the bundle lands.
             if let localModelId = state.localDefaultModelIdToPin {
                 for agentId in targets {
-                    AgentManager.shared.updateDefaultModel(for: agentId, model: localModelId)
+                    AgentManager.shared.updateLastUsedModel(for: agentId, model: localModelId)
                 }
             }
         case .providerKey:
@@ -71,7 +72,7 @@ enum OnboardingBrainPin {
             for _ in 0 ..< 40 {
                 if let model = RemoteProviderManager.shared.firstRunOsaurusRouterModelId() {
                     for agentId in agentIds {
-                        AgentManager.shared.updateDefaultModel(for: agentId, model: model)
+                        AgentManager.shared.updateLastUsedModel(for: agentId, model: model)
                     }
                     cloudPending = false
                     return
@@ -94,7 +95,7 @@ enum OnboardingBrainPin {
         for _ in 0 ..< attempts {
             if let model = lookup() {
                 for agentId in agentIds {
-                    AgentManager.shared.updateDefaultModel(for: agentId, model: model)
+                    AgentManager.shared.updateLastUsedModel(for: agentId, model: model)
                 }
                 return
             }

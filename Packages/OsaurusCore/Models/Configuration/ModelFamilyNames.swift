@@ -206,7 +206,9 @@ enum ModelFamilyNames {
     /// the context builder needs to branch on it explicitly.
     static func isMuseGlimmerFamily(_ modelId: String) -> Bool {
         let lower = modelId.lowercased()
-        return matches(#"(^|/)muse[\-_]?glimmer($|[\-_/\.0-9])"#, in: lower)
-            || lower.contains("muse_glimmer") || lower.contains("muse-glimmer")
+        return matches(#"(^|/)muse[\-_ ]?glimmer($|[\-_ /\.0-9])"#, in: lower)
+            || lower.contains("muse_glimmer")
+            || lower.contains("muse-glimmer")
+            || lower.contains("muse glimmer")
     }
 }

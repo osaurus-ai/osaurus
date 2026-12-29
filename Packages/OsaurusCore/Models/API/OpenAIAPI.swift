@@ -975,6 +975,7 @@ struct ChatCompletionRequest: Codable, Sendable {
     private enum OsaurusCodingKeys: String, CodingKey {
         case osaurus_session_id, osaurus_create_session, osaurus_run_id, osaurus_voice_call, osaurus_privacy
         case osaurus_history, osaurus_caller
+        case speculative_decoding, keep_cache_in_ram
     }
 
     /// vLLM / SGLang / vmlx-py carry template switches in `chat_template_kwargs`.
@@ -1178,6 +1179,8 @@ extension ChatCompletionRequest {
         osaurus_privacy = try osaurus.decodeIfPresent(String.self, forKey: .osaurus_privacy)
         osaurus_history = try osaurus.decodeIfPresent(String.self, forKey: .osaurus_history)
         osaurus_caller = try? osaurus.decodeIfPresent(OsaurusCallerDeclaration.self, forKey: .osaurus_caller)
+        inferenceContext.speculativeDecoding = try osaurus.decodeIfPresent(Bool.self, forKey: .speculative_decoding)
+        inferenceContext.keepCacheInRAM = try osaurus.decodeIfPresent(Bool.self, forKey: .keep_cache_in_ram)
     }
 }
 

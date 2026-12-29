@@ -163,6 +163,7 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
     var supportsUpscale: Bool
     var supportsNegativePrompt: Bool
     var maxSourceImages: Int?
+    var supportsTurbo: Bool
 
     init(
         aspectRatios: [String] = [],
@@ -186,7 +187,8 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         supportsImageEdit: Bool = false,
         supportsUpscale: Bool = false,
         supportsNegativePrompt: Bool = true,
-        maxSourceImages: Int? = nil
+        maxSourceImages: Int? = nil,
+        supportsTurbo: Bool = false
     ) {
         self.aspectRatios = aspectRatios
         self.defaultAspectRatio = defaultAspectRatio
@@ -210,6 +212,7 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         self.supportsUpscale = supportsUpscale
         self.supportsNegativePrompt = supportsNegativePrompt
         self.maxSourceImages = maxSourceImages
+        self.supportsTurbo = supportsTurbo
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -257,6 +260,8 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         case snakeSupportsNegativePrompt = "supports_negative_prompt"
         case maxSourceImages
         case snakeMaxSourceImages = "max_source_images"
+        case supportsTurbo
+        case snakeSupportsTurbo = "supports_turbo"
     }
 
     private struct StepLimits: Decodable {
@@ -339,6 +344,10 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         maxSourceImages =
             (try? container.decodeIfPresent(Int.self, forKey: .maxSourceImages))
             ?? (try? container.decodeIfPresent(Int.self, forKey: .snakeMaxSourceImages))
+        supportsTurbo =
+            (try? container.decodeIfPresent(Bool.self, forKey: .supportsTurbo))
+            ?? (try? container.decodeIfPresent(Bool.self, forKey: .snakeSupportsTurbo))
+            ?? false
     }
 
     func encode(to encoder: Encoder) throws {
@@ -367,6 +376,7 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
             try container.encode(supportsNegativePrompt, forKey: .supportsNegativePrompt)
         }
         try container.encodeIfPresent(maxSourceImages, forKey: .maxSourceImages)
+        if supportsTurbo { try container.encode(supportsTurbo, forKey: .supportsTurbo) }
     }
 
     private static func decodeStringValues(
@@ -447,6 +457,15 @@ struct MediaImageGenerationRequest: Sendable, Equatable {
     var previewInterval: Int? = nil
     var previewMaxPixel: Int = 256
     var adapters: [ImageAdapterParameters] = []
+    var turbo: Bool? = nil
+    var strength: Double? = nil
+    var promptOptimizer: Bool? = nil
+    var aigcWatermark: Bool? = nil
+    var creativity: String? = nil
+    var intensity: Int? = nil
+    var complexity: Int? = nil
+    var movement: Int? = nil
+    var styleReferences: [String] = []
 }
 
 struct MediaVideoGenerationRequest: Sendable, Equatable {
@@ -455,10 +474,18 @@ struct MediaVideoGenerationRequest: Sendable, Equatable {
     var negativePrompt: String?
     var sourceImage: Data?
     var sourceImageMIMEType: String?
+    var lastFrameImage: Data? = nil
+    var lastFrameImageMIMEType: String? = nil
+    var referenceImages: [MediaSourceImage] = []
+    var referenceVideoURLs: [String] = []
+    var referenceAudioURLs: [String] = []
     var duration: String
     var aspectRatio: String?
     var resolution: String?
     var audio: Bool?
+    var turbo: Bool? = nil
+    var promptOptimizer: Bool? = nil
+    var aigcWatermark: Bool? = nil
     var width: Int? = nil
     var height: Int? = nil
     var frameCount: Int? = nil

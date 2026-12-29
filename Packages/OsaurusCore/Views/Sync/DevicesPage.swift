@@ -210,7 +210,7 @@ struct DevicesPage: View {
             SettingsCallout(
                 icon: "iphone.slash",
                 title: "This Mac Was Removed",
-                message: "Its chats stay here, but they no longer sync. Sign out in Developer Tools → Sync to pair this Mac again.",
+                message: "Its chats stay here to read, but they no longer sync. To pair this Mac again, sign out in Developer Tools → Sync, which deletes its copy of them.",
                 tone: .warning
             ) {
                 SettingsButton(.secondary, "Open Sync Settings") {

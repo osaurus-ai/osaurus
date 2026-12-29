@@ -40,7 +40,7 @@ public struct ChatModelControls: Codable, Equatable, Sendable {
             effective.enableThinking = enableThinking
             effective.reasoningEffort = reasoningEffort
             if var kwargs = effective.templateKwargs {
-                for key in ["enable_thinking", "thinking", "reasoning_effort"] {
+                for key in ["enable_thinking", "thinking", "reasoning_effort", "reasoning_strength"] {
                     kwargs.removeValue(forKey: key)
                 }
                 effective.templateKwargs = kwargs.isEmpty ? nil : kwargs

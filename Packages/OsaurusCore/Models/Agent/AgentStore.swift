@@ -104,6 +104,7 @@ public enum AgentStore {
         ["sharedToolApproval"],
         ["pluginId"],
         ["modelLocked"],
+        ["lastUsedModel"],
         ["autonomousExec", "hostServicesEnabled"],
         ["settings", "enabledWorkflowIDs"],
         ["settings", "workingFolderReadOnly"],
@@ -112,8 +113,30 @@ public enum AgentStore {
     ]
 
     private nonisolated static func decodeAgent(_ data: Data, at url: URL, using decoder: JSONDecoder) throws -> Agent {
-        try decoder.decode(
+        let agent = try decoder.decode(
             Agent.self, from: ClassicResaveRecovery.restoring(data, at: url, fields: classicUnknownFields))
+        return movingUnlockedPick(agent)
+    }
+
+    /// Builds before the model lock became the rule saved every chat pick as
+    /// `defaultModel`, so there a model was a deliberate setting only with
+    /// Lock Model on. One without it was the last pick: it becomes
+    /// `lastUsedModel`, and the agent keeps running it with its chat picker.
+    /// `save` marks every set model, so this finds nothing the next time.
+    nonisolated static func movingUnlockedPick(_ agent: Agent) -> Agent {
+        guard !agent.isBuiltIn, agent.modelLocked != true, let pick = agent.defaultModel else { return agent }
+        var agent = agent
+        agent.defaultModel = nil
+        if !pick.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { agent.lastUsedModel = pick }
+        return agent
+    }
+
+    /// `modelLocked` as it is stored: `true` beside a set model, else absent.
+    nonisolated static func markingSetModel(_ agent: Agent) -> Agent {
+        var agent = agent
+        let hasModel = agent.defaultModel?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        agent.modelLocked = hasModel ? true : nil
+        return agent
     }
 
     private nonisolated static func decodeCustomAgents(in directory: URL) -> [UUID: Agent]? {
@@ -400,6 +423,7 @@ public enum AgentStore {
             return
         }
 
+        let agent = markingSetModel(agent)
         let url = agentFileURL(for: agent.id)
         loadedCustomAgents?[agent.id] = agent
         recordWriteGeneration &+= 1
@@ -557,7 +581,7 @@ public enum AgentStore {
             let data = try Data(contentsOf: url)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode(Agent.self, from: data)
+            return movingUnlockedPick(try decoder.decode(Agent.self, from: data))
         } catch {
             throw RecoveryError.unreadableBackup(url.lastPathComponent)
         }
@@ -637,6 +661,7 @@ private extension Agent {
             description: description,
             systemPrompt: systemPrompt,
             defaultModel: defaultModel,
+            lastUsedModel: lastUsedModel,
             temperature: temperature,
             maxTokens: maxTokens,
             generationSettings: generationSettings,
@@ -674,6 +699,7 @@ private extension Agent {
             description: description,
             systemPrompt: systemPrompt,
             defaultModel: defaultModel,
+            lastUsedModel: lastUsedModel,
             temperature: temperature,
             maxTokens: maxTokens,
             generationSettings: generationSettings,

@@ -448,7 +448,8 @@ public enum ChatExecutionContext {
     /// workflow steps) inherit it. The registry refuses workspace-mutating
     /// tool classes (`ToolRegistry.externallyDeniedToolNames`) under this
     /// flag — with a folder open those tools are registered process-wide
-    /// with policy `.auto`, and loopback callers skip Bearer auth entirely.
+    /// with policy `.auto`, and a loopback caller with the app or CLI token
+    /// needs no Bearer key.
     /// Module-internal so out-of-module callers cannot unbind it.
     @TaskLocal static var isExternalSurface: Bool = false
 

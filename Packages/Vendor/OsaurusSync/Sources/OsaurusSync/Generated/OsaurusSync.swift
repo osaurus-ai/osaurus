@@ -1044,6 +1044,12 @@ public protocol OutgoingStreamProtocol: AnyObject, Sendable {
      */
     func push(delta: String) throws 
     
+    /**
+     * Appends the model's reasoning, streamed beside the text as `StreamUpdate::reasoning`.
+     * Like the text, never stored: what the app keeps of it goes with `finish`'s `app_data`.
+     */
+    func pushReasoning(delta: String) throws 
+    
 }
 /**
  * A response being streamed. Dropping it without `finish` aborts.
@@ -1141,6 +1147,18 @@ open func messageId() -> String  {
      */
 open func push(delta: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_outgoingstream_push(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(delta),$0
+    )
+}
+}
+    
+    /**
+     * Appends the model's reasoning, streamed beside the text as `StreamUpdate::reasoning`.
+     * Like the text, never stored: what the app keeps of it goes with `finish`'s `app_data`.
+     */
+open func pushReasoning(delta: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_outgoingstream_push_reasoning(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(delta),$0
     )
@@ -6944,6 +6962,11 @@ public struct StreamUpdate: Equatable, Hashable {
      * The full text so far.
      */
     public var text: String
+    /**
+     * The model's reasoning so far, in full; empty when it has none or the sender's build
+     * doesn't stream it (the committed message still carries what the app stores with it).
+     */
+    public var reasoning: String
     public var state: StreamState
 
     // Default memberwise initializers are never public by default, so we
@@ -6951,11 +6974,16 @@ public struct StreamUpdate: Equatable, Hashable {
     public init(messageId: String, host: String, asAgent: String?, 
         /**
          * The full text so far.
-         */text: String, state: StreamState) {
+         */text: String, 
+        /**
+         * The model's reasoning so far, in full; empty when it has none or the sender's build
+         * doesn't stream it (the committed message still carries what the app stores with it).
+         */reasoning: String, state: StreamState) {
         self.messageId = messageId
         self.host = host
         self.asAgent = asAgent
         self.text = text
+        self.reasoning = reasoning
         self.state = state
     }
 
@@ -6979,6 +7007,7 @@ public struct FfiConverterTypeStreamUpdate: FfiConverterRustBuffer {
                 host: FfiConverterString.read(from: &buf), 
                 asAgent: FfiConverterOptionString.read(from: &buf), 
                 text: FfiConverterString.read(from: &buf), 
+                reasoning: FfiConverterString.read(from: &buf), 
                 state: FfiConverterTypeStreamState.read(from: &buf)
         )
     }
@@ -6988,6 +7017,7 @@ public struct FfiConverterTypeStreamUpdate: FfiConverterRustBuffer {
         FfiConverterString.write(value.host, into: &buf)
         FfiConverterOptionString.write(value.asAgent, into: &buf)
         FfiConverterString.write(value.text, into: &buf)
+        FfiConverterString.write(value.reasoning, into: &buf)
         FfiConverterTypeStreamState.write(value.state, into: &buf)
     }
 }
@@ -11897,6 +11927,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_outgoingstream_push() != 62720) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_outgoingstream_push_reasoning() != 36204) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_account_version() != 3523) {

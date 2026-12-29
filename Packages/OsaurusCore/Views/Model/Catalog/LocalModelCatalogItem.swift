@@ -76,7 +76,7 @@ enum LocalModelColumn: String, CaseIterable, Sendable {
                 id: rawValue, title: "Fits This Mac", width: .fixed(128), sortKey: .fit, hidePriority: 1)
         case .memory:
             SettingsDataTableColumn(
-                id: rawValue, title: "Memory", width: .fixed(72), alignment: .trailing,
+                id: rawValue, title: "hardware.memory.label", width: .fixed(72), alignment: .trailing,
                 sortKey: .memory, initialAscending: true, hidePriority: 3)
         case .size:
             SettingsDataTableColumn(
