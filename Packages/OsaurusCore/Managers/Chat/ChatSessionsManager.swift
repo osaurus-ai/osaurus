@@ -61,10 +61,11 @@ final class ChatSessionsManager: ObservableObject {
         // synchronous load when initialized directly (e.g. unit tests).
         if let preloaded = Self.prewarmedInitialSessions {
             Self.prewarmedInitialSessions = nil
-            sessions = Self.inCurrentMode(preloaded)
+            sessions = preloaded
         } else {
-            sessions = Self.inCurrentMode(ChatSessionStore.loadAll())
+            sessions = ChatSessionStore.loadAll()
         }
+        sessions = Self.inCurrentMode(sessions)
 
         // Production-only launch-race recovery: if the initial load raced a
         // key rotation, `ChatSessionStore` deferred the DB open rather than
