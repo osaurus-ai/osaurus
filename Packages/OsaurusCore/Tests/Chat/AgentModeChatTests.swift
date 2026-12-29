@@ -126,6 +126,16 @@ struct AgentModeChatTests {
         }
     }
 
+    /// Settings, the search index, and `/mcp/tools` all list from here.
+    @Test func itsToolsAreInNoList() {
+        let own = ToolRegistry.orchestratorOwnToolNames
+        let registry = ToolRegistry.shared
+        #expect(registry.specs(forTools: Array(own)).count == own.count)
+        #expect(own.isDisjoint(with: registry.listTools().map(\.name)))
+        #expect(registry.toolCount == registry.listTools().count)
+        for name in own { #expect(registry.requiresAgentContext(name), "\(name) reachable from /mcp/call") }
+    }
+
     @Test func atTheStepCapTheUserReadsTheStandardMessage() async throws {
         try await run(.agent) { window in
             var chat = ChatConfigurationStore.load()

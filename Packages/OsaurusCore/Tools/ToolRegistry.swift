@@ -2554,6 +2554,9 @@ public final class ToolRegistry: ObservableObject {
     func listTools() -> [ToolEntry] {
         if let cached = cachedListTools { return cached }
         let entries = toolsByName.values
+            // Only the agent-mode Orchestrator has these, and its composer
+            // reads them by name: they belong in no list, index, or picker.
+            .filter { !Self.orchestratorOwnToolNames.contains($0.name) }
             // Locale-independent compare: tool names are identifiers, so
             // `localizedCaseInsensitiveCompare`'s ICU/locale round-trip was
             // pure overhead — and it made a cold rebuild trip the main-thread
@@ -2572,12 +2575,12 @@ public final class ToolRegistry: ObservableObject {
         return entries
     }
 
-    /// Number of registered tools. O(1), and crucially avoids building the
+    /// Number of tools `listTools()` returns. O(1), and crucially avoids building the
     /// full `ToolEntry` list — `listTools()` sorts every tool and constructs
     /// each one's `parameters` JSON schema, which is slow enough to trip the
     /// main-thread hang watchdog when called just to read a count.
     var toolCount: Int {
-        return toolsByName.count
+        toolsByName.count - Self.orchestratorOwnToolNames.count { toolsByName[$0] != nil }
     }
 
     /// Names of all currently registered tools. Used when minting MCP tool
@@ -2652,13 +2655,14 @@ public final class ToolRegistry: ObservableObject {
     }
 
     /// Tools that only make sense with a chat agent bound: `run_workflow`,
-    /// the Architect's draft tools, and the per-workflow tools. An
+    /// the Architect's draft tools, the agent-mode Orchestrator's own tools,
+    /// and the per-workflow tools. An
     /// external caller with no agent context (the MCP bridge without a
     /// grant) cannot run them, so they are hidden from `/mcp/tools` and
     /// refused by `/mcp/call` rather than failing opaquely.
     func requiresAgentContext(_ name: String) -> Bool {
         name == RunWorkflowTool.toolName || Self.architectToolNames.contains(name) || workflowToolNames.contains(name)
-            || hostedWorkflowToolNames.contains(name)
+            || hostedWorkflowToolNames.contains(name) || Self.orchestratorOwnToolNames.contains(name)
     }
 
     private struct DynamicGrantContext {
