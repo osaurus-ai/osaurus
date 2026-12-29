@@ -764,6 +764,10 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
             "deepwiki", "DeepWiki", "https://mcp.deepwiki.com/mcp", .developer,
             icon: "book.closed.fill", tagline: "Q&A over any public GitHub repo"
         ),
+        .oauth(
+            "depot", "Depot", "https://mcp.depot.dev/mcp", .developer,
+            icon: "shippingbox.fill", tagline: "Look into failed Depot CI runs and container builds"
+        ),
         MCPProviderTemplate(
             id: "github",
             displayName: "GitHub",
