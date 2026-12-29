@@ -62,6 +62,20 @@ The owner's note after the Stage 4 report is verbatim in [standing-rules.md](sta
 - **The hostile-input cases stay skipped.**
 - **Stage 5 is not started.** The run stops after `reports/stage-4-followup.md`.
 
+## Decisions, Dec 28
+
+The owner's note after the first follow-up is verbatim in [standing-rules.md](standing-rules.md). Where an older section of this plan disagrees, this section is current:
+
+- **Fold recall.** Summaries attach from a similarity of 0.40, one change only, measured once on three new conversations.
+- **The reminder** on attached summaries was tested against an arm without it. It showed no gain by the rule fixed before the run, so it is removed.
+- **Router raw-text bug.** Not fixed in this stack. It is [#3921](https://github.com/osaurus-ai/osaurus/issues/3921).
+- **The unreliable test on Stage 3** is accepted red. The four are listed in [#3922](https://github.com/osaurus-ai/osaurus/issues/3922).
+- **The older auto-approve switch** is compiled out of release builds in a separate draft PR against `main`, [#3923](https://github.com/osaurus-ai/osaurus/pull/3923).
+- **Background fold pass.** Built. Preparing starts at 70% (provisional), a pass is applied only between turns, and a message pauses it.
+- **Workflow switches** belong in the configuration history. It is still a proposal, and nothing is built.
+- **Lanes keep the Mac awake** and refuse to start on battery.
+- **Stage 5 is not started.** The run stops after `reports/stage-4-followup-2.md`.
+
 ## Run rules (summary of standing-rules.md)
 
 The verbatim text is in [standing-rules.md](standing-rules.md). This is how the plan applies it.

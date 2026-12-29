@@ -1,5 +1,24 @@
 # Run summary: Orchestrator agent mode, unattended run
 
+**Dec 28, evening: the second Stage 4 follow-up is done and reads PARTIAL. The run stops here, as you asked. Stage 5 is not started.** Details are in `stage-4-followup-2.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.
+
+- **Waits during use are gone in the soak.** The background pass is built. The longest wait was 0.59 seconds, against 434 before.
+- **Recall late in the same soak got worse:** 30/40 in the last quarter, against 36/40. No fact is lost. I suspect the smaller background calls, but three things changed between the soaks.
+- **The reminder is removed.** It gained 3.0 points against a limit of 3.4, so by the rule set before the run it showed no gain.
+- **The recall target is still missed:** −4.3 points on the new set without the reminder. With it, the gap was −1.3.
+- **The auto-approve switch** is out of release builds in its own draft PR, #3923, with CI green.
+- **Two issues are filed:** #3921 for the router raw-text bug, and #3922 for the unreliable tests.
+- **Tests:** 17,475 run one at a time, 3 failures. Two wait for file-change reports that this Mac isn't delivering at the moment, and the third passes alone.
+- **Spend** is $44.62 of the $75 cap. $60 has not been passed.
+
+**What you must decide, new in this follow-up, in order:**
+
+1. How to fix the late recall drop. I suggest larger background calls and one new soak.
+2. Whether the reminder gets another test on a new set.
+3. Whether reading 4.6 times as many tokens for folds is acceptable for having no wait.
+
+A held-out set and the local lane are still needed before any gate can count.
+
 **Correction, Dec 27: CI was red on Stages 2, 3, and 4 from Dec 25, and none of the entries below say so.** One line doesn't compile with CI's Xcode, so the Core and evals tests never ran there for those stages. Every test count below is from this Mac. Details are in `stage-4-followup.md`.
 
 **Dec 27, evening: the Stage 4 follow-up is done and reads PARTIAL. The run stops here, as you asked. Stage 5 is not started.** Details are in `stage-4-followup.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.

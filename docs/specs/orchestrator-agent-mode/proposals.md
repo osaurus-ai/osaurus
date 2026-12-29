@@ -44,6 +44,8 @@ Build the first. Take only the smaller *pieces* from the second, which already e
 
 **Decided on Dec 28:** build it. Preparation starts at 70% (provisional), a pass is applied only between turns, and it pauses when the user sends a message.
 
+**Built and measured:** see [stage-4-followup-2.md](reports/stage-4-followup-2.md). As built, a message stops the call under way, not only the next piece.
+
 ## 2. Workflows in the configuration history
 
 **The gap.** An installed workflow isn't in the configuration document, only its name in an agent's `workflows` list. So the history can't show who created a workflow, from which thread, or why, and it can't undo one. Spec stewardship rules 3 and 4 don't hold for workflows.
@@ -125,3 +127,5 @@ Below 0.40 the gain flattens, while more turns get a summary they don't need.
 2. **The recall target** is read from the arm that ships: `folded` if the reminder stays, `foldedPlain` if not. It must be within 3 points of `unfolded`, with no unrecoverable fact.
 3. **The new mark has no control arm on Set 3**, because the owner asked for one change and two comparisons. So a better result than on Set 2 can't be credited to it for certain. The report counts how many of the attached summaries the old mark would have attached.
 4. Number words count as right in Set 3's reading, as they did in the other sets.
+
+**Result:** `folded` 230/233, `foldedPlain` 223/233, `unfolded` 233/233. The reminder's +3.0 points are inside the limit of 3.4, so it is removed. The recall target is missed by the arm that ships. Details are in [stage-4-followup-2.md](reports/stage-4-followup-2.md).
