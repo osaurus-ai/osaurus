@@ -76,6 +76,32 @@ The owner's note after the first follow-up is verbatim in [standing-rules.md](st
 - **Lanes keep the Mac awake** and refuse to start on battery.
 - **Stage 5 is not started.** The run stops after `reports/stage-4-followup-2.md`.
 
+## Spec decision 22 and the finish, Dec 28
+
+The owner's note is verbatim in [standing-rules.md](standing-rules.md). Where an older section of this plan or the spec disagrees, this section is current.
+
+**Spec decision 22: agent mode ships as a beta.**
+
+- One flag in Settings, labeled Beta, off by default for every user and every model.
+- No onboarding changes, and no default that depends on the model. This replaces spec decisions 2 and 8, and the onboarding lines under "Modes" and "Starter team", for the first version.
+- Router mode stays byte-identical. The router byte tests pass at every push.
+
+The owner updated the spec the same way. That copy is not in the repository yet: the newest one found on this Mac is from Dec 23 and has no decision 22, so the spec file here is unchanged.
+
+**Beta limits.**
+
+- The Orchestrator gets no Mail, Messages, or Shortcuts tools in agent mode. This replaces spec decision 10 for those three.
+- Every configuration change shows the approval card, and nothing can turn that off.
+- The hostile-input cases stay skipped.
+
+**Folds.**
+
+- The pieces of one topic are joined into a single fold when a pass is applied, so a topic has one fold and one stub. This moves the merging of stubs from the idle rebuild (KV contract, rule 10) into the pass. The pass still invalidates the cache once, but from the topic's first turn.
+- Background calls stay at 1,000 tokens. One soak, reported whatever it shows.
+- The reminder stays removed.
+
+**Stage 5 is started.** Older lines in this plan that say it is not are out of date.
+
 ## Run rules (summary of standing-rules.md)
 
 The verbatim text is in [standing-rules.md](standing-rules.md). This is how the plan applies it.

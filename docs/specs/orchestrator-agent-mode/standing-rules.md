@@ -257,6 +257,83 @@ The whole note, verbatim.
 >
 > Put this in stage-4-followup-2.md on a new stacked draft PR. Then stop. Do not start Stage 5.
 
+## Finish (sent Dec 28, 9:09 PM UTC-8)
+
+The whole note, verbatim.
+
+> Accept #3934 red. Do not rerun it. Standing rules unchanged, except where this note says otherwise.
+>
+> The goal now is to finish. Do the four parts below in order, without stopping between them. Do not stop to ask unless a standing rule forces a stop. When you have to make a choice, make the conservative one, record it under "decisions taken" in the report, and continue.
+>
+> ## Launch shape (new decision)
+>
+> Agent mode ships as a beta.
+>
+> - One flag in Settings, labeled Beta, off by default for every user and every model.
+> - No onboarding changes. No model-based default.
+> - Router mode stays byte-identical. The router byte tests must pass at every push.
+> - Record this in `plan.md` as spec decision 22. I updated the spec the same way.
+>
+> ## Part 1. Clear the conflicts with main
+>
+> `main` has moved 45 commits. Stages 2 to 4 conflict with it in one file, and the two follow-ups in two: `OsaurusConfigTool.swift` and `OsaurusConfigTool+History.swift`.
+>
+> - Merge `main` into the stack from the bottom up and carry it forward. No force-push, no rebase.
+> - Resolve the conflicts so that `main`'s behavior is kept and your additions sit on top of it. If the two cannot both be kept, stop on that file only, record it, and continue with the rest.
+> - I will merge PRs from the bottom while you work, starting with #3923. I merge, you never do. After each merge, bring `main` forward into the remaining branches.
+> - Keep #3923 green. It is part of the launch.
+>
+> ## Part 2. Fold fix
+>
+> - Join the pieces of one topic into a single fold when a pass is applied, so a topic has one fold and one stub. Keep the 1,000-token background calls.
+> - Run one soak. Report folds per topic, recall by quarter, waits during use, the byte check, and how much of the fold reading is stopped calls and how much is the repeated topic list.
+> - Report the result and move on, whatever it shows. No second attempt.
+> - The reminder stays removed. No retest.
+>
+> ## Part 3. Beta limits
+>
+> - In agent mode, the Orchestrator gets no Mail, Messages, or Shortcuts tools. Add a test.
+> - Every configuration change shows the approval card. There is no way to always allow. Add a test.
+> - The hostile-input cases stay skipped. Say so in the report and in the PR description.
+>
+> ## Part 4. Stage 5, the UI
+>
+> Build the agent mode UI behind the flag. Follow the spec. Reuse the existing window and components wherever one fits, and add as little new UI as possible.
+>
+> - **Settings:** the Beta flag, with one line saying what it does and that conversations are kept separately per mode.
+> - **Two buckets:** toggling the flag shows the other mode's conversations. Nothing is merged, imported, or deleted. Toggling back restores the previous view exactly.
+> - **Sidebar in agent mode:** a list of topics, not chats. No New chat button. Agents appear in the sidebar only once they exist. No roster.
+> - **The conversation:** one continuous thread. A folded topic is a single row that reuses the existing "Worked for" disclosure row. Expanding it shows the original turns.
+> - **Approval card:** the existing card, for every configuration change.
+> - **Step cap:** the user sees the standard out-of-steps message, never raw tool-call text.
+> - **Router mode:** no visible change of any kind with the flag off.
+>
+> How to check it:
+>
+> - Run a debug build against the throwaway root with the cloud model. Never my real config. No local model.
+> - Put screenshots in the report: the flag in Settings, the agent mode sidebar, a folded topic closed and open, an approval card, and router mode with the flag off beside `main` for comparison.
+> - Add tests for the flag default, the two buckets, and toggling back.
+> - Confirm that with the flag off, no agent mode code runs at launch or during a chat, including the capability index. If any does, list it.
+>
+> ## When you are done
+>
+> - Check CI on every PR and put its state in the report.
+> - Write `stage-5.md` and update `summary.md`. Stage 5 goes on a new stacked draft PR.
+> - List what I must decide, shortest first.
+> - Then stop.
+>
+> ## Unchanged
+>
+> - Never merge. Never push to main or release branches. No force-push. Draft PRs only.
+> - Isolation is not relaxed. Evals run only in the throwaway root and the sandbox.
+> - No local chat model and no model downloads.
+> - Do not create, read, or list held-out cases. All scores are dev-set scores.
+> - Do not edit or delete existing tests or earlier cases and labels.
+> - No rule that branches on message text.
+> - Read the NEAR AI key from the environment at run time only. Never print, log, or commit it.
+> - Wrap every run so the Mac cannot sleep.
+> - Spend cap $75. Tell me when it passes $60.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
