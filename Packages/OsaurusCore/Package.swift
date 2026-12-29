@@ -427,9 +427,32 @@ let package = Package(
         // vmlx-swift#880 optimizes long-context prefix cache reuse & DeepSeek-V4.1 VL decode: BoundaryCacheIdentifiableTokenizer on TokenizerBridge/MetadataTokenizer + SHA256 prefixRender cache, 5-rung >=16k historyLadder, preFinalUserBoundary capture/fetch/store (25.6k dynamic reminder 0%->99.7%, 20.99s->0.95s), long-prompt HybridPoolCache shared root + interior checkpoints (subagent 0%->99.3%, 11.43s->0.30s), DeepSeek-V4.1 pre-media + MediaItemPrefixCacheModel + VL N-1 disk seed + post-media DSpark (Text->VL 0%->94.3% & 31.3->50.1 tok/s, multi-image VL 0%->89.8% & 31.4->42.3 tok/s), and O(N) streaming DiskCache.hashTokenPrefixes.
         // vmlx-swift#881 accelerates DSpark adaptive sustained decode & multi-turn prefill across M1-M5: zero-copy packed-Q4 poolView for DSpark verify (L=2..8), commitCapturedPrefix, M5 NAX prefill, and M1-M4 16k+ prefill; 1-dispatch fused Metal 3 Q4 pool quantize/dequantize kernels; multi-row L=1..8 MPP/Metal3 verify index scores + shared denseIndexK; VEC4 + inline Philox-4x32-10 Gumbel DSpark Markov kernel + fused SDPA draft attention; empirical affine DSparkPricedWidth + DSparkCrossTurnMemory + lossless sampled prompt lookup; fail-closed IncrementalBPEPrefixCache; and removal of cold-prefill mid-history interior cut.
         // vmlx-swift#883 rolls out register-fed 16x64x32 INT8xINT8->INT32 M5 NAX across JANGT/JANGH (DeepSeek-V4.1 JANGHT1.4 +25% live prefill & 50.8-56.2 tok/s VL/20k), Bonsai uint8xuint2b (+fused FWHT), Affine MoE SwitchLayers (4.09x routed), and mflux/ZImage/Wan diffusion via QuantizedLinear.acceleratedAffineMatmul (1.61x, eliminating bf16xf16->fp32 on M1-M5), plus M1-M4 Metal 3 LaneQMM 2/3-bit, gs=32, f16, and tiled prefill.
+        // vmlx-swift#897: 16 GB GPU wired-limit efficiency (headroom-aware MLXAllocatorPolicy,
+        // AppendOnlyRowsCache for default INT8 QuantizedKVCache, zero-copy prompt checkpoints,
+        // batched 4K block reassembly, proportional <=32 GiB residency), non-blocking O(1)
+        // rename + off-lock SSD eviction with active-conversation protection and marginal 4K
+        // block refcount accounting, and M1-M5 Metal3/NAX diffusion speedups + tiled VAE + turbo.
+        // vmlx-swift#898/#899: 16-issue cache/spec-dec/VLM cleanup batch + ByteFallback streaming
+        // (#890), Slim v2 Muse Glimmer 1.5 JANGH2/JANG_4M/JANG_6M + DFlash2 + VL runtime, and
+        // 100K multiturn dense/KV/prefill/cache/batch optimizations across M1-M5.
+        // vmlx-swift#900: Fused Q8-KV matrix-core verify/prefill (1.51x-1.85x verify at 16K-100K,
+        // +61% to +79% 100K decode), no AR re-probe stall on long-context DFlash2 buckets,
+        // lossless topK=0 GPU speculative acceptance, and single-dispatch DFlash2 lattice edges.
+        // vmlx-swift#901: Cooperative two-stage INT8 NAX prefill & single-pass fused SwiGLU,
+        // hardware sliding-window SDPA, pure Metal 3 Muse Glimmer fused norms/RoPE/gate-mul,
+        // staged tree-verify SDPA, and M5+ DFlash-2 tree-lattice verify (-2 GB RAM on M5+).
+        // vmlx-swift#906 + #907: Hy4.1-flash NVFP4 + DFly2.1 + SSD Engram runtime, MFlashKV
+        // zero-concat direct-pread SSD restore + F_NOCACHE + delta-only write-behind, 16/24 GB
+        // wired-RAM spike fixes + QSA Q8 KV (with load-time Q8 prewarm) + lazy vision-tower
+        // offload via Module.update(modules:), M1-M4 Metal 3 q6MultiRow fix, 16/32 GB prefill
+        // throughput preservation, SpecDec consolidation, and M1-M5 diffusion/video speedups.
+        // vmlx-swift#911: Hy4.1 JANGH2/JANG_4M & Ling-3.3 JANGT1.5 NAX/M1-M4 kernels
+        // (NAXPrefillAttention, HyV4SparseMLANAX, AffineMoEPrefillNAX, JANGHDedupVerify,
+        // Q8MultirowGEMV, upgraded JANGTFastDecode, zero-copy packed-5C KDA, Ling33 CSA Q8
+        // KV + DSpark zero-copy KV), and warm-turn TokenIterator stable-boundary re-derive guard.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "58c9e2303921267d92038769eeb25d664c13bbe0"
+            revision: "c570dba8c7dc1e3f3c9f2b01f7f0089b8886b0ff"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

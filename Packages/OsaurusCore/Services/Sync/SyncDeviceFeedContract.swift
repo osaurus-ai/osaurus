@@ -81,6 +81,8 @@ enum SyncDeviceFeedContract {
         "workflow_publish",
         "privacy_settings",
         "router_link",
+        "agent_abilities",
+        "agent_model_lock",
     ]
 
     /// Each device's record under `prefix`, keyed by device key. With
@@ -191,8 +193,36 @@ enum SyncDeviceFeedContract {
         var isDefault: Bool?
         /// The model it runs, after defaults.
         var model: String?
+        /// `model` is set in the agent's configuration, so its chats run on nothing else (`agent_model_lock`).
+        var modelLocked: Bool?
         /// Nil for the Default agent.
         var settings: PhoneAgentEditing.Settings?
+        /// Abilities the Mac keeps outside the agent's settings (`agent_abilities`); nil for the Default agent.
+        var abilities: AgentAbilities? = nil
+    }
+
+    /// A custom agent's Abilities the iPhone can change (`agent_abilities`): which workflows it may call, and its
+    /// calls. Kept apart from `settings`, which the paired phone's HTTP routes share.
+    struct AgentAbilities: Codable, Equatable, Sendable {
+        /// The workflows it may call, installed or run on a teammate's Mac, by id (lowercased).
+        var workflows: [String]
+        /// Phone Calls: it has call tools at all.
+        var phoneCalls: Bool
+        /// Call You: it may ring the iPhone on its own.
+        var callYou: Bool
+        /// Calls a Day, within `callsPerDayMin`...`callsPerDayMax`.
+        var callsPerDay: Int
+        var callsPerDayMin: Int
+        var callsPerDayMax: Int
+    }
+
+    /// A workflow added from a workspace that runs on a teammate's Mac (`agent_abilities`).
+    struct TeammateWorkflow: Codable, Equatable, Sendable {
+        /// The id an agent's `workflows` lists (lowercased).
+        var id: String
+        var name: String
+        /// Whose Mac runs it, as the Mac's list names it.
+        var host: String
     }
 
     /// One unsaved draft and the Architect chat it is built in.
@@ -266,6 +296,9 @@ enum SyncDeviceFeedContract {
         /// The Osaurus ID this account's devices act as on the Osaurus Router (`router_link`); absent until this
         /// Mac linked the account as it is now.
         var routerLink: RouterLink?
+        /// Workflows added from a workspace that run on a teammate's Mac (`agent_abilities`): what an agent's
+        /// Abilities → Workflows lists under On Teammates' Macs. Only their names and whose Mac runs them.
+        var teammateWorkflows: [TeammateWorkflow]? = nil
         var updatedMs: Int64
     }
 
@@ -408,6 +441,13 @@ enum SyncDeviceFeedContract {
             case setPrivacy
             /// (`privacy_settings`) The Privacy Filter page's Forget Redactions in Every Conversation.
             case forgetRedactions
+            /// `agentId`, `workflowId`, `enabled` (`agent_abilities`): whether a custom agent may call one installed
+            /// workflow, or one run on a teammate's Mac, as Abilities → Workflows sets it. One workflow per request, so a
+            /// phone that read an older list never undoes another device's change.
+            case setAgentWorkflow
+            /// `agentId` and any of `phoneCallsEnabled`, `callYouEnabled`, `callsPerDay` (`agent_abilities`): the
+            /// agent's Phone Calls, Call You and Calls a Day, with the Mac's rules.
+            case setAgentCalls
             /// An op this Mac's build doesn't know.
             case unsupported
 
@@ -433,6 +473,9 @@ enum SyncDeviceFeedContract {
         var clearMaxTokens: Bool?
         /// `setModel`: nil or empty goes back to the default.
         var model: String?
+        /// `setModel` (`agent_model_lock`): the choice comes from the agent's settings, so it sets the agent's model,
+        /// and locks a custom agent to it (empty lets each chat choose). Without it, it is a model picked in a chat.
+        var configure: Bool?
         /// `setToolPreset`: `all`, `essential` or `none`.
         var preset: String?
         /// `setFavorite`
@@ -499,6 +542,10 @@ enum SyncDeviceFeedContract {
         var privacyEnabled: Bool?
         var skipCodeBlocks: Bool?
         var encryptedChat: Bool?
+        /// `setAgentCalls` (`agent_abilities`).
+        var phoneCallsEnabled: Bool?
+        var callYouEnabled: Bool?
+        var callsPerDay: Int?
         var requestedMs: Int64
 
         init(
@@ -554,7 +601,7 @@ enum SyncDeviceFeedContract {
         var ok: Bool
         /// `agent_not_editable`, `bad_request`, `sandbox_unavailable`,
         /// `agent_shared`, `tools_loading`, `agent_not_found`, `interrupted`,
-        /// `failed`.
+        /// `failed`, `host_declined` (a device off this Mac's list).
         var error: String?
         var message: String?
         /// The new agent's id, for `createAgent`.

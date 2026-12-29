@@ -131,6 +131,7 @@ enum ModelMetadataParser {
             #"(?i)\bchat\b"#,
             #"(?i)\bjangtq[_0-9a-z]*\b"#,  // TurboQuant variants (JANGTQ4, JANGTQ_K)
             #"(?i)\bjang(?:ht|h)(?:\d+(?:\.\d+)?)?\b"#,  // JANGH / JANGHT packed variants
+            #"(?i)\bjang_?\d+[a-z]?\b"#,  // JANG_4M / JANG_6M / JANG_4S profile variants
             #"(?i)\bjang\b"#,  // plain affine JANG storage marker
             #"(?i)\ba\d+(\.\d+)?b\b"#,  // A3B / A2.5B active param count
         ]

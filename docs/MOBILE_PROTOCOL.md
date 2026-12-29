@@ -1,18 +1,23 @@
 # Osaurus Mobile Protocol
 
-> **Deprecated.** This is the HTTP and Secure Channel contract the App Store iPhone
-> 1.0(11) speaks, with its 6-digit pairing. The Mac no longer starts a 6-digit pairing: it adds
-> an iPhone only with Sync's QR code (`https://osaurus.ai/pair#…`, `SYNC_MOBILE_CONTRACT.md` §1).
-> A phone already paired this way keeps working until it joins Sync; while none is, `/pair/*`
-> answers `410 update_required` and `_osaurus-mobile._tcp` isn't advertised. The iPhone is moving to Sync: it joins the user's
-> account and works through synced conversations ([`SYNC_MOBILE_CONTRACT.md`](SYNC_MOBILE_CONTRACT.md),
-> v2, which maps every route below to its Sync replacement in §6).
+> **Retired.** This was the HTTP and Secure Channel contract the App Store iPhone
+> 1.0(11) spoke, with its 6-digit pairing. The Mac no longer serves it: `/pair/hello`,
+> `/pair/code`, `/pair/confirm` and `/pair/unpair` always answer `410 update_required`,
+> `_osaurus-mobile._tcp` isn't advertised, and the routes only that phone used answer `404`:
+> the model picker and model settings (§12), agent create, edit, delete, avatar, model,
+> tools and warm-up (§13, §14.4, §14.7, §14.11, `POST /agents`), chat history (§14.1–14.3,
+> §14.6, §14.8–14.10, §14.12–14.13), workspace agents (§15.1), the phone's approval and
+> review queues (§16.1–16.5 except the CLI's `GET /approvals?session=`, §19), and image job
+> replay. The iPhone works through Sync instead: it joins with
+> Sync's QR code (`https://osaurus.ai/pair#…`) and works through synced conversations
+> ([`SYNC_MOBILE_CONTRACT.md`](SYNC_MOBILE_CONTRACT.md), v2, which maps every route below to
+> its Sync replacement in §6). iOSaurus 1.1(4) and later use only Sync.
 >
-> - The routes below stay for a phone already paired, at parity with upstream `main`
->   `eb0e968c3` (`PhoneLegacyRouteParityTests`).
-> - Once an iPhone joins over Sync, the Mac retires the pairing: `/pair/*` answers
->   `410 update_required` and the phone's key is revoked (`SYNC_MOBILE_CONTRACT.md` §8).
-> - The owner HTTP routes other clients use stay.
+> - The owner HTTP routes other clients use stay: agent runs and dispatch, `/runs/*`,
+>   `/tasks/*`, `/approvals`, `/memory/*`, `/models`, `/credits/balance`. On this Mac they
+>   need an access key like any other caller beyond inference.
+> - The run event stream (§6) still answers as on upstream `main` `eb0e968c3`
+>   (`PhoneLegacySSEParityTests`).
 
 Everything a second Osaurus client — an iPhone/iPad app, a second Mac, or any
 same-identity device that does **not** host agents — needs in order to find,

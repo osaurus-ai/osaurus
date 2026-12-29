@@ -21,6 +21,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
     case fireworks
     case mistral
     case minimax
+    case krea
     case openrouter
     case ollama
     case custom
@@ -40,6 +41,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "Fireworks AI"
         case .mistral: return "Mistral"
         case .minimax: return "MiniMax"
+        case .krea: return "Krea"
         case .openrouter: return "OpenRouter"
         case .ollama: return "Ollama"
         case .custom: return "Custom"
@@ -58,7 +60,8 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .deepseek: return "deepseek-flash / deepseek-v4-pro"
         case .fireworks: return L("Serverless open models")
         case .mistral: return L("Mistral Small/Medium models")
-        case .minimax: return L("MiniMax M-series models")
+        case .minimax: return L("MiniMax M-series & H3 image/video")
+        case .krea: return L("Krea 2 Turbo image & video")
         case .openrouter: return L("Multi-provider")
         case .ollama: return L("Run models locally via Ollama")
         case .custom: return L("Custom endpoint")
@@ -78,6 +81,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "flame.fill"
         case .mistral: return "wind"
         case .minimax: return "m.square.fill"
+        case .krea: return "wand.and.stars"
         case .openrouter: return "arrow.triangle.branch"
         case .ollama: return "shippingbox.fill"
         case .custom: return "slider.horizontal.3"
@@ -97,6 +101,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "https://app.fireworks.ai/settings/users/api-keys"
         case .mistral: return "https://console.mistral.ai/api-keys"
         case .minimax: return "https://platform.minimax.io/user-center/basic-information/interface-key"
+        case .krea: return "https://www.krea.ai/settings/api"
         case .openrouter: return "https://openrouter.ai/keys"
         case .ollama: return "https://ollama.com/download"
         case .custom: return ""
@@ -121,6 +126,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "https://docs.fireworks.ai"
         case .mistral: return "https://docs.mistral.ai/api"
         case .minimax: return "https://platform.minimax.io/docs/api-reference/api-overview"
+        case .krea: return "https://docs.krea.ai"
         case .ollama: return "https://github.com/ollama/ollama"
         default: return nil
         }
@@ -378,6 +384,16 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
                     "MiniMax-M2.1",
                     "MiniMax-M2",
                 ]
+            )
+        case .krea:
+            return ProviderPresetConfiguration(
+                name: "Krea",
+                host: "api.krea.ai",
+                providerProtocol: .https,
+                port: nil,
+                basePath: "",
+                authType: .apiKey,
+                providerType: .openaiLegacy
             )
         case .openrouter:
             return ProviderPresetConfiguration(

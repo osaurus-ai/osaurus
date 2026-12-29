@@ -176,7 +176,9 @@ struct ClassicResaveRecoveryTests {
         var agent = Agent(name: "Builder")
         agent.sharedToolApproval = SharedToolApprovalPolicy(mode: .askOwner, timeoutSeconds: 120)
         agent.pluginId = "acme-plugin"
+        agent.defaultModel = "foundation"
         agent.modelLocked = true
+        agent.lastUsedModel = "mlx-test/picked"
         agent.autonomousExec = AutonomousExecConfig(enabled: true, hostServicesEnabled: true)
         agent.settings.enabledWorkflowIDs = [UUID(), UUID()]
         agent.settings.workingFolderReadOnly = true

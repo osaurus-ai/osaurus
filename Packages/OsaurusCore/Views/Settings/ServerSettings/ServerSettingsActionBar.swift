@@ -2,7 +2,7 @@
 //  ServerSettingsActionBar.swift
 //  osaurus
 //
-//  Sticky bottom action bar for the Server → Settings tab. Replaces
+//  Sticky bottom action bar for the Server settings pages. Replaces
 //  the old sidebar-footer Save / Reset so the affordance is always
 //  visible in the user's eye line regardless of how deep they've
 //  scrolled. The unsaved-changes indicator lives here too so its

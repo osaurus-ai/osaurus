@@ -144,6 +144,11 @@ final class SyncManageFeed {
             .removeDuplicates()
             .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
             .store(in: &cancellables)
+        // Workflows added from a workspace (`agent_abilities`): Abilities → Workflows lists them.
+        HostedWorkflowLinkStore.shared.$links.map { _ in () }
+            .receive(on: DispatchQueue.main)
+            .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
+            .store(in: &cancellables)
         AgentCallPolicy.shared.$state.map { _ in () }
             .receive(on: DispatchQueue.main)
             .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
@@ -255,7 +260,9 @@ final class SyncManageFeed {
                 avatar: agent.avatar,
                 isDefault: isDefault ? true : nil,
                 model: manager.effectiveModel(for: agent.id),
-                settings: PhoneAgentEditing.settings(for: agent)
+                modelLocked: manager.lockedModel(for: agent.id) == nil ? nil : true,
+                settings: PhoneAgentEditing.settings(for: agent),
+                abilities: PhoneAgentEditing.abilities(for: agent)
             )
         }
         let chatModels = models.filter(\.isLikelyChatCapable).map {
@@ -287,6 +294,10 @@ final class SyncManageFeed {
             drafts: drafts,
             privacy: privacy,
             routerLink: routerLink,
+            teammateWorkflows: HostedWorkflowLinkStore.shared.links.map {
+                SyncDeviceFeedContract.TeammateWorkflow(
+                    id: $0.id.uuidString.lowercased(), name: $0.name, host: $0.hostLabel)
+            },
             updatedMs: SyncHostedRunContract.nowMs()
         )
     }
@@ -482,77 +493,75 @@ final class SyncManageFeed {
         } while reapply
     }
 
-    /// One requester's list: an iPhone's own namespace, or the shared one
-    /// older iPhone builds write (`device` nil).
+    /// One requester's list, in its iPhone's own namespace.
     struct RequestSource: Equatable, Sendable {
-        var device: String?
+        var device: String
         var requests: [SyncDeviceFeedContract.ManageRequest]
         var results: [String: SyncDeviceFeedContract.ManageResult]
+        /// A current device of this user that's off this Mac's list: its requests are answered, not run.
+        var declined = false
 
         /// Ledger keys for this source, so two iPhones' `r1` never collide.
-        var keyPrefix: String { device.map { "\($0)/" } ?? "" }
+        var keyPrefix: String { "\(device)/" }
 
-        var resultNamespace: String {
-            device.map(SyncDeviceFeedContract.manageResultNamespace(device:))
-                ?? SyncDeviceFeedContract.manageResultNamespace
-        }
+        var resultNamespace: String { SyncDeviceFeedContract.manageResultNamespace(device: device) }
     }
 
-    nonisolated static func sources(in conversation: Conversation, deviceNames: [String: String]) -> [RequestSource] {
-        var sources: [RequestSource] = []
+    /// The lists this Mac takes requests from: each signed by the device its namespace names, a current device on
+    /// this Mac's list (`SyncControlList`). A request may change settings, start work or touch files, so an unsigned
+    /// list names no device to check and never counts. A signed list from a current device off the list comes back
+    /// `declined`, so that device is told why nothing happens.
+    nonisolated static func sources(
+        in conversation: Conversation,
+        me: String,
+        devices: [Device],
+        allowed: SyncControlList
+    ) -> [RequestSource] {
         let lists = SyncDeviceFeedContract.perDevice(
             SyncDeviceFeedContract.ManageRequests.self,
             prefix: SyncDeviceFeedContract.manageRequestNamespacePrefix,
             in: conversation,
-            writtenByThatDevice: true
+            writtenByThatDevice: true,
+            signedOnly: true
         )
-        // Unsigned (written before 0.1.0-beta.6): kept for what a request could do then, as the shared list
-        // below is. Starting a workflow, or sending a run's files, needs a request its device signed.
-        let signed = Set(
-            SyncDeviceFeedContract.perDevice(
-                SyncDeviceFeedContract.ManageRequests.self,
-                prefix: SyncDeviceFeedContract.manageRequestNamespacePrefix,
-                in: conversation,
-                writtenByThatDevice: true,
-                signedOnly: true
-            ).keys)
-        for (device, list) in lists.sorted(by: { $0.key < $1.key }) where deviceNames[device] != nil {
-            let requests =
-                signed.contains(device)
-                ? list.requests
-                : list.requests.filter { !Self.needsSignedRequest($0.op) }
+        return lists.sorted(by: { $0.key < $1.key }).compactMap { device, list in
+            let declined = !SyncHostRunner.mayControl(device, me: me, devices: devices, allowed: allowed)
+            guard !declined || SyncHostRunner.isOwnDevice(device, me: me, devices: devices) else { return nil }
             let results =
                 SyncHostedRunContract.read(
                     SyncDeviceFeedContract.ManageResults.self,
                     SyncDeviceFeedContract.manageResultNamespace(device: device),
                     from: conversation
                 )?.results ?? [:]
-            sources.append(RequestSource(device: device, requests: requests, results: results))
+            return RequestSource(device: device, requests: list.requests, results: results, declined: declined)
         }
-        // The shared list from before per-device ones has no signer to check, so it keeps only what it
-        // could ask for then: starting a workflow, or sending a run's files, needs a request this
-        // user's own device signed.
-        let legacy = (SyncHostedRunContract.read(
-            SyncDeviceFeedContract.ManageRequests.self,
-            SyncDeviceFeedContract.manageRequestNamespace,
-            from: conversation
-        )?.requests ?? []).filter { !Self.needsSignedRequest($0.op) }
-        let legacyResults =
-            SyncHostedRunContract.read(
-                SyncDeviceFeedContract.ManageResults.self,
-                SyncDeviceFeedContract.manageResultNamespace,
-                from: conversation
-            )?.results ?? [:]
-        if !legacy.isEmpty || !legacyResults.isEmpty {
-            sources.append(RequestSource(device: nil, requests: legacy, results: legacyResults))
-        }
-        return sources
+    }
+
+    /// A declined source's answers: each of its requests refused, keeping any answer already written, so a request
+    /// refused once stays refused after the device is let in.
+    nonisolated static func declinedResults(
+        _ source: RequestSource,
+        nowMs: Int64
+    ) -> [String: SyncDeviceFeedContract.ManageResult] {
+        Dictionary(
+            source.requests.map { request in
+                let refusal = SyncDeviceFeedContract.ManageResult(
+                    ok: false,
+                    error: SyncHostedRunContract.declinedStopReason,
+                    message: SyncHostRunner.notOnListText,
+                    doneMs: nowMs
+                )
+                return (request.id, source.results[request.id] ?? refusal)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     private func applyOnce() async {
         guard let core = SyncService.shared.core else { return }
         let devices = SyncService.shared.devices
         let names = SyncDeviceFeedContract.deviceNames(devices)
+        let allowed = SyncControlStore.current(seedingFrom: devices)
         let sources = await Task.detached(priority: .userInitiated) { () -> [RequestSource]? in
             guard
                 let conversation = try? SyncDeviceFeedContract.conversation(
@@ -561,14 +570,13 @@ final class SyncManageFeed {
                     core: core
                 )
             else { return nil }
-            return Self.sources(in: conversation, deviceNames: names)
+            return Self.sources(in: conversation, me: core.deviceKey(), devices: devices, allowed: allowed)
         }.value
         guard let sources else { return }
         var ledger = self.ledger ?? LedgerStore.load()
-        let legacyLabel = SyncAttentionFeed.answerLabel(devices: devices)
         var applied = 0
         for source in sources {
-            let deviceLabel = source.device.flatMap { names[$0] } ?? legacyLabel
+            let deviceLabel = names[source.device] ?? L("Your iPhone")
             let outcome = await Self.apply(
                 source: source,
                 ledger: &ledger,
@@ -629,7 +637,7 @@ final class SyncManageFeed {
     }
 
     /// `apply(requests:…)` for one source, its ledger keys prefixed with
-    /// the requesting device. Results come back under the iPhone's own ids.
+    /// the requesting device. Results come back under the iPhone's own ids. A declined source runs nothing.
     static func apply(
         source: RequestSource,
         ledger: inout Ledger,
@@ -637,6 +645,7 @@ final class SyncManageFeed {
         save: (Ledger) -> Void,
         perform: (SyncDeviceFeedContract.ManageRequest) async -> SyncDeviceFeedContract.ManageResult
     ) async -> (results: [String: SyncDeviceFeedContract.ManageResult], applied: Int) {
+        if source.declined { return (declinedResults(source, nowMs: nowMs), 0) }
         let prefix = source.keyPrefix
         let keyed = source.requests.map { request -> SyncDeviceFeedContract.ManageRequest in
             var copy = request
@@ -736,8 +745,7 @@ final class SyncManageFeed {
         )
     }
 
-    /// Applies one request as the Mac's own editor would. `device`: the device that signed it, nil for the
-    /// shared list from before per-device ones.
+    /// Applies one request as the Mac's own editor would. `device`: the device that signed it.
     static func perform(
         _ request: SyncDeviceFeedContract.ManageRequest,
         device: String? = nil
@@ -1228,7 +1236,17 @@ final class SyncManageFeed {
             case .setModel:
                 guard SyncHostRunner.canHost(agent) else { throw PhoneAgentEditing.EditError.notEditable }
                 let model = request.model?.trimmingCharacters(in: .whitespacesAndNewlines)
-                AgentManager.shared.updateDefaultModel(for: agentId, model: (model?.isEmpty ?? true) ? nil : model)
+                let chosen = (model?.isEmpty ?? true) ? nil : model
+                if agent.isBuiltIn || request.configure == true {
+                    AgentManager.shared.updateDefaultModel(for: agentId, model: chosen)
+                } else if AgentManager.shared.lockedModel(for: agentId) != nil {
+                    // A pick in a chat, from an iPhone that doesn't know the agent has a model set.
+                    return failed(
+                        "agent_model_locked",
+                        "\(agent.name) always uses the model set for it. Change it in the agent's settings on your Mac.")
+                } else if let chosen {
+                    AgentManager.shared.updateLastUsedModel(for: agentId, model: chosen)
+                }
             case .updateAgent:
                 if let value = request.temperature, !PhoneAgentEditing.temperatureRange.contains(value) {
                     return failed("bad_request", "temperature must be between 0 and 2")
@@ -1239,6 +1257,18 @@ final class SyncManageFeed {
                 let patch = patch(from: request)
                 guard !patch.isEmpty else { return failed("bad_request", "Nothing to change") }
                 try await PhoneAgentEditing.apply(patch, to: agentId)
+            case .setAgentWorkflow:
+                guard let workflowRaw = request.workflowId, let workflowId = UUID(uuidString: workflowRaw),
+                    let enabled = request.enabled
+                else { return failed("bad_request", "Expected workflowId and enabled") }
+                try PhoneAgentEditing.setWorkflow(workflowId, enabled: enabled, for: agentId)
+            case .setAgentCalls:
+                try PhoneAgentEditing.setCalls(
+                    phoneCalls: request.phoneCallsEnabled,
+                    callYou: request.callYouEnabled,
+                    callsPerDay: request.callsPerDay,
+                    for: agentId
+                )
             case .setToolPreset:
                 guard let preset = request.preset.flatMap(PhoneAgentEditing.ToolPreset.init(rawValue:)) else {
                     return failed("bad_request", "preset must be all, essential or none")
@@ -1266,8 +1296,9 @@ final class SyncManageFeed {
             case .warm:
                 let requested = request.model?.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard
-                    let model = (requested?.isEmpty ?? true)
-                        ? AgentManager.shared.effectiveModel(for: agentId) : requested
+                    let model = AgentManager.shared.lockedModel(for: agentId)
+                        ?? ((requested?.isEmpty ?? true)
+                            ? AgentManager.shared.effectiveModel(for: agentId) : requested)
                 else { return answered(["loaded": false], agentId: agentId) }
                 do {
                     switch try await ModelRuntime.shared.warmForVoiceCall(name: model) {
@@ -1330,20 +1361,6 @@ final class SyncManageFeed {
                 onDecline: { declinedOpens[key] = Date() }
             )
         )
-    }
-
-    /// Whether `op` is taken only from a request this user's own device signed. Deny by default: every op needs a
-    /// signature except the few a phone from before signed requests (0.1.0-beta.6) could send, listed here, so a
-    /// new op is never taken unsigned because it was left off a list.
-    nonisolated static func needsSignedRequest(_ op: SyncDeviceFeedContract.ManageRequest.Op) -> Bool {
-        switch op {
-        case .createAgent, .updateAgent, .deleteAgent, .setModel, .setToolPreset, .setTool, .setFavorite,
-            .getModelOptions, .setModelOption, .contextUsage, .warm, .cancelCallback,
-            // Answered `unsupported_op` whatever it is, as before.
-            .unsupported:
-            return false
-        default: return true
-        }
     }
 
     static func draftFailure(_ failure: SyncWorkflowDrafts.RequestFailure) -> SyncDeviceFeedContract.ManageResult {
@@ -1445,7 +1462,8 @@ final class SyncManageFeed {
         guard AgentManager.shared.agent(for: agentId) != nil else {
             return .init(ok: false, error: "agent_not_found", message: "That agent isn't on this Mac.", doneMs: now)
         }
-        let model = request.model?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let model = AgentManager.shared.lockedModel(for: agentId)
+            ?? request.model?.trimmingCharacters(in: .whitespacesAndNewlines)
         let usage = await PhoneContextUsage.compute(
             sessionId: sessionId, agentId: agentId, model: (model?.isEmpty ?? true) ? nil : model)
         SyncContextUsage.write(usage, scope: scope, agentId: agentId, model: (model?.isEmpty ?? true) ? nil : model)

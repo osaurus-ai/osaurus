@@ -288,8 +288,12 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             }
         }
 
-        let generationSettings = await MainActor.run {
-            AgentManager.shared.effectiveGenerationSettings(for: agentId)
+        let (generationSettings, agentTemperature, agentMaxTokens) = await MainActor.run {
+            (
+                AgentManager.shared.effectiveGenerationSettings(for: agentId),
+                AgentManager.shared.effectiveTemperature(for: agentId),
+                AgentManager.shared.effectiveMaxTokens(for: agentId)
+            )
         }
         let resolvedWindow = await AgentLoopBudget.resolveContextWindow(
             modelId: resolved.name,
@@ -382,9 +386,13 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             maxIterations: maxSteps,
             deadline: deadline,
             sessionId: sessionId,
+            temperature: agentTemperature,
+            agentMaxTokens: agentMaxTokens,
             generationSettings: generationSettings,
             enableThinking: scope.enableThinking(forDelegatedModel: resolved.name),
             reasoningEffort: scope.reasoningEffort(forDelegatedModel: resolved.name),
+            speculativeDecoding: scope.speculativeDecoding(forDelegatedModel: resolved.name),
+            keepCacheInRAM: scope.keepCacheInRAM(forDelegatedModel: resolved.name),
             isInterrupted: { interrupt.isInterrupted },
             toolset: toolset,
             endsRun: { invocation, result in

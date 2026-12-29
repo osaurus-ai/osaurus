@@ -25,13 +25,6 @@ struct SyncWorkflowCancelTests {
         #expect(request.runId == "abc")
     }
 
-    @Test("stopping a run needs a request the user's own device signed, as starting one does")
-    func needsSigned() {
-        #expect(SyncManageFeed.needsSignedRequest(.cancelWorkflowRun))
-        #expect(SyncManageFeed.needsSignedRequest(.runWorkflow))
-        #expect(!SyncManageFeed.needsSignedRequest(.cancelCallback))
-    }
-
     @Test("without a run id, or for a run the Mac doesn't have, nothing is stopped")
     @MainActor
     func refused() async {

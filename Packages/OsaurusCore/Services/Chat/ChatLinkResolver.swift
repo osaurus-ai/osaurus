@@ -108,6 +108,12 @@ public enum ChatLinkResolver {
         "maps",
         "webcal",
         "calshow",
+        // Mail, Calendar, Reminders and Contacts deep links; the Apple app
+        // tools return the last three as an item's `openURL`.
+        "message",
+        "ical",
+        "x-apple-reminderkit",
+        "addressbook",
         "x-apple.systempreferences",
         "osaurus",
         "huggingface",

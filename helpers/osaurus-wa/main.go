@@ -18,7 +18,7 @@ import (
 	"path/filepath"
 )
 
-const helperVersion = "0.2.3"
+const helperVersion = "0.2.4"
 
 var rpcMethods = []string{
 	"status",

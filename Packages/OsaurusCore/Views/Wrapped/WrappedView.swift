@@ -29,6 +29,15 @@ import SwiftUI
         #endif
     }
 
+    /// UserDefaults key holding the review year the user closed Wrapped for
+    /// with the X on the greeting chip. Persists across launches but covers
+    /// that year only: the chip and chat snow return for the next Wrapped.
+    /// The Help menu item still opens Wrapped.
+    public nonisolated static let dismissedYearKey = "wrapped.dismissedYear"
+
+    /// True when the user closed this year's Wrapped.
+    public nonisolated static func isDismissed(year: Int) -> Bool { year == reviewYear }
+
     /// The year being reviewed: this year in December, last year on January 1 and 2.
     public nonisolated static var reviewYear: Int {
         let now = Date()

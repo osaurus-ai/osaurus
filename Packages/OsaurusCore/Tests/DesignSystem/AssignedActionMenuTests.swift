@@ -110,24 +110,40 @@ struct AssignedActionMenuTests {
     /// One token per item the renderer draws once edge separators are
     /// trimmed: `—` for a separator, `#Title` for a section header.
     private static func renderedTokens(_ items: [NSMenuItem]) -> [String] {
-        let trimmed = AssignedNativeMenuItems.edgeSeparatorIndices(items)
+        let trimmed = AssignedNativeMenuItems.redundantSeparatorIndices(items)
         return items.indices.filter { !trimmed.contains($0) }.map { index in
             let item = items[index]
             return item.isSeparatorItem ? "—" : item.isSectionHeader ? "#" + item.title : item.title
         }
     }
 
-    @Test func edgeSeparatorsAreOnlyThoseOutsideTheContent() {
+    @Test func rulesOnlySitBetweenItems() {
         func item(_ separator: Bool, hidden: Bool = false) -> NSMenuItem {
             let item = separator ? NSMenuItem.separator() : NSMenuItem(title: "Row", action: nil, keyEquivalent: "")
             item.isHidden = hidden
             return item
         }
+        // Edges (0, 2, 7) and the second of a run (5) are skipped; 4 stays.
         let items = [item(true), item(false, hidden: true), item(true), item(false), item(true), item(true),
                      item(false), item(true), item(false, hidden: true)]
-        #expect(AssignedNativeMenuItems.edgeSeparatorIndices(items) == [0, 2, 7])
-        #expect(AssignedNativeMenuItems.edgeSeparatorIndices([item(true), item(true)]) == [0, 1])
-        #expect(AssignedNativeMenuItems.edgeSeparatorIndices([]).isEmpty)
+        #expect(AssignedNativeMenuItems.redundantSeparatorIndices(items) == [0, 2, 5, 7])
+        // A hidden row between two rules still leaves only one.
+        let run = [item(false), item(true), item(false, hidden: true), item(true), item(false)]
+        #expect(AssignedNativeMenuItems.redundantSeparatorIndices(run) == [3])
+        #expect(AssignedNativeMenuItems.redundantSeparatorIndices([item(true), item(true)]) == [0, 1])
+        #expect(AssignedNativeMenuItems.redundantSeparatorIndices([]).isEmpty)
+    }
+
+    @Test func inlinePickerSectionsDrawNoEdgeRules() {
+        let menu = NSHostingMenu.fresh(AnyView(Picker(selection: .constant("System"), content: {
+            Text(verbatim: "System").tag("System")
+            Text(verbatim: "SF Mono").tag("SF Mono")
+        }, label: { EmptyView() }).pickerStyle(.inline)))
+        menu.update()
+        let items = menu.items.filter { !$0.isHidden }
+        let drawn = Self.renderedTokens(items)
+        #expect(drawn.first != "—")
+        #expect(drawn.last != "—")
     }
 
     @Test func reviewMenuDrawsOneRuleBetweenGroupsAndAnIconOnEveryRow() {

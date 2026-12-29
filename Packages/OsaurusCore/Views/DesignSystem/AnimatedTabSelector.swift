@@ -29,6 +29,8 @@ struct AnimatedTabSelector<Tab: AnimatedTabItem>: View where Tab.AllCases: Rando
     let tabs: [Tab]
     let counts: [Tab: Int]?
     let badges: [Tab: Int]?
+    /// Tabs holding edits that are not saved yet; each shows a dot.
+    let marked: Set<Tab>
 
     @FocusState private var focused: Bool
 
@@ -36,12 +38,14 @@ struct AnimatedTabSelector<Tab: AnimatedTabItem>: View where Tab.AllCases: Rando
         selection: Binding<Tab>,
         tabs: [Tab]? = nil,
         counts: [Tab: Int]? = nil,
-        badges: [Tab: Int]? = nil
+        badges: [Tab: Int]? = nil,
+        marked: Set<Tab> = []
     ) {
         self._selection = selection
         self.tabs = tabs ?? Array(Tab.allCases)
         self.counts = counts
         self.badges = badges
+        self.marked = marked
     }
 
     var body: some View {
@@ -52,6 +56,7 @@ struct AnimatedTabSelector<Tab: AnimatedTabItem>: View where Tab.AllCases: Rando
                     isSelected: selection == tab,
                     count: counts?[tab],
                     badge: badges?[tab],
+                    isMarked: marked.contains(tab),
                     showsKeyboardFocus: focused && selection == tab
                 ) {
                     select(tab)
@@ -101,6 +106,9 @@ struct AnimatedTabSelector<Tab: AnimatedTabItem>: View where Tab.AllCases: Rando
         if let count = counts?[tab] { parts.append(count.formatted()) }
         if let badge = badges?[tab], badge > 0 {
             parts.append(String(localized: "\(badge) need attention", bundle: .module))
+        }
+        if marked.contains(tab) {
+            parts.append(String(localized: "Unsaved changes", bundle: .module))
         }
         return parts.joined(separator: ", ")
     }
@@ -156,6 +164,7 @@ private struct AnimatedTabButton<Tab: AnimatedTabItem>: View {
     let isSelected: Bool
     let count: Int?
     let badge: Int?
+    let isMarked: Bool
     let showsKeyboardFocus: Bool
     let action: () -> Void
 
@@ -174,6 +183,13 @@ private struct AnimatedTabButton<Tab: AnimatedTabItem>: View {
 
                 if let badge = badge, badge > 0 {
                     CountBadge(badge, prominence: .attention, typographyKey: "component.library.6.caption")
+                }
+
+                if isMarked {
+                    Circle()
+                        .fill(theme.status.warning.foreground)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
                 }
             }.catalogLayoutTarget("component.library.6.elements.layout.animatedTabButton.body.horizontalGap")
             .fixedSize()

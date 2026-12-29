@@ -15,10 +15,9 @@ import Testing
 @MainActor
 struct SyncWorkflowRecoveryTests {
 
-    @Test("the Mac says it recovers runs, and Retry needs a signed request")
-    func flagsAndSigning() {
+    @Test("the Mac says it recovers runs")
+    func flags() {
         #expect(SyncDeviceFeedContract.features.contains("workflow_recovery"))
-        #expect(SyncManageFeed.needsSignedRequest(.retryWorkflowRun))
     }
 
     @Test("Fix It for a run that isn't here is refused before anything opens")

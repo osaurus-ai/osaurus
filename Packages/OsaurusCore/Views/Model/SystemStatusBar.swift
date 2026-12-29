@@ -28,7 +28,7 @@ struct SystemStatusBar: View {
     var body: some View {
         HStack(spacing: theme.space.s20) {
             ResourceGauge(
-                label: LCached("Memory"),
+                label: LCached("hardware.memory.label"),
                 icon: "memorychip",
                 usedFraction: totalMemoryGB > 0 ? usedMemoryGB / totalMemoryGB : 0,
                 detail: String(

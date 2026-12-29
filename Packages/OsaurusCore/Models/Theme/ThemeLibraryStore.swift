@@ -183,6 +183,21 @@ final class ThemeLibraryStore: ObservableObject {
         return try save(document)
     }
 
+    /// Installs a theme from a store template. `replacing` writes it over
+    /// the library theme with the same id (a newer version of one already
+    /// installed); otherwise it is added like an import, with a new id and
+    /// name when either is taken.
+    @discardableResult
+    func installFromStore(_ document: ThemeDocument, replacing: Bool) throws -> ThemeDocument {
+        guard replacing, themes.contains(where: { $0.id == document.id }), !isPreset(document.id) else {
+            return try importJSON(ThemeDocumentCodec.encodeString(document))
+        }
+        let validation = ThemeTokenPolicy.validateJSON(ThemeDocumentCodec.encodeString(document), base: ThemeCompiler.library)
+        guard var validated = validation.document else { throw ThemeLibraryError.invalid(validation.findings) }
+        validated.id = document.id
+        return try save(validated)
+    }
+
     func export(id: UUID?, to url: URL) throws {
         guard let document = document(id: id) else { throw ThemeLibraryError.notFound }
         try ThemeDocumentCodec.encode(document).write(to: url, options: .atomic)

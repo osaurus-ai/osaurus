@@ -79,6 +79,7 @@ struct AgentDetailTabRouteTests {
         #expect(AgentsView.customAgentLandingTabRaw(for: "agents.autoSpeak") == "voice")
         #expect(AgentsView.customAgentLandingTabRaw(for: "agents.emptyState") == "configure")
         #expect(AgentsView.customAgentLandingTabRaw(for: "agents.actionBar") == "configure")
+        #expect(AgentsView.customAgentLandingTabRaw(for: "agents.actionBar.suggestPrompts") == "configure")
     }
 
     @Test func retiredAppearanceTabOpensGeneral() {

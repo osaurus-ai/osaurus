@@ -210,8 +210,15 @@ extension AgentGenerationSettings {
             return nil
         }()
         let kwargsSetEffort: Bool = {
-            if case .string(let s)? = generation.templateKwargs?["reasoning_effort"] {
-                return !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if case .string(let s)? = generation.templateKwargs?["reasoning_effort"],
+                !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
+                return true
+            }
+            if case .string(let s)? = generation.templateKwargs?["reasoning_strength"],
+                !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
+                return true
             }
             return false
         }()

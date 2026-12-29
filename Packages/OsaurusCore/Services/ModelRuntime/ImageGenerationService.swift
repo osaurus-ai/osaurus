@@ -389,8 +389,15 @@ public actor ImageGenerationService {
         let stop = FluxInterrupt()
         let cancellation = ImageJobCancellation { try await self.metalGate.enterImageGeneration() }
         let producer = Task {
+            let mediaActivity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                reason: "Osaurus local video generation"
+            )
             self.activeDrives += 1
-            defer { self.activeDrives -= 1 }
+            defer {
+                ProcessInfo.processInfo.endActivity(mediaActivity)
+                self.activeDrives -= 1
+            }
             try await cancellation.enter()
             self.cleanupGPUCache()
             let epoch = MLXErrorRecovery.errorSequence()
@@ -668,7 +675,8 @@ public actor ImageGenerationService {
             sampler: params.sampler, scheduler: params.scheduler, shift: params.shift,
             previewInterval: params.previewInterval, previewMaxPixel: params.previewMaxPixel,
             adapters: params.adapters.map { FluxAdapter(url: $0.url, scale: $0.scale,
-                target: FluxAdapter.Target(rawValue: $0.target.rawValue)!) }
+                target: FluxAdapter.Target(rawValue: $0.target.rawValue)!) },
+            turbo: params.turbo
         )
     }
 
@@ -750,7 +758,9 @@ public actor ImageGenerationService {
             sampler: params.sampler, scheduler: params.scheduler, shift: params.shift,
             previewInterval: params.previewInterval, previewMaxPixel: params.previewMaxPixel,
             adapters: params.adapters.map { FluxAdapter(url: $0.url, scale: $0.scale,
-                target: FluxAdapter.Target(rawValue: $0.target.rawValue)!) }, interrupt: interrupt
+                target: FluxAdapter.Target(rawValue: $0.target.rawValue)!) },
+            interrupt: interrupt,
+            turbo: params.turbo
             )
     }
 
@@ -824,8 +834,13 @@ public actor ImageGenerationService {
             // the consumer task: it must retain and drain the engine producer.
             let observer = interrupt?.observeInterrupt(cancel)
             let task = Task {
+                let mediaActivity = ProcessInfo.processInfo.beginActivity(
+                    options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                    reason: "Osaurus local image generation"
+                )
                 self.activeDrives += 1
                 defer {
+                    ProcessInfo.processInfo.endActivity(mediaActivity)
                     self.activeDrives -= 1
                     if let observer { interrupt?.removeInterruptObserver(observer) }
                     if let jobID { self.producerJobs.removeValue(forKey: jobID) }

@@ -81,6 +81,8 @@ public enum ServerRuntimeSettingsStore {
         ".server-runtime-paged-cache-default-off-v3-migrated"
     private static let memorySafetyOwnedCacheDefaultsMigrationMarkerName =
         ".server-runtime-memory-safety-cache-defaults-v4-migrated"
+    private static let liveKVCodecInt8DefaultMigrationMarkerName =
+        ".server-runtime-live-kv-codec-int8-default-v5-migrated"
     private static let legacyConcurrencyMigrationMarkerName =
         ".server-runtime-legacy-concurrency-migrated"
 
@@ -563,6 +565,10 @@ public enum ServerRuntimeSettingsStore {
             normalized.cache.prefix.memoryPercent = nil
             writeMemorySafetyOwnedCacheDefaultsMigrationMarker()
         }
+        if shouldMigrateLegacyLiveKVCodecToEngineSelected(normalized.cache) {
+            normalized.cache.liveKVCodec = .engineSelected
+            writeLiveKVCodecInt8DefaultMigrationMarker()
+        }
         warnIfDiskCapIsIgnored(normalized.cache)
         return normalized
     }
@@ -712,6 +718,24 @@ public enum ServerRuntimeSettingsStore {
 
     private nonisolated static func writeMemorySafetyOwnedCacheDefaultsMigrationMarker() {
         let url = memorySafetyOwnedCacheDefaultsMigrationMarkerURL()
+        OsaurusPaths.ensureExistsSilent(url.deletingLastPathComponent())
+        try? Data().write(to: url, options: [.atomic])
+    }
+
+    /// Upgrade historical untouched `liveKVCodec == .none` persisted configs to `.engineSelected`
+    /// (INT8 `affine(8,64)` default on both M5 and non-M5 Macs) while preserving explicit `.native`
+    /// FP16 selections.
+    private nonisolated static func shouldMigrateLegacyLiveKVCodecToEngineSelected(
+        _ cache: VMLXServerCacheSettings
+    ) -> Bool {
+        guard !FileManager.default.fileExists(
+            atPath: liveKVCodecInt8DefaultMigrationMarkerURL().path
+        ) else { return false }
+        return cache.liveKVCodec == .none
+    }
+
+    private nonisolated static func writeLiveKVCodecInt8DefaultMigrationMarker() {
+        let url = liveKVCodecInt8DefaultMigrationMarkerURL()
         OsaurusPaths.ensureExistsSilent(url.deletingLastPathComponent())
         try? Data().write(to: url, options: [.atomic])
     }
@@ -946,6 +970,10 @@ public enum ServerRuntimeSettingsStore {
 
     private nonisolated static func memorySafetyOwnedCacheDefaultsMigrationMarkerURL() -> URL {
         directoryURL().appendingPathComponent(memorySafetyOwnedCacheDefaultsMigrationMarkerName)
+    }
+
+    private nonisolated static func liveKVCodecInt8DefaultMigrationMarkerURL() -> URL {
+        directoryURL().appendingPathComponent(liveKVCodecInt8DefaultMigrationMarkerName)
     }
 
     private nonisolated static var legacyConcurrencyMigrationCompleted: Bool {

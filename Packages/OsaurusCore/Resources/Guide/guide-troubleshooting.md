@@ -8,7 +8,7 @@ order: 180
 
 ## Quick checks
 
-- Model not responding or slow: check the model is downloaded (Local Models tab) and fits in RAM; a smaller or more-quantized model often fixes it. Server → health indicator shows whether the server is running.
+- Model not responding or slow: check the model is downloaded (Local Models tab) and fits in RAM; a smaller or more-quantized model often fixes it. the Server page shows whether the server is on and who can connect.
 - Tools not being used: make sure the agent has Tools on and the tools assigned (Abilities → Tools; in **Auto** mode, **Auto-discover relevant tools** under **Tool Settings** loads more of them on demand), and use a model with good tool calling (curated catalog models are validated for this).
 - Provider shows Error: open the provider card for the exact message; re-check the API key (Providers tab), then use the connectivity center's reconnect.
 - New skill/plugin/MCP tools not appearing mid-chat: start a new chat so the session's capability manifest refreshes.
