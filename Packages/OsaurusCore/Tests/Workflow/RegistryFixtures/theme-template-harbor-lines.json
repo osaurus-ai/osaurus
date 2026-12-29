@@ -1,0 +1,57 @@
+{
+  "format": "osaurus.template",
+  "format_version": 9,
+  "id": "7D2F9C1E-3A4B-4E6C-8F1D-5B0A9E2C7D43",
+  "kind": "theme",
+  "version": 1,
+  "changelog": "",
+  "name": "Harbor Lines",
+  "summary": "Cool tones with accent outlines and a soft activity hover.",
+  "author": {
+    "name": "@harbor"
+  },
+  "created_at": "2026-11-16T12:00:00Z",
+  "available_to_orchestrator": false,
+  "theme": {
+    "appearance": "both",
+    "author": "@harbor",
+    "codeHighlightTheme": "github-dark",
+    "createdAt": "2026-11-16T12:00:00Z",
+    "id": "7D2F9C1E-3A4B-4E6C-8F1D-5B0A9E2C7D43",
+    "messages": {
+      "showAgentName": false,
+      "showInlineAvatar": true
+    },
+    "name": "Harbor Lines",
+    "preferences": {
+      "accent": {
+        "swatch": "blue"
+      },
+      "chatMinimap": true,
+      "contrast": "standard",
+      "corners": "rounded",
+      "readability": {
+        "codeFont": "system",
+        "largerControls": false,
+        "lineSpacing": "default",
+        "readingSize": "default",
+        "strongerOutlines": true,
+        "uiFont": "system"
+      },
+      "scrollBars": "whenScrolling",
+      "tone": "cool",
+      "transparency": "frosted",
+      "outlines": {
+        "width": 2,
+        "color": "accent",
+        "opacity": 0.6
+      },
+      "activityHover": {
+        "color": "#3A7BD5",
+        "opacity": 0.12
+      }
+    },
+    "schemaVersion": 1,
+    "updatedAt": "2026-12-01T09:30:00Z"
+  }
+}

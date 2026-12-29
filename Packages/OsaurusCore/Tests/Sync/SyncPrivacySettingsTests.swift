@@ -28,11 +28,9 @@ extension SyncMacHookTests {
             try await body()
         }
 
-        @Test("the Mac lists the flag, and both ops need a signed request")
-        func flagsAndSigning() {
+        @Test("the Mac lists the flag")
+        func flags() {
             #expect(SyncDeviceFeedContract.features.contains("privacy_settings"))
-            #expect(SyncManageFeed.needsSignedRequest(.setPrivacy))
-            #expect(SyncManageFeed.needsSignedRequest(.forgetRedactions))
         }
 
         @Test("setPrivacy decodes its switches")

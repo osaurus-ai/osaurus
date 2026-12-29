@@ -3,13 +3,13 @@
   <channel>
     <title>Osaurus</title>
         <item>
-            <title>1.0.23</title>
-            <pubDate>Thu, 17 Dec 2026 09:41:11 +0000</pubDate>
-            <sparkle:version>1.0.23</sparkle:version>
-            <sparkle:shortVersionString>1.0.23</sparkle:shortVersionString>
+            <title>1.0.25</title>
+            <pubDate>Tue, 22 Dec 2026 04:51:06 +0000</pubDate>
+            <sparkle:version>1.0.25</sparkle:version>
+            <sparkle:shortVersionString>1.0.25</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.23/Osaurus-1.0.23.dmg" length="138250367" type="application/octet-stream" sparkle:edSignature="0LCCpMfIBEh/OGdukRtxXFC2g5CimcF7+0h4U4YAa8SUkZxOrOtqx7oqdmHRvYjSGpcEmMP+sa/VxgsRXHHaAw=="/>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.25/Osaurus-1.0.25.dmg" length="141280079" type="application/octet-stream" sparkle:edSignature="lpTMXwlg4zXxUmJI2oxWReN/077KtNMkFQK163ZAcZ4vP5gn/eps593L+RC/5XGuKZaGbMpCgWY70j/W0fQbAw=="/>
             <description sparkle:format="markdown"><![CDATA[
 **This update moves you from Osaurus Classic to Osaurus 1.0.** Your chats, agents, models, providers, MCP servers, plugins, themes, schedules and settings carry over.
 
@@ -22,44 +22,33 @@ What changes, and what going back costs: https://github.com/osaurus-ai/osaurus/b
 ---
 
 ## What's Changed
-* Sync: offer account version 2 in release builds by @tpae in https://github.com/osaurus-ai/osaurus/pull/3771
-* Osaurus Cloud: show the router's model display names by @tpae in https://github.com/osaurus-ai/osaurus/pull/3778
-* Image preview: step through attached images with arrows and ← / → by @universenz in https://github.com/osaurus-ai/osaurus/pull/3775
-* Fix Finder file paste support in chat composer by @somiljain2006 in https://github.com/osaurus-ai/osaurus/pull/3766
-* UI polish: scroll bars, settings re-click, chat minimap, activity indicator, copy feedback by @universenz in https://github.com/osaurus-ai/osaurus/pull/3747
-* evals/harness: Raptor 0.7 agent-loop, tool-contract, import, and eval-loop improvements by @tpae in https://github.com/osaurus-ai/osaurus/pull/3777
-* i18n(ja): continue Japanese localization (Plugin views, batch 17) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3744
-* Sync: release builds don't offer account version 2 until osaurus-sync #41 by @tpae in https://github.com/osaurus-ai/osaurus/pull/3779
-* Sync: label account version 2 Beta on the upgrade card and confirmation by @tpae in https://github.com/osaurus-ai/osaurus/pull/3780
-* Sync: osaurus-sync 0.2.0-beta.4 (Windows set-aside and unlock fix) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3782
-* iPhone workflow fixes: desktop folders, Privacy Filter on architect data, phone reviews on the Mac (takes over #3750) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3781
-* Pin vmlx-swift 66efd57c and complete Raptor-1.0 (qwen4_moe) JANGHT wiring by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3785
-* Sync: link v2 accounts to the Osaurus ID on the router so iPhones use Help and push with their device keys by @tpae in https://github.com/osaurus-ai/osaurus/pull/3786
-* Make Escape cancel visible work and improve keyboard navigation across Osaurus by @tpae in https://github.com/osaurus-ai/osaurus/pull/3788
-* Keep tool approvals from interrupting typing or switching apps by @tpae in https://github.com/osaurus-ai/osaurus/pull/3792
-* Prevent missed redactions at long mail boundaries and inside skipped URLs by @tpae in https://github.com/osaurus-ai/osaurus/pull/3791
-* Keep the working folder connected while a chat restores by @tpae in https://github.com/osaurus-ai/osaurus/pull/3795
-* Sync: say when chats can't be opened, add Copy Earlier Chats Again, report store problems to Sentry by @tpae in https://github.com/osaurus-ai/osaurus/pull/3794
-* Draw a themed, keyboard-only focus ring on sidebar rows by @tpae in https://github.com/osaurus-ai/osaurus/pull/3800
-* Models: share to the network from a model's menu, Stop Sharing All Models, and a Sources design pass by @universenz in https://github.com/osaurus-ai/osaurus/pull/3783
-* Pin vmlx-swift 61267fc8: DeepSeek-V4.1 extreme prefill, UltraFusion decode/DSpark, and Osaurus.app parity by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3799
-* Make the Accessibility Grant button open System Settings and keep permission status fresh by @tpae in https://github.com/osaurus-ai/osaurus/pull/3801
-* i18n(zh-Hans): fix format bugs, broken shell quote, nav paths, and outdated privacy copy by @YspritanHyzygy in https://github.com/osaurus-ai/osaurus/pull/3790
-* i18n(ja): continue Japanese localization (Workflow services, batch 21) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3796
-* i18n(ja): continue Japanese localization (Shortcuts, batch 20) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3784
-* Prompt Lab: File ▸ Debug menu for raising every prompt in debug builds by @universenz in https://github.com/osaurus-ai/osaurus/pull/3762
-* Pin vmlx-swift 5baaf6f2: long-context prefix cache reuse and DeepSeek-V4.1 VL DSpark by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3803
-* Fix a failed workflow run from its page, edit a run's inputs in place, and show which workflow a run belongs to by @tpae in https://github.com/osaurus-ai/osaurus/pull/3804
-* live activities: push-to-start asks ios for the activity's push token, and a finished activity leaves the lock screen after 15 minutes by @RaajeevChandran in https://github.com/osaurus-ai/osaurus/pull/3802
-* Menu icons, rebuilt Help menu, and Osaurus ▸ Instance / Developer menus by @universenz in https://github.com/osaurus-ai/osaurus/pull/3787
-* chore(vmlx): pin vmlx-swift#881 (afd4ed55) DSpark sustained decode & multi-turn prefill speedups by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3808
-* Sync: osaurus-sync 0.2.0-beta.5 (the chat list no longer stays empty after an interrupted first open) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3809
-* Stop API-key providers (OpenRouter) from looking connected when no usable key is sent by @tpae in https://github.com/osaurus-ai/osaurus/pull/3810
+* i18n(ja): continue Japanese localization (Router views, batch 23) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3821
+* fix(anthropic): no-argument tool calls no longer fail on an empty input_json_delta by @tpae in https://github.com/osaurus-ai/osaurus/pull/3842
+* Sync core 0.2.0-beta.6: security fix for shared chats by @tpae in https://github.com/osaurus-ai/osaurus/pull/3844
+* perf(runtime): pin vmlx-swift#901 (cooperative INT8 NAX prefill, windowed SDPA, Muse Glimmer fusions) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3849
+* hide wrapped snow on all chats page and add dismiss button to wrapped chip by @RaajeevChandran in https://github.com/osaurus-ai/osaurus/pull/3848
+* Server: tighten local API authentication and retire legacy iPhone routes by @tpae in https://github.com/osaurus-ai/osaurus/pull/3851
+* Fix WhatsApp err-client-outdated: osaurus-wa 0.2.4 on upstream whatsmeow by @tpae in https://github.com/osaurus-ai/osaurus/pull/3853
+* Sync core 0.2.0-beta.7: security hardening by @tpae in https://github.com/osaurus-ai/osaurus/pull/3852
+* Sync core 0.2.0-beta.7: security hardening by @tpae in https://github.com/osaurus-ai/osaurus/pull/3856
+* i18n(ja): continue Japanese localization (MCP services, batch 26) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3854
+* Chat: remember "Don't ask me again" for chat deletes, add Confirm Before Deleting Chats, icons on chat menus by @universenz in https://github.com/osaurus-ai/osaurus/pull/3860
+* Sync core 0.2.0-beta.7: security hardening by @tpae in https://github.com/osaurus-ai/osaurus/pull/3859
+* Server settings: pages with tabs, a redesigned overview, and a design pass by @universenz in https://github.com/osaurus-ai/osaurus/pull/3846
+* feat(themes): Theme Designer polish — accent preview, menu rules, activity hover, outlines, tabs by @universenz in https://github.com/osaurus-ai/osaurus/pull/3843
+* i18n(ja): continue Japanese localization (Attention services, batch 25) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3841
+* Sync core 0.2.0-beta.8 by @tpae in https://github.com/osaurus-ai/osaurus/pull/3871
+* Memory: list the default agent once in the agent menus by @universenz in https://github.com/osaurus-ai/osaurus/pull/3870
+* Chat: open Mail, Calendar, Reminders and Contacts links again by @universenz in https://github.com/osaurus-ai/osaurus/pull/3869
+* Architect: keep the preview on Build after a failed turn on a saved workflow by @universenz in https://github.com/osaurus-ai/osaurus/pull/3868
+* i18n(ja): continue Japanese localization (Task views, batch 27) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3872
+* feat(server): report and cancel model downloads over HTTP by @chrismessina in https://github.com/osaurus-ai/osaurus/pull/2957
+* thinking streams live to the iphone over sync, and synced thinking no longer names this mac's data folder by @RaajeevChandran in https://github.com/osaurus-ai/osaurus/pull/3862
 
 ## New Contributors
-* @somiljain2006 made their first contribution in https://github.com/osaurus-ai/osaurus/pull/3766
+* @chrismessina made their first contribution in https://github.com/osaurus-ai/osaurus/pull/2957
 
-**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.22...1.0.23
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.24...1.0.25
 ]]></description>
             <sparkle:channel>release</sparkle:channel>
             <sparkle:minimumAutoupdateVersion>1.0.0</sparkle:minimumAutoupdateVersion>

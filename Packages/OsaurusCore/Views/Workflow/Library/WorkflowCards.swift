@@ -14,7 +14,11 @@ import AppKit
 
 enum WorkflowShareCopy {
     static func takeDownTitle(_ kind: TemplateKind) -> String {
-        kind == .agent ? L("Take Down Template") : L("Take Down Workflow")
+        switch kind {
+        case .agent: return L("Take Down Template")
+        case .workflow: return L("Take Down Workflow")
+        case .theme: return L("Take Down Theme")
+        }
     }
 
     static func unpublishMessage(_ name: String) -> String {
@@ -229,6 +233,7 @@ enum WorkflowCardFacts {
 
     static func template(_ template: Template) -> [String] {
         if template.kind == .agent { return agentTemplate(template) }
+        if let document = template.themeDocument { return ThemeStoreCopy.facts(document) }
         let secrets = template.requirements.secrets.count
         return [
             steps(template.workflow ?? WorkflowDefinition()),

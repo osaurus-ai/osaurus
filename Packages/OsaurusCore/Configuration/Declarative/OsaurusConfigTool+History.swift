@@ -216,6 +216,7 @@ extension OsaurusConfigTool {
         return await applyDocument(
             document, prune: prune, basedOn: nil, autoNamed: nil,
             caller: .configurator(sessionId: ChatExecutionContext.currentSessionId ?? ""),
+            quickActions: .exact,
             requestText: "Revert to \(target)\(scope)",
             leadingNotes: ["Reverting to \(target)\(scope)."])
     }

@@ -122,7 +122,8 @@ final class SyncAgentDirectory: ObservableObject {
             description: description.isEmpty ? nil : description,
             avatar: agent.avatar,
             isDefault: isDefault ? true : nil,
-            model: model
+            model: model,
+            modelLocked: AgentManager.lockedModel(of: agent) == nil ? nil : true
         )
     }
 

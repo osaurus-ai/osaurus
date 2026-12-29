@@ -105,15 +105,6 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
         isOpenWorldRemote: Bool = false
     ) -> Self {
         let hasCatalogToggle = options.contains { $0.id == "disableThinking" }
-        if isLocal {
-            return Self(
-                modelID: modelID,
-                efforts: efforts,
-                supportsThinking: localCapability.isToggleableThinking,
-                thinkingControlIsCanonical: hasCatalogToggle,
-                allowsUnadvertisedEffort: false
-            )
-        }
         let staticEfforts: ModelReasoningCapabilities? = {
             guard let opt = options.first(where: { $0.id == "reasoningEffort" }),
                 case .segmented(let segments) = opt.kind, !segments.isEmpty
@@ -124,6 +115,15 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
                 defaultLevelId: defaultId
             )
         }()
+        if isLocal {
+            return Self(
+                modelID: modelID,
+                efforts: efforts ?? staticEfforts,
+                supportsThinking: localCapability.isToggleableThinking,
+                thinkingControlIsCanonical: hasCatalogToggle,
+                allowsUnadvertisedEffort: false
+            )
+        }
         let resolvedEfforts = efforts ?? staticEfforts
         let remoteSupportsThinking: Bool
         if let ollamaCapabilities {
@@ -187,7 +187,7 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
     private func accepts(effort: String) -> Bool {
         let normalized = effort.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return efforts?.levels.contains(where: { $0.id == effort || $0.id == normalized }) == true
-            || (normalized == "off" && efforts?.levels.contains(where: { $0.id == "none" }) == true)
+            || (Self.isOffEffort(normalized) && efforts?.levels.contains(where: { $0.id == "none" }) == true)
             || (allowsUnadvertisedEffort && Self.standardOpenWorldEffortIds.contains(normalized))
     }
 

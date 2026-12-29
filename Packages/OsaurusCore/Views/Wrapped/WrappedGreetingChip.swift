@@ -62,26 +62,51 @@ struct WrappedGreetingChip: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
+    @State private var isCloseHovered = false
+    /// Review year closed with the X; hides the chip and chat snow that year.
+    @AppStorage(WrappedWindow.dismissedYearKey) private var dismissedYear = 0
+    private var isDismissed: Bool { WrappedWindow.isDismissed(year: dismissedYear) }
 
     var body: some View {
         Group {
-            if WrappedWindow.isInSeason && availability.isEligible {
-                Button {
-                    WrappedWindow.show()
-                } label: {
-                    WrappedFestiveChipLabel(
-                        title: String(format: L("Your %@ Wrapped"), String(WrappedWindow.reviewYear)),
-                        isHovered: isHovered,
-                        animates: !reduceMotion
-                    )
+            if WrappedWindow.isInSeason && availability.isEligible && !isDismissed {
+                HStack(spacing: 6) {
+                    Button {
+                        WrappedWindow.show()
+                    } label: {
+                        WrappedFestiveChipLabel(
+                            title: String(format: L("Your %@ Wrapped"), String(WrappedWindow.reviewYear)),
+                            isHovered: isHovered,
+                            animates: !reduceMotion
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .pointingHandCursor()
+                    .onHover { isHovered = $0 }
+
+                    Button {
+                        dismissedYear = WrappedWindow.reviewYear
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(theme.text.secondary)
+                            .frame(width: 20, height: 20)
+                            .background(
+                                Circle().fill(theme.text.secondary.opacity(isCloseHovered ? 0.18 : 0.1))
+                            )
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .pointingHandCursor()
+                    .onHover { isCloseHovered = $0 }
+                    .help(L("Hide Wrapped"))
+                    .accessibilityLabel(L("Hide Wrapped"))
                 }
-                .buttonStyle(.plain)
-                .pointingHandCursor()
-                .onHover { isHovered = $0 }
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
         }
         .animation(theme.motion.springAnimation, value: availability.isEligible)
+        .animation(theme.motion.springAnimation, value: isDismissed)
     }
 }
 

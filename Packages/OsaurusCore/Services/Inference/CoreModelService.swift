@@ -727,10 +727,15 @@ public actor CoreModelService {
         let applyFirstTokenDeadline = role == .primaryWithFallback
         var lastError: Error?
         for attempt in 0 ..< attempts {
+            let attemptParams: GenerationParameters = {
+                var copy = params
+                copy.activityID = UUID()
+                return copy
+            }()
             do {
                 let result = try await withTimeout(seconds: timeout) {
                     try await self.executeModelCall(
-                        model: model, messages: messages, params: params, intent: intent,
+                        model: model, messages: messages, params: attemptParams, intent: intent,
                         applyFirstTokenDeadline: applyFirstTokenDeadline, activity: activity)
                 }
                 if role != .fallback { clearBreakerState() }

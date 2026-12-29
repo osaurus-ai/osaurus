@@ -202,7 +202,7 @@ private struct MenuBarHeader: View {
     private var serverState: some View {
         switch server.serverHealth {
         case .running:
-            StatusChip(L("Running"), tone: .success, showsDot: true)
+            StatusChip(L("Server On"), tone: .success, showsDot: true)
         case .starting:
             StatusChip(L("Starting"), tone: .warning, showsDot: true, pulses: true)
         case .restarting:
@@ -210,7 +210,7 @@ private struct MenuBarHeader: View {
         case .stopping:
             StatusChip(L("Stopping"), tone: .warning, showsDot: true, pulses: true)
         case .stopped:
-            StatusChip(L("Stopped"), tone: .neutral, showsDot: true)
+            StatusChip(L("Server Off"), tone: .neutral, showsDot: true)
         case .error:
             SettingsButton(.destructive, "Retry", icon: "arrow.clockwise", size: .compact, action: onRetry)
                 .localizedHelp("Retry starting the server")
@@ -222,6 +222,11 @@ private struct MenuBarHeader: View {
         Button(L("Open Osaurus")) { AppDelegate.shared?.showChatWindowFromMenuBar() }
         Button(L("Copy Server URL")) { copyURL() }
             .disabled(!server.isRunning)
+        if server.serverHealth == .running {
+            Button(L("Turn Server Off")) { Task { await server.stopServer() } }
+        } else if server.serverHealth == .stopped {
+            Button(L("Turn Server On")) { Task { await server.startServer() } }
+        }
         Button(L("Documentation")) {
             if let url = URL(string: "https://docs.osaurus.ai/") {
                 // Async variant avoids a synchronous LaunchServices XPC
@@ -235,7 +240,7 @@ private struct MenuBarHeader: View {
 
     private var statusLine: String {
         switch server.serverHealth {
-        case .stopped: return L("Run LLMs locally")
+        case .stopped: return L("Server is off")
         case .starting: return L("Starting...")
         case .running: return L("Running on port \(String(server.port))")
         case .restarting: return L("Restarting...")

@@ -2666,8 +2666,8 @@ extension AppDelegate {
     /// `osaurus://<addr>?pair=<base64url(invite)>` — incoming agent share link.
     /// `osaurus://plugins-install?tool=<plugin_id>` — open Plugins tab on a plugin's detail page.
     /// `osaurus://themes-install?hash=<sha256>` — retired theme share link; opens General → Themes.
-    /// `osaurus://templates-import?url=<registry template URL>` — download a workflow from the
-    /// store registry (no other host) and open its import review.
+    /// `osaurus://templates-import?url=<registry template URL>` — download a workflow, agent
+    /// template or theme from the store registry (no other host) and open its import review.
     /// `osaurus://home` — Home: what needs you, and what your workflows did.
     /// `osaurus://spaces/<id>` — one of the person's Spaces (Home when it is gone).
     /// `osaurus://workflows[/<tab>[/<workspace id>]]` — the Workflows window on a tab

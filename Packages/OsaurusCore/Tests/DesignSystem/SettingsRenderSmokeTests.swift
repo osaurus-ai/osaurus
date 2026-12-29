@@ -132,4 +132,19 @@ struct SettingsRenderSmokeTests {
             try await check("insights") { InsightsView() }
         }
     }
+
+    /// The Server overview, every settings tab, and the pages beside them.
+    @Test func serverPages() async throws {
+        try await StoragePathsTestLock.shared.run {
+            defer { for handle in OsaurusDatabaseHandle.allOpenHandles { handle.closer() } }
+            try await check("server") { ServerView() }
+            for tab in ServerSettingsTab.allCases {
+                try await check("server-\(tab.page.rawValue)-\(tab.rawValue)") {
+                    ServerView(selection: tab.page, settingsTab: tab)
+                }
+            }
+            try await check("server-models") { ServerView(selection: .models) }
+            try await check("server-api") { ServerView(selection: .apiReference) }
+        }
+    }
 }

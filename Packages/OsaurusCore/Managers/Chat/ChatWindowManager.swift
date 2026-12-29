@@ -766,6 +766,19 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         state.switchToWorkspaceAgent(address: address, workspaceId: workspaceId)
     }
 
+    /// A fresh chat with `agentId` in the last-focused window, its message
+    /// field holding `input`, unsent. Opens a window when there is none.
+    func openDraftChat(agentId: UUID, input: String) {
+        let targetId = lastFocusedWindowId.flatMap { windowStates[$0] == nil ? nil : $0 } ?? windowStates.keys.first
+        if let targetId, let state = windowStates[targetId] {
+            showWindow(id: targetId)
+            state.openDraft(agentId: agentId, input: input)
+        } else {
+            let id = createWindow(agentId: agentId)
+            windowStates[id]?.session.input = input
+        }
+    }
+
     /// Open (or focus) a chat window on one of THIS Mac's agents (used by
     /// Settings ▸ Workspaces "Chat" on an own shared agent).
     public func openChat(withAgentId agentId: UUID) {
@@ -950,10 +963,18 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     }
 
     /// Session IDs of the currently selected conversation in each open interactive
-    /// chat window. Hibernated or inactive tabs are excluded so closed/background
-    /// conversations remain reclaimable when the SSD cache fills.
+    /// chat window PLUS any live tab currently streaming a reply (so switching tabs
+    /// mid-turn never removes SSD cache protection while write-behind saves are finishing).
     func activeInteractiveSessionIds() -> Set<String> {
-        Set(windowStates.values.compactMap { $0.session.sessionId?.uuidString })
+        var ids = Set(windowStates.values.compactMap { $0.session.sessionId?.uuidString })
+        for state in windowStates.values {
+            for tabSession in state.liveTabSessions where tabSession.isStreaming {
+                if let id = tabSession.sessionId?.uuidString {
+                    ids.insert(id)
+                }
+            }
+        }
+        return ids
     }
 
     /// Syncs the active interactive main-chat session IDs into vMLX's disk-cache

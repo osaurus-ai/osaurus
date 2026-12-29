@@ -253,7 +253,13 @@ struct AgentGenerationSettingsEditor: View {
     private var speculationControls: some View {
         if let choices, choices.modelID == modelID {
             if let status = choices.speculation, status.speculationAvailable {
-                rowLabel("Speculative Decoding", "Off uses ordinary decoding. On requests adaptive drafting without changing sampling.")
+                let specTitle = status.speculationMethodBadge.map {
+                    "\(L("Speculative Decoding")) (\($0))"
+                } ?? L("Speculative Decoding")
+                rowLabel(
+                    specTitle,
+                    "Off uses ordinary decoding. On requests adaptive drafting without changing sampling."
+                )
                 AssignedBaseSegmentedPicker(
                     selection: $draft.speculation,
                     options: [.init("inherit", "Inherit"), .init("off", "Off (AR)")]
@@ -337,7 +343,7 @@ struct AgentGenerationSettingsEditor: View {
                     .settingsLandingAnchor("agents.generation.reasoningEffort")
                     if !draft.reasoningEffort.isEmpty,
                         !capabilities.levels.contains(where: { $0.id == draft.reasoningEffort }),
-                        !(draft.reasoningEffort.lowercased() == "off"
+                        !(AgentGenerationReasoningChoices.isOffEffort(draft.reasoningEffort)
                             && capabilities.levels.contains(where: { $0.id == "none" }))
                     {
                         unsupportedReasoning
@@ -569,7 +575,7 @@ struct AgentGenerationSettingsEditor: View {
         }
         if isLocal, let resolvedKVCap, resolvedKVCap > 0, requestedCap > resolvedKVCap {
             notes.append(
-                "Exceeds the current RAM-safe KV retention limit (\(resolvedKVCap.formatted()) tokens). Raising KV Retention Override in Server → Settings → Cache uses more unified memory."
+                "Exceeds the current RAM-safe KV retention limit (\(resolvedKVCap.formatted()) tokens). Raising KV Retention Override in Server → Performance → Cache uses more unified memory."
             )
         }
         return notes.isEmpty ? nil : notes.joined(separator: " ")

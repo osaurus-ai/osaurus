@@ -527,7 +527,7 @@ HStack(spacing: theme.space.s8) {
         @State private var previewKeyError: String?
         private var nativeSheet: some View {
             VStack(alignment: .leading, spacing: theme.space.s12) {
-                Text("Server → Access Keys → Generate Access Key").font(SettingsFont.sectionTitle)
+                Text("Server → Network & Access → Access Keys → Generate Access Key").font(SettingsFont.sectionTitle)
                 Text("Actual AccessKeyGeneratorSheet. This preview cannot generate or save a key. Fields and buttons use their shared base styles.").font(SettingsFont.caption)
                 AccessKeyGeneratorSheet(theme: theme, label: $sampleSheetText,
                     expiration: $previewExpiration, isGenerating: $previewGenerating,
@@ -636,6 +636,7 @@ HStack(spacing: theme.space.s8) {
         private var nativeTabs: some View {
             SettingsSection(title: "Tabs and counts", layout: .plain, verbatimTitle: true) {
                 AnimatedTabSelector(selection: $tab, counts: [.overview: 3, .details: 7], badges: [.history: 2])
+                AnimatedTabSelector(selection: $tab, marked: [.details])
             }
         }
         private var remainingTableVariants: some View {
@@ -1214,6 +1215,15 @@ HStack(spacing: theme.space.s8) {
                     placeholder: "value",
                     help: "Label, help, and field in one row."
                 )
+                SettingsGroup {
+                    SettingsTextFieldRow(
+                        label: "Inline text field",
+                        text: .constant(""),
+                        placeholder: "Unlimited",
+                        help: "Short values sit trailing, like a stepper.",
+                        inline: true
+                    )
+                }
             }
         }
 

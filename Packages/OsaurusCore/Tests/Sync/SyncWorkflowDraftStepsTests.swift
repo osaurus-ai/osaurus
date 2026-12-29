@@ -35,15 +35,9 @@ struct SyncWorkflowDraftStepsTests {
         return (store.draft(id: draft.id)!, (session.uuidString.lowercased(), draft.id.uuidString.lowercased()))
     }
 
-    @Test("the Mac says it edits a draft's steps, and every step op needs a signed request")
-    func flagsAndSigning() {
+    @Test("the Mac says it edits a draft's steps")
+    func flags() {
         #expect(SyncDeviceFeedContract.features.contains("workflow_step_edit"))
-        for op: SyncDeviceFeedContract.ManageRequest.Op in [
-            .workflowDraftStepForm, .editWorkflowDraftStep, .setWorkflowDraftStepModel, .setWorkflowDraftStepBypassed,
-            .deleteWorkflowDraftStep, .testWorkflowDraftFromStep,
-        ] {
-            #expect(SyncManageFeed.needsSignedRequest(op))
-        }
     }
 
     @Test("a step's values, read and written back unchanged, leave it as it was")

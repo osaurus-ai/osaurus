@@ -17,8 +17,8 @@ public struct ServeCommand: Command {
         Starts the Osaurus server, launching the app if it is not running.
 
           --port N        Listen on port N (1-65535) and save it.
-          --expose        Turn on Expose to Network (other devices on your LAN can connect).
-          --no-expose     Turn off Expose to Network (this Mac only).
+          --expose        Set Who Can Connect to Your Network (other devices on your LAN can connect).
+          --no-expose     Set Who Can Connect to This Mac Only.
           --yes, -y       Skip the confirmation for --expose.
           --supervise     Keep the server running; relaunch the app when it quits.
           --interval S    Seconds between supervise checks (default 15).

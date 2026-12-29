@@ -87,20 +87,21 @@ struct HTTPBodySizeLimitTests {
 
 @Suite("Retired LAN pairing routes")
 struct RetiredPairRoutesTests {
-    private func response(_ method: String, _ path: String, body: Data? = nil, on server: BodyLimitTestServer)
-        async throws -> (status: Int, body: String)
-    {
+    private func response(
+        _ method: String, _ path: String, body: Data? = nil, asApp: Bool = false, on server: BodyLimitTestServer
+    ) async throws -> (status: Int, body: String) {
         var request = URLRequest(url: URL(string: "http://\(server.host):\(server.port)\(path)")!)
         request.httpMethod = method
         request.httpBody = body
+        if asApp { request.presentOsaurusAppToken() }
         let (data, resp) = try await URLSession.shared.data(for: request)
         return ((resp as? HTTPURLResponse)?.statusCode ?? -1, String(decoding: data, as: UTF8.self))
     }
 
-    private func status(_ method: String, _ path: String, body: Data? = nil, on server: BodyLimitTestServer)
-        async throws -> Int
-    {
-        try await response(method, path, body: body, on: server).status
+    private func status(
+        _ method: String, _ path: String, body: Data? = nil, asApp: Bool = false, on server: BodyLimitTestServer
+    ) async throws -> Int {
+        try await response(method, path, body: body, asApp: asApp, on: server).status
     }
 
     @Test
@@ -108,36 +109,28 @@ struct RetiredPairRoutesTests {
         let server = try await startBodyLimitServer(config: .default, trustLoopback: true)
         defer { Task { await server.shutdown() } }
 
-        #expect(try await status("GET", "/pair/challenge", on: server) == 404)
-        #expect(try await status("POST", "/pair", body: Data("{}".utf8), on: server) == 404)
+        #expect(try await status("GET", "/pair/challenge", asApp: true, on: server) == 404)
+        #expect(try await status("POST", "/pair", body: Data("{}".utf8), asApp: true, on: server) == 404)
     }
 
-    /// Once an iPhone joined Sync, an older iPhone app calling them without a
-    /// key is told to update, before the auth gate.
+    /// An older iPhone app calling the 6-digit pairing is told to update,
+    /// before the auth gate, whether or not this Mac ever paired a phone.
     @Test
-    func olderIPhoneAppsAreToldToUpdateOnceRetired() async throws {
-        let server = try await startBodyLimitServer(config: .default, trustLoopback: false, pairingRetired: true)
-        defer { Task { await server.shutdown() } }
+    func olderIPhoneAppsAreToldToUpdate() async throws {
+        for trustLoopback in [false, true] {
+            let server = try await startBodyLimitServer(config: .default, trustLoopback: trustLoopback)
+            defer { Task { await server.shutdown() } }
 
-        for (method, path) in [("GET", "/pair/hello"), ("POST", "/pair/code"), ("POST", "/pair/confirm"), ("POST", "/pair/unpair")] {
-            let reply = try await response(method, path, body: method == "POST" ? Data("{}".utf8) : nil, on: server)
-            #expect(reply.status == 410, "\(path)")
-            #expect(reply.body.contains(#""error":"update_required""#), "\(path)")
+            for (method, path) in [
+                ("GET", "/pair/hello"), ("POST", "/pair/code"), ("POST", "/pair/confirm"), ("POST", "/pair/unpair"),
+            ] {
+                let reply = try await response(
+                    method, path, body: method == "POST" ? Data("{}".utf8) : nil, on: server
+                )
+                #expect(reply.status == 410, "\(path)")
+                #expect(reply.body.contains(#""error":"update_required""#), "\(path)")
+            }
         }
-    }
-
-    /// Until then the 6-digit pairing works as on upstream main: the pairing
-    /// steps are public and unpairing needs the phone's key.
-    @Test
-    func theSixDigitPairingAnswersUntilRetired() async throws {
-        let server = try await startBodyLimitServer(config: .default, trustLoopback: false, pairingRetired: false)
-        defer { Task { await server.shutdown() } }
-
-        for path in ["/pair/code", "/pair/confirm"] {
-            let reply = try await response("POST", path, body: Data("{}".utf8), on: server)
-            #expect(reply.status != 410 && reply.status != 401 && reply.status != 404, "\(path): \(reply.status)")
-        }
-        #expect(try await status("POST", "/pair/unpair", body: Data("{}".utf8), on: server) == 401)
     }
 }
 
@@ -161,8 +154,7 @@ private struct BodyLimitTestServer {
 
 private func startBodyLimitServer(
     config: ServerConfiguration,
-    trustLoopback: Bool = false,
-    pairingRetired: Bool = true
+    trustLoopback: Bool = false
 ) async throws -> BodyLimitTestServer {
     let lease = await HTTPServerTestLock.shared.acquire()
     let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
@@ -179,8 +171,7 @@ private func startBodyLimitServer(
                             eventLoop: channel.eventLoop,
                             // trustLoopback false so the auth gate would normally
                             // run — proves the size guard fires *before* it.
-                            trustLoopback: trustLoopback,
-                            pairingRetiredProvider: { pairingRetired }
+                            trustLoopback: trustLoopback
                         )
                     )
                 }

@@ -11,8 +11,7 @@
 import AppKit
 import SwiftUI
 
-/// Persisted opt-out for the pre-import guide. Unlike the delete
-/// confirmation's session-scoped skip, this survives relaunches: once a
+/// Persisted opt-out for the pre-import guide. Survives relaunches: once a
 /// user knows how to export, the guide is pure friction.
 @MainActor
 final class ImportGuidePreference: ObservableObject {

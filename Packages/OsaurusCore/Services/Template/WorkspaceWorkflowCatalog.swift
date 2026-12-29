@@ -108,7 +108,7 @@ final class WorkspaceWorkflowCatalog: ObservableObject {
         let task = Task { @MainActor in
             async let hosted = fetchHosted(workspaceID)
             do {
-                let listings = try await fetchListings(workspaceID)
+                let listings = try await fetchListings(workspaceID).filter { $0.kind != .theme }
                 entries[workspaceID] = Entry(
                     listings: listings, hosted: await hosted, state: .loaded, fetchedAt: now())
             } catch {

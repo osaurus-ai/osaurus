@@ -24,7 +24,7 @@ enum OsaurusCloudEncryptedUpgrade {
     }
 
     /// Where stored model ids live: the Orchestrator, the Architect, the
-    /// Configurator, custom agents whose model is not locked, the seed model
+    /// Configurator, the last-used model of custom agents with none set, the seed model
     /// for new agents, and the core and compaction models.
     struct Store {
         var slots: @MainActor () -> [Slot]
@@ -42,9 +42,9 @@ enum OsaurusCloudEncryptedUpgrade {
                         ConfiguratorConfigurationStore.update { $0.model = model }
                     },
                 ]
-                for agent in AgentManager.shared.agents where !agent.isBuiltIn && agent.modelLocked != true {
+                for agent in AgentManager.shared.agents where !agent.isBuiltIn && agent.defaultModel == nil {
                     let id = agent.id
-                    slots.append(Slot(model: agent.defaultModel) { AgentManager.shared.updateDefaultModel(for: id, model: $0) })
+                    slots.append(Slot(model: agent.lastUsedModel) { AgentManager.shared.updateLastUsedModel(for: id, model: $0) })
                 }
                 let chat = ChatConfigurationStore.load()
                 slots.append(
