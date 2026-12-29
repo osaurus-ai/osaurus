@@ -596,7 +596,7 @@ public enum AgentModeStress {
                                 id: fact.id, kind: fact.kind, exchange: exchange, text: fact.text, literals: fact.literals),
                             in: folds)
                     }
-                }, unpacks: [], foldInputTokens: home.foldInputTokens, foldOutputTokens: home.foldOutputTokens)
+                }, unpacks: [], foldInputTokens: home.foldInputTokens, foldOutputTokens: home.foldOutputTokens, foldReading: home.foldReading)
             try output.emit(row)
         }
     }

@@ -31,7 +31,8 @@ struct TopicFold: Codable, Sendable, Equatable, Identifiable {
     /// The short handle the Orchestrator reads and names, counted per
     /// conversation: `F1`, `F2`.
     let number: Int
-    /// Several folds can share a topic.
+    /// Folds a direct pass writes can share a topic; the background pass joins
+    /// them.
     let topicID: UUID
     let title: String
     /// One line, for the title depth.
@@ -45,6 +46,9 @@ struct TopicFold: Codable, Sendable, Equatable, Identifiable {
     let coveredTurnIDs: [UUID]
     let createdInPass: Int
     var depth: FoldDepth = .summary
+    /// What earlier calls wrote about the topic, oldest first; the fields
+    /// above are the newest. Nil for a fold that was never joined.
+    var earlier: [FoldPiece]?
 
     var handle: String { "F\(number)" }
 
@@ -59,13 +63,7 @@ struct TopicFold: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// Summary, decisions, open items, and references.
-    var details: String {
-        func list(_ heading: String, _ items: [String]) -> String {
-            items.isEmpty ? "" : "\n\(heading):\n" + items.map { "- " + $0 }.joined(separator: "\n")
-        }
-        return summary + list("Decided", decisions) + list("Open", openItems)
-            + list("Refers to", references.map { "\($0.kind.rawValue): \($0.label)" })
-    }
+    var details: String { Self.render(earlier ?? [], newest: newestPiece) }
 }
 
 /// One line that stands in for a long tool result while its turn stays.
@@ -91,6 +89,8 @@ struct FoldPassRecord: Codable, Sendable, Equatable {
     let tokensBefore: Int
     var tokensAfter: Int
     var folds: [Int] = []
+    /// What the fold calls wrote for them, when they were joined by topic.
+    var pieces: Int?
     var resultFolds: [Int] = []
     var droppedUnpacks = 0
     /// Older stubs this pass had to shorten.

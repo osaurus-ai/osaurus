@@ -51,6 +51,9 @@ struct FoldConfig: Codable, Sendable, Equatable {
     /// leaves the prompt.
     var titleAfterPasses: Int
     var outOfContextAfterPasses: Int
+    /// How long the stub of a joined fold may be before its older pieces are
+    /// shortened, then left out.
+    var joinedStubCharacters: Int
     /// Least similarity between a user message and a folded topic for the
     /// host to attach that topic's summary.
     var unpackMinSimilarity: Double

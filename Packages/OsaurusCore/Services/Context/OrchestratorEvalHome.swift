@@ -41,6 +41,8 @@ public final class OrchestratorEvalHome {
         public let decisions: [String]
         public let openItems: [String]
         public let pass: Int
+        /// Fold calls that wrote about it.
+        public let pieces: Int?
     }
 
     public struct PassView: Sendable, Codable {
@@ -49,6 +51,7 @@ public final class OrchestratorEvalHome {
         public let tokensBefore: Int
         public let tokensAfter: Int
         public let folds: Int
+        public let pieces: Int?
         public let resultFolds: Int
         public let droppedUnpacks: Int
         public let shortenedStubs: Int
@@ -205,6 +208,8 @@ public final class OrchestratorEvalHome {
     /// Estimated tokens the fold model read and wrote.
     public var foldInputTokens: Int { meter?.input ?? 0 }
     public var foldOutputTokens: Int { meter?.output ?? 0 }
+    /// Where the read tokens went.
+    public var foldReading: FoldReading? { meter?.reading }
 
     // MARK: Turns
 
@@ -228,7 +233,7 @@ public final class OrchestratorEvalHome {
         conversation.state.passes.map {
             PassView(
                 number: $0.number, trigger: $0.trigger.rawValue, tokensBefore: $0.tokensBefore, tokensAfter: $0.tokensAfter,
-                folds: $0.folds.count, resultFolds: $0.resultFolds.count, droppedUnpacks: $0.droppedUnpacks,
+                folds: $0.folds.count, pieces: $0.pieces, resultFolds: $0.resultFolds.count, droppedUnpacks: $0.droppedUnpacks,
                 shortenedStubs: $0.shortenedStubs,
                 earliestChangedByte: $0.earliestChangedByte, tokensReevaluated: $0.tokensReevaluated, seconds: $0.seconds,
                 waitedSeconds: $0.waitedSeconds, isPrepared: $0.isPrepared, cancelledCalls: $0.cancelledCalls,
@@ -241,14 +246,26 @@ public final class OrchestratorEvalHome {
         return conversation.state.folds.map { fold in
             let covered = Set(fold.coveredTurnIDs)
             return FoldView(
-                handle: fold.handle, topic: fold.topicID, title: fold.title, stub: fold.stub, details: fold.details,
+                handle: fold.handle, topic: fold.topicID, title: fold.title, stub: fold.stub, details: fold.fullDetails,
                 turns: FoldReader.parts(
                     conversation.turns.filter { covered.contains($0.id) }, limit: conversation.budget.config.readMaxCharacters
                 ).joined(),
                 exchanges: exchanges.indices.filter { exchanges[$0].ids.contains(where: covered.contains) },
-                decisions: fold.decisions, openItems: fold.openItems, pass: fold.createdInPass)
+                decisions: fold.pieces.flatMap(\.decisions), openItems: fold.pieces.flatMap(\.openItems),
+                pass: fold.createdInPass, pieces: fold.pieces.count)
         }
     }
+}
+
+/// Estimated tokens fold calls read, each counted once: calls a message
+/// stopped, calls that failed, and in the rest the repeated list of topics.
+public struct FoldReading: Codable, Sendable {
+    public var calls = 0
+    public var stoppedCalls = 0
+    public var stoppedTokens = 0
+    public var failedTokens = 0
+    public var topicListTokens = 0
+    public var otherTokens = 0
 }
 
 /// Counts what fold calls cost; they don't pass the step observer.
@@ -256,16 +273,37 @@ final class FoldCallMeter: FoldWriter, @unchecked Sendable {
     private let writer: any FoldWriter
     private let lock = NSLock()
     private var counts = (input: 0, output: 0)
+    private var split = FoldReading()
 
     init(writer: any FoldWriter) { self.writer = writer }
 
     var input: Int { lock.withLock { counts.input } }
     var output: Int { lock.withLock { counts.output } }
+    var reading: FoldReading { lock.withLock { split } }
 
     func write(_ request: FoldRequest, config: FoldConfig) async throws -> String {
         let sent = ContextBudgetManager.estimateTokens(for: FoldRequest.systemPrompt + request.prompt)
-        lock.withLock { counts.input += sent }
-        let reply = try await writer.write(request, config: config)
+        let list = ContextBudgetManager.estimateTokens(for: request.topicList)
+        lock.withLock {
+            counts.input += sent
+            split.calls += 1
+        }
+        let reply: String
+        do { reply = try await writer.write(request, config: config) } catch {
+            lock.withLock {
+                if Task.isCancelled {
+                    split.stoppedCalls += 1
+                    split.stoppedTokens += sent
+                } else {
+                    split.failedTokens += sent
+                }
+            }
+            throw error
+        }
+        lock.withLock {
+            split.topicListTokens += list
+            split.otherTokens += sent - list
+        }
         lock.withLock { counts.output += ContextBudgetManager.estimateTokens(for: reply) }
         return reply
     }

@@ -38,6 +38,9 @@ final class BackgroundFold {
 
     init(conversation: HomeConversation, pass: FoldPass) {
         self.conversation = conversation
+        // Its calls are short, so a topic is written in many pieces.
+        var pass = pass
+        pass.joinsTopics = true
         self.pass = pass
     }
 
@@ -98,6 +101,12 @@ final class BackgroundFold {
         let isDue = conversation.historyTokens >= conversation.budget.idleWaterTokens
         let record = isDue ? apply(trigger: .idle, now: now) : nil
         return FoldPass.idleRebuild(conversation) || record != nil
+    }
+
+    /// Drops what is being prepared. What was applied stays.
+    func stop() {
+        work?.cancel()
+        discard()
     }
 
     // MARK: Work

@@ -96,6 +96,17 @@ final class HomeConversation {
         }
     }
 
+    /// Takes the chat's turns in place of the ones here. `existing` are all
+    /// its turns, sent or not: a fold with a turn that is gone, because the
+    /// user deleted or edited it, goes too.
+    func replaceTurns(_ next: [HomeTurn], existing: Set<UUID>) {
+        turns = next
+        var kept = state
+        kept.folds.removeAll { !existing.isSuperset(of: $0.coveredTurnIDs) }
+        kept.resultFolds.removeAll { !existing.contains($0.turnID) }
+        if kept != state { _ = apply(kept) }
+    }
+
     @discardableResult
     private func append(_ turn: HomeTurn) -> UUID {
         turns.append(turn)
@@ -107,7 +118,7 @@ final class HomeConversation {
     func release(_ turnID: UUID) { holds[turnID] = nil }
 
     /// The turns from each user message up to the next.
-    struct Exchange {
+    nonisolated struct Exchange {
         let turns: [HomeTurn]
         var ids: [UUID] { turns.map(\.id) }
     }
@@ -162,6 +173,8 @@ final class HomeConversation {
         switch turn.kind {
         case .user:
             let unpacked = dropsUnpacked ? nil : turn.unpacked
+            // A message with media is sent as it is, as in any chat.
+            guard turn.message.contentParts == nil else { return turn.message }
             guard turn.prefix != nil || unpacked != nil else { return turn.message }
             return ChatMessage(
                 role: "user", content: userContent(turn.message.content ?? "", prefix: turn.prefix, unpacked: unpacked))

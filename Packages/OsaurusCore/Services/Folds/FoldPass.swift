@@ -19,6 +19,8 @@ private let foldLogger = Logger(subsystem: "ai.osaurus", category: "topic_folds"
 struct FoldPass {
     let writer: any FoldWriter
     let episodes: (any FoldEpisodeSink)?
+    /// One fold for each topic. The background pass sets it.
+    var joinsTopics = false
 
     /// Runs a pass if the history has reached the high-water mark. When the
     /// last pass left it there, another would likely end the same way, so the
@@ -61,13 +63,30 @@ struct FoldPass {
         var next: FoldState
         var record: FoldPassRecord
         var written: [Written] = []
+        /// Set when folds are joined by topic.
+        let joinedStubCharacters: Int?
         let started = ContinuousClock.now
 
         mutating func add(_ fold: TopicFold, exchanges: [HomeConversation.Exchange]) {
-            next.folds.append(fold)
-            record.folds.append(fold.number)
             let first = fold.coveredTurnIDs.first
-            if let turn = exchanges.lazy.flatMap(\.turns).first(where: { $0.id == first }) { written.append((fold, turn.at)) }
+            let at = exchanges.lazy.flatMap(\.turns).first(where: { $0.id == first })?.at
+            guard let joinedStubCharacters else {
+                next.folds.append(fold)
+                record.folds.append(fold.number)
+                if let at { written.append((fold, at)) }
+                return
+            }
+            let order = FoldPass.order(exchanges)
+            let number = next.folds.join(fold, order: order, stubCharacters: joinedStubCharacters)
+            if !record.folds.contains(number) { record.folds.append(number) }
+            record.pieces = (record.pieces ?? 0) + 1
+            // One episode for what this pass adds to a topic.
+            if let index = written.firstIndex(where: { $0.fold.topicID == fold.topicID }) {
+                written[index].fold = written[index].fold.joined(with: fold, order: order, stubCharacters: joinedStubCharacters)
+                if let at { written[index].at = min(written[index].at, at) }
+            } else if let at {
+                written.append((fold, at))
+            }
         }
     }
 
@@ -79,7 +98,9 @@ struct FoldPass {
         let unpacks = FoldPlanner.unpacks(conversation.exchanges, state: next)
         next.droppedUnpackTurnIDs.formUnion(unpacks)
         record.droppedUnpacks = unpacks.count
-        return Progress(next: next, record: record)
+        return Progress(
+            next: next, record: record,
+            joinedStubCharacters: joinsTopics ? conversation.budget.config.joinedStubCharacters : nil)
     }
 
     func run(_ conversation: HomeConversation, trigger: FoldPassRecord.Trigger, now: Date = Date()) async -> FoldPassRecord {
@@ -197,6 +218,11 @@ struct FoldPass {
         }
     }
 
+    /// Each turn's place in the transcript.
+    nonisolated static func order(_ exchanges: [HomeConversation.Exchange]) -> [UUID: Int] {
+        Dictionary(exchanges.flatMap(\.ids).enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
+    }
+
     static func resultFold(_ turn: HomeTurn, state: FoldState) -> ResultFold {
         ResultFold(
             number: (state.resultFolds.last?.number ?? 0) + 1, turnID: turn.id, tool: turn.tool ?? "tool",
@@ -252,10 +278,13 @@ struct MemoryFoldEpisodes: FoldEpisodeSink {
     var database = MemoryDatabase.shared
 
     static func episode(_ fold: TopicFold, conversation: UUID, agentId: String, model: String, at: Date) -> Episode {
-        Episode(
-            agentId: agentId, conversationId: conversation.uuidString, summary: fold.summary, topicsCSV: fold.title,
-            decisions: fold.decisions.joined(separator: "\n"), actionItems: fold.openItems.joined(separator: "\n"),
-            tokenCount: ContextBudgetManager.estimateTokens(for: fold.summary), model: model,
+        let pieces = fold.pieces
+        let summary = pieces.map(\.summary).joined(separator: "\n")
+        return Episode(
+            agentId: agentId, conversationId: conversation.uuidString, summary: summary, topicsCSV: fold.title,
+            decisions: pieces.flatMap(\.decisions).joined(separator: "\n"),
+            actionItems: pieces.flatMap(\.openItems).joined(separator: "\n"),
+            tokenCount: ContextBudgetManager.estimateTokens(for: summary), model: model,
             conversationAt: ISO8601DateFormatter().string(from: at))
     }
 

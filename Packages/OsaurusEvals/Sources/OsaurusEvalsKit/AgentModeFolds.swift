@@ -88,6 +88,7 @@ public struct AgentModeFoldRow: Codable, Sendable {
         /// Estimated tokens of the fold model's own calls.
         public let foldInputTokens: Int
         public let foldOutputTokens: Int
+        public var foldReading: FoldReading?
     }
 
     public let caseId: String

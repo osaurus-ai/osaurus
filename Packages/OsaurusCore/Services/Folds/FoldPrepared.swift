@@ -16,6 +16,8 @@ extension FoldPass {
         let base: FoldState
         /// `base` with the long results and the settled topics folded.
         fileprivate(set) var next: FoldState
+        /// What the model wrote, in order. `next` holds it joined by topic.
+        fileprivate(set) var folds: [TopicFold] = []
         /// Topics with open items or recent mentions, which fold last.
         fileprivate(set) var unsettled: [FoldDraft.Group] = []
         /// Exchanges the model has placed in a topic.
@@ -23,7 +25,6 @@ extension FoldPass {
         var problem: String?
 
         fileprivate var results: ArraySlice<ResultFold> { next.resultFolds.dropFirst(base.resultFolds.count) }
-        fileprivate var folds: ArraySlice<TopicFold> { next.folds.dropFirst(base.folds.count) }
         var hasFolds: Bool { !(results.isEmpty && folds.isEmpty && unsettled.isEmpty) }
     }
 
@@ -82,7 +83,14 @@ extension FoldPass {
         let groups = try await draft(piece, of: exchanges, state: prepared.next, budget: budget).groups
         var out = prepared
         for group in FoldPlanner.order(groups.filter(\.isSettled)) {
-            out.next.folds.append(Self.fold(group, exchanges: exchanges, state: out.next, pass: out.base.passes.count + 1))
+            let fold = Self.fold(group, exchanges: exchanges, state: out.next, pass: out.base.passes.count + 1)
+            out.folds.append(fold)
+            if joinsTopics {
+                _ = out.next.folds.join(
+                    fold, order: Self.order(exchanges), stubCharacters: budget.config.joinedStubCharacters)
+            } else {
+                out.next.folds.append(fold)
+            }
         }
         out.unsettled += groups.filter { !$0.isSettled }
         out.placed.formUnion(piece.map(\.index))

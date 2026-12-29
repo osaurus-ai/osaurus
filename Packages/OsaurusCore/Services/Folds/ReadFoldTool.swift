@@ -49,7 +49,13 @@ enum FoldReader {
         let state = conversation.state
         let turns: [HomeTurn]
         if let fold = state.folds.first(where: { $0.handle == handle }) {
-            if level == .summary { return FoldReadResult(text: fold.title + "\n" + fold.details, part: 1, parts: 1) }
+            if level == .summary {
+                let parts = Self.pieces(
+                    of: fold.title + "\n" + fold.fullDetails, limit: conversation.budget.config.readMaxCharacters)
+                let index = (part ?? 1) - 1
+                guard parts.indices.contains(index) else { throw ReadError.noSuchPart(parts.count) }
+                return FoldReadResult(text: parts[index], part: index + 1, parts: parts.count)
+            }
             let covered = Set(fold.coveredTurnIDs)
             turns = conversation.turns.filter { covered.contains($0.id) }
         } else if let result = state.resultFolds.first(where: { $0.handle == handle }) {
@@ -130,6 +136,16 @@ enum FoldReader {
         case .toolResult: return "Result of \(turn.tool ?? "a tool"): " + content
         case .notice: return nil
         }
+    }
+
+    private static func pieces(of text: String, limit: Int) -> [String] {
+        var parts: [String] = []
+        var rest = Substring(text)
+        repeat {
+            parts.append(String(rest.prefix(limit)))
+            rest = rest.dropFirst(limit)
+        } while !rest.isEmpty
+        return parts
     }
 
     /// The turns in pieces of at most `limit` characters, cut between turns
@@ -277,38 +293,79 @@ final class ReadFoldTool: OsaurusTool, @unchecked Sendable {
 protocol FoldRecallProvider: Sendable {
     /// Similarity per fold number; empty when there is no reading.
     func score(_ message: String, folds: [TopicFold]) async -> [Int: Double]
+    /// Indices of a long topic's pieces, the one to attach first in front.
+    func rank(_ message: String, pieces: [FoldPiece], of fold: TopicFold) async -> [Int]
+}
+
+extension FoldRecallProvider {
+    func rank(_ message: String, pieces: [FoldPiece], of fold: TopicFold) async -> [Int] { pieces.indices.reversed() }
 }
 
 struct EmbeddingFoldRecall: FoldRecallProvider {
     var embed: FoldReader.Embed = { try await EmbeddingService.shared.embed(texts: $0) }
 
+    /// A topic is as close as its closest piece.
     func score(_ message: String, folds: [TopicFold]) async -> [Int: Double] {
-        guard !folds.isEmpty,
-            let vectors = try? await embed([message] + folds.map { "\($0.title). \($0.line) \($0.summary)" }),
-            vectors.count == folds.count + 1
-        else { return [:] }
+        let pieces = folds.flatMap { fold in fold.pieces.map { (fold: fold, piece: $0) } }
+        guard let similarities = await similarities(message, pieces.map { Self.text($0.piece, of: $0.fold) }) else { return [:] }
         var scores: [Int: Double] = [:]
-        for (fold, vector) in zip(folds, vectors.dropFirst()) {
-            scores[fold.number] = LocalEmbeddingCapabilityRanker.cosine(vectors[0], vector)
+        for (entry, similarity) in zip(pieces, similarities) {
+            guard let similarity else { continue }
+            scores[entry.fold.number] = max(scores[entry.fold.number] ?? -1, similarity)
         }
         return scores
+    }
+
+    func rank(_ message: String, pieces: [FoldPiece], of fold: TopicFold) async -> [Int] {
+        guard let similarities = await similarities(message, pieces.map { Self.text($0, of: fold) }) else {
+            return pieces.indices.reversed()
+        }
+        return pieces.indices.sorted { (similarities[$0] ?? -1, $0) > (similarities[$1] ?? -1, $1) }
+    }
+
+    private static func text(_ piece: FoldPiece, of fold: TopicFold) -> String {
+        "\(fold.title). \(piece.line) \(piece.summary)"
+    }
+
+    private func similarities(_ message: String, _ texts: [String]) async -> [Double?]? {
+        guard !texts.isEmpty, let vectors = try? await embed([message] + texts), vectors.count == texts.count + 1 else {
+            return nil
+        }
+        return vectors.dropFirst().map { LocalEmbeddingCapabilityRanker.cosine(vectors[0], $0) }
     }
 }
 
 @MainActor
 enum FoldUnpacker {
-    /// The block to freeze into a user turn: the closest fold's summary, if
-    /// it is close enough and not already in the prompt in full.
+    /// The block to freeze into a user turn: what was written about
+    /// the closest topic, if it is close enough and not already in the prompt
+    /// in full.
     static func block(
         for message: String, in conversation: HomeConversation, recall: any FoldRecallProvider
     ) async -> (block: String?, scores: [Int: Double]) {
-        let hidden = conversation.state.folds.filter { $0.depth > .summary }
+        let hidden = conversation.state.folds.filter(\.isPartlyHidden)
         let scores = await recall.score(message, folds: hidden)
         guard let best = scores.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }),
             best.value >= conversation.budget.config.unpackMinSimilarity,
             let fold = conversation.state.fold(number: best.key)
         else { return (nil, scores) }
-        return ("[Earlier topic \(fold.handle) · \(fold.title)]\n\(fold.details)\n\(end)", scores)
+        let text = await details(of: fold, for: message, recall: recall, limit: conversation.budget.config.readMaxCharacters)
+        return ("[Earlier topic \(fold.handle) · \(fold.title)]\n\(text)\n\(end)", scores)
+    }
+
+    /// Everything written about the topic if it fits, or its closest pieces.
+    private static func details(
+        of fold: TopicFold, for message: String, recall: any FoldRecallProvider, limit: Int
+    ) async -> String {
+        let pieces = fold.pieces
+        if pieces.count == 1 || fold.fullDetails.count <= limit { return fold.fullDetails }
+        var taken: [Int] = []
+        for index in await recall.rank(message, pieces: pieces, of: fold) {
+            let next = (taken + [index]).sorted()
+            if !taken.isEmpty, TopicFold.render(all: next.map { pieces[$0] }).count > limit { break }
+            taken = next
+        }
+        return TopicFold.render(all: taken.map { pieces[$0] })
     }
 
     static let end = "[End of earlier topic]"

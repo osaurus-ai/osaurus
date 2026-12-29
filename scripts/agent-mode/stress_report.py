@@ -167,6 +167,31 @@ def pass_lines(talks):
     return lines + [f"- {n} x {text}" for text, n in problems.most_common()] + ([""] if problems else [])
 
 
+def topic_lines(talks):
+    """Folds and pieces per topic at the end, and where the fold model's
+    reading went."""
+    body, reading = [], []
+    for name, talk in talks:
+        per = Counter(f["topic"] for f in talk["folds"])
+        pieces = [f.get("pieces") or 1 for f in talk["folds"]]
+        in_prompt = [len(f["stub"]) for f in talk["folds"] if f.get("stub")]
+        body.append([name, len(per), len(talk["folds"]), f"{len(talk['folds']) / max(1, len(per)):.2f}", max(per.values(), default=0),
+                     f"{median(pieces):.0f} / {max(pieces)}" if pieces else "n/a", sum(pieces), len(in_prompt), sum(in_prompt)])
+        split, total = talk.get("foldReading"), talk["foldInputTokens"]
+        if split and total:
+            share = lambda n: f"{n:,} ({100 * n / total:.1f}%)"
+            reading.append([name, f"{total:,}", split["calls"], split["stoppedCalls"], share(split["stoppedTokens"]),
+                            share(split["failedTokens"]), share(split["topicListTokens"]), share(split["otherTokens"])])
+    lines = ["Folds per topic at the end:", "", *table(
+        ["Conversation", "Topics", "Folds", "Folds per topic", "Most in one topic", "Pieces per fold, median / most", "Pieces in all",
+         "Stubs in the prompt", "Their characters"], body)]
+    if reading:
+        lines += ["What the fold model read, in estimated tokens. A stopped call counts whole, topic list included:", "", *table(
+            ["Conversation", "Read in all", "Calls", "Stopped calls", "Stopped calls' tokens", "Failed calls' tokens",
+             "Topic list in finished calls", "Everything else in finished calls"], reading)]
+    return lines
+
+
 def extension(rows):
     """Requests that should extend the one before: each step after a turn's
     first, and a first step when no fold or rebuild came between."""
@@ -252,7 +277,8 @@ def main():
         out += table(["Quarter", "Right"], [[q, fmt(recalled([r for run in asked[q].values() for r in run], labels))] for q in sorted(asked)])
         out += gap_rows("Recall drift", asked, bases, {"recall": lambda rows: recalled(rows, labels)}, tolerance, data)
         out += ["### Folding", ""]
-        out += pass_lines([(f"run {r['run']}", r["conversation"]) for r in asked_rows if r.get("conversation")])
+        talks = [(f"run {r['run']}", r["conversation"]) for r in asked_rows if r.get("conversation")]
+        out += pass_lines(talks) + topic_lines(talks)
         checks = sum(r["extensionChecks"] for r in asked_rows)
         breaks = sum(r["extensionBreaks"] for r in asked_rows)
         inside, broken = extension(soak)
