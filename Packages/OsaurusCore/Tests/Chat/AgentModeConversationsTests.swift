@@ -199,6 +199,21 @@ struct AgentModeConversationsTests {
         }
     }
 
+    @Test func rememberedTabsComeBackBehindSettings() async throws {
+        try await run {
+            let saved = ChatSessionData(
+                title: "Saved", turns: [ChatTurnData(from: ChatTurn(role: .user, content: "hello"))])
+            ChatSessionStore.save(saved)
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            window.mainSurface = .settings
+            let record = ChatTabLayoutRecord(
+                tabs: [.init(sessionId: saved.id, lastActivatedAt: Date())], activeSessionId: saved.id, savedAt: Date())
+            #expect(window.restoreTabs(from: record) == 1)
+            #expect(window.session.sessionId == saved.id)
+            #expect(window.mainSurface == .settings)
+        }
+    }
+
     @Test func theConversationIsNamedAfterTheAgent() async throws {
         try await run {
             let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)

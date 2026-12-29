@@ -2996,7 +2996,10 @@ final class ChatWindowState: ObservableObject {
             !initial.isHibernated, initial.kind == .chat, isBlank(initial.session),
             initial.session.unsentComposerText.isEmpty
         {
+            // The mode's switch is in Settings, which stays open.
+            let inSettings = mainSurface == .settings
             selectTab(id: target.id)
+            if inSettings { mainSurface = .settings }
             dropTab(initial)
         }
         return restored
