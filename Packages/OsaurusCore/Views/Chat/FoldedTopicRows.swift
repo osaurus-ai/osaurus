@@ -18,11 +18,21 @@ struct FoldedTopicRows {
 
     static func label(title: String, messages: Int) -> String { "\(title) · \(L("\(messages) messages"))" }
 
-    /// The messages a person sees: tool calls and their results are steps.
+    /// The messages a person sees: each of theirs, and one reply to it however
+    /// many steps the reply took.
     private static func messages(in fold: TopicFold, _ turns: [UUID: ChatTurn]) -> Int {
-        fold.coveredTurnIDs.compactMap { turns[$0] }.count { turn in
-            turn.role == .user || (turn.role == .assistant && !turn.contentIsEmpty)
+        var count = 0
+        var isInReply = false
+        for turn in fold.coveredTurnIDs.compactMap({ turns[$0] }) {
+            if turn.role == .user {
+                count += 1
+                isInReply = false
+            } else if turn.role == .assistant, !turn.contentIsEmpty, !isInReply {
+                count += 1
+                isInReply = true
+            }
         }
+        return count
     }
 
     /// An open topic's turns are drawn together under its row, though other

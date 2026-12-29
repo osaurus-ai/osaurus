@@ -232,6 +232,7 @@ struct AgentModeConversationsTests {
     @Test func aTopicCountsMessagesNotSteps() {
         let turns = [
             ChatTurn(role: .user, content: "question"), ChatTurn(role: .assistant, content: ""),
+            ChatTurn(role: .tool, content: "result"), ChatTurn(role: .assistant, content: "one more look"),
             ChatTurn(role: .tool, content: "result"), ChatTurn(role: .assistant, content: "answer"),
         ]
         let fold = TopicFold(
