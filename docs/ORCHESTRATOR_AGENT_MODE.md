@@ -24,14 +24,53 @@ Settings… (⌘,) → Agents → Orchestrator → Mode → **Agent Mode**.
 
 ## One conversation, folded into topics
 
-The Orchestrator has no New Chat in agent mode. You keep talking, and the conversation organises itself.
+The Orchestrator has one conversation in agent mode, so there is no New Chat. You keep talking, and the conversation organises itself. When you want a clean slate, use [Start fresh](#start-fresh).
 
 - **Folding.** When the conversation nears its budget, older exchanges are grouped by topic and folded. Each topic becomes one row in the conversation and one entry in the sidebar.
-- **Nothing is deleted.** A fold keeps the original messages. Open a topic to read them.
+- **Folding deletes nothing.** A fold keeps the original messages. Open a topic to read them. Messages go only when you choose Discard or Delete Topic.
 - **The Orchestrator can look inside.** It sees a short summary of recently folded topics, only the title of older ones, and nothing of the oldest. With `read_fold` it can search and read the original messages of all of them when a question needs a detail.
 - **Folding stays out of your way.** Folds are prepared in the background, and applied while you are away or when you send your next message. Sending a message stops the preparation, and it goes on after the reply. You wait for a fold only if the budget is completely full.
 - **Your chosen model writes the folds.** If its provider is not connected, folding waits until it is.
-- **Cache friendly.** Between folds the prompt only grows, so a model can reuse its cache from one turn to the next. The exception is an update to the capability list or the notes, which is also applied while you are away.
+- **Cache friendly.** Between folds the prompt only grows, so a model can reuse its cache from one turn to the next. A fresh start or a deleted topic changes it once. The other exception is an update to the capability list or the notes, which is also applied while you are away.
+
+## Start fresh
+
+Start fresh acts on everything that came after your last fresh start and is not in a topic yet. It is in the context window popover, which opens from the usage ring in the composer, and takes the place of Compact conversation there. It is available from your first message on, but not while a reply is running. Conversations from before this feature count their existing topics as filed.
+
+### Save as topic
+
+- Files those messages as one topic, and clears them from the Orchestrator's context at once. They stay in the conversation, inside the topic.
+- You do not wait. The topic shows as saving until your model has written its title and summary, and you can go on in the meantime.
+- Topics that folding already made from those messages stay as they are. Only the rest is filed.
+- `/compact` does the same.
+
+The Orchestrator still sees the summaries of saved topics and can open them. A summary that is ready after you have sent another message goes along with your next one, so earlier requests do not change.
+
+### Discard
+
+Removes every message since your last fresh start, after a confirmation. This cannot be undone. It also removes:
+
+- the topics that folding made from those messages
+- what memory learned only from them, their entries in search, and the notes written from them
+
+If a removed fact had replaced an older one, the older one comes back.
+
+### Rename or delete a topic
+
+Both are in the menu of a topic's row, in the conversation and in the sidebar.
+
+- **Rename** shows at once. It reaches the Orchestrator at the next fold, or while you are away.
+- **Delete Topic…** removes the topic's messages and its summary, after a confirmation. The topic can no longer be opened, searched, or read with `read_fold`. This cannot be undone.
+- **Also remove what memory learned from this topic** is a checkbox in that confirmation, off by default. With it on, the topic's memory entry goes too, with the facts and notes that came only from it. A fact that something else also supports is kept.
+- Osaurus has no record of which facts came from messages older than this feature. For those, the checkbox removes only the topic's memory entry, and the confirmation says so.
+
+### What Discard and Delete do not remove
+
+- Configuration created in those messages. Its history stays too, with the request shown as "Conversation removed". History from before this feature keeps its text.
+- What an external memory provider has stored.
+- Chats that helper agents had on their own.
+- Copies on your other devices, until they next sync. A device you removed from your account keeps its copy.
+- What memory on another Mac has learned, and notifications already on a phone.
 
 ## Capabilities
 
@@ -77,6 +116,7 @@ These limits are deliberate and stay in place during the beta.
 
 ## Known limits
 
+- **One subject in two topics.** Folding does not join a new topic with one from before your last fresh start, so a subject you come back to gets a second topic.
 - **Detail recall in very long conversations.** After hundreds of exchanges, the Orchestrator sometimes misses a detail that sits inside a folded topic. The detail is still there, and opening the topic shows it.
 - **Mistakes can be folded in.** A wrong answer can end up in a topic's summary as a decision, and later answers may rely on it. Correct a mistake in the conversation when you see it.
 - **Local models.** Agent mode has not been tested with a local model. There, folding shares the machine with the chat and may be slow.
