@@ -1276,7 +1276,7 @@ public enum SettingsSearchIndex {
             tab: .chat,
             section: "Transcript",
             title: "Smooth Streaming",
-            keywords: ["typewriter", "streaming pace", "token reveal", "smooth tokens"],
+            keywords: ["fade in", "text animation", "word fade", "typewriter", "instant text", "smooth tokens"],
             declarativeSection: "chat"
         ),
         .init(

@@ -22,9 +22,10 @@
 //  the real StreamingDeltaProcessor → ChatTurn → BlockMemoizer →
 //  NativeMarkdownView (AppKit text layout + height measurement) pipeline at
 //  100 and 300 deltas/s and asserts that the drain finishes within 1.2× the
-//  producer's own wall time plus the smooth-streaming reveal tail, with
+//  producer's own wall time, with
 //  byte-identical content. It also pins coalescing correctness: order,
-//  reasoning/content interleave, and finalize draining a burst.
+//  reasoning/content interleave, and finalize draining a burst, and records
+//  what one update costs as a reply grows to 200,000 characters.
 //
 
 import AppKit
@@ -162,7 +163,7 @@ struct StreamingDrainThroughputTests {
             expected += delta
             processor.receiveDelta(delta)
             // Mirrors the real consumer: between deltas the MainActor is
-            // yielded, so the processor's pacing/flush timers can fire.
+            // yielded, so the processor's delivery/flush timers can fire.
             try await Task.sleep(nanoseconds: interval)
         }
         let producerEnd = CFAbsoluteTimeGetCurrent()
@@ -202,11 +203,9 @@ struct StreamingDrainThroughputTests {
         return result
     }
 
-    /// Smooth streaming may legitimately keep revealing after the producer
-    /// stops: `pacingDrainTicks` (60 × 16 ms) bounds that tail to ~1 s by
-    /// design. The synthetic producer never lets the buffer grow past a
-    /// few characters, so the observed tail is one or two ticks.
-    private static let smoothRevealTailAllowance: Double = 1.0
+    /// Slack for a busy machine. Finalize delivers everything at once, so
+    /// the tail itself is a single update.
+    private static let smoothRevealTailAllowance: Double = 0.5
 
     // MARK: - Throughput
 
@@ -236,6 +235,99 @@ struct StreamingDrainThroughputTests {
         #expect(on.wallSeconds <= on.producerSeconds * 1.2 + Self.smoothRevealTailAllowance)
         let off = try await runDrain(smooth: false, ratePerSecond: 300, deltas: deltas, renderAppKit: true)
         #expect(off.wallSeconds <= off.producerSeconds * 1.2)
+    }
+
+    // MARK: - Cost per update at length
+
+    /// What a long reply is made of. Each stresses a different part of the
+    /// display path: many settled blocks, one block that keeps growing, and
+    /// text broken up by separate code views.
+    enum ReplyShape: String, CaseIterable, Sendable {
+        case prose, paragraph, code
+
+        /// Exactly `length` characters of a reply of this shape.
+        func text(length: Int) -> String {
+            let sentence = "The parser keeps **finished** blocks and only reads the `tail` again. "
+            let unit: String
+            switch self {
+            case .prose:
+                unit =
+                    "## Section\n\n" + String(repeating: sentence, count: 4) + "\n\n- First point\n- Second point\n\n"
+            case .paragraph:
+                unit = sentence
+            case .code:
+                unit =
+                    "Then update the file:\n\n```swift\n"
+                    + String(repeating: "let value = compute(input, scale: 2) // step\n", count: 24) + "```\n\n"
+            }
+            var text = ""
+            while text.count < length { text += unit }
+            return String(text.prefix(length))
+        }
+    }
+
+    struct UpdateCost {
+        var meanCPUms = 0.0
+        var peakCPUms = 0.0
+        var meanWallms = 0.0
+    }
+
+    /// CPU time of the calling thread. Unlike wall time it does not grow when
+    /// other processes on the machine take the cores.
+    static func threadCPUSeconds() -> Double {
+        var t = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)
+        return Double(t.tv_sec) + Double(t.tv_nsec) / 1_000_000_000
+    }
+
+    /// Streams a short tail onto a reply already `length` characters long,
+    /// through the app's table, and measures the main-thread cost of each update.
+    static func updateCost(shape: ReplyShape, length: Int, updates: Int = 40) async -> UpdateCost {
+        let thread = ChatThreadSmoothnessTests.Thread(width: 900, height: 700)
+        defer { thread.window.close() }
+        thread.turns.append(ChatTurn(role: .user, content: "Write at length."))
+        let reply = ChatTurn(role: .assistant, content: "")
+        reply.appendContent(shape.text(length: length))
+        // Every shape streams the same prose tail, so the numbers compare.
+        if shape == .code { reply.appendContent("\n```\n\n") }
+        thread.turns.append(reply)
+        thread.apply(streaming: reply)
+        await thread.settle(0.3)
+
+        var cost = UpdateCost()
+        for n in 0 ..< updates {
+            reply.appendContent("word\(n) and a few more ")
+            let wall = CFAbsoluteTimeGetCurrent()
+            let cpu = threadCPUSeconds()
+            thread.apply(streaming: reply)
+            thread.layout()
+            let spent = (threadCPUSeconds() - cpu) * 1000
+            cost.meanCPUms += spent / Double(updates)
+            cost.peakCPUms = max(cost.peakCPUms, spent)
+            cost.meanWallms += (CFAbsoluteTimeGetCurrent() - wall) * 1000 / Double(updates)
+            // Lets the throttled row-height note land between updates.
+            await thread.settle(0.02)
+        }
+        return cost
+    }
+
+    /// Measurements to read, not checks, and over a minute of them: opt in with
+    /// `OSAURUS_MEASURE_CHAT_UPDATES=1`.
+    @Test(
+        "cost per update as a reply grows from 10k to 200k characters",
+        .enabled(if: ProcessInfo.processInfo.environment["OSAURUS_MEASURE_CHAT_UPDATES"] == "1"),
+        arguments: ReplyShape.allCases)
+    func updateCostAtLength(shape: ReplyShape) async {
+        for length in [10_000, 50_000, 200_000] {
+            let cost = await Self.updateCost(shape: shape, length: length)
+            FileHandle.standardError.write(
+                Data(
+                    String(
+                        format: "[update-cost] shape=%@ chars=%d cpuMean=%.2fms cpuPeak=%.2fms wallMean=%.2fms\n",
+                        shape.rawValue, length, cost.meanCPUms, cost.peakCPUms, cost.meanWallms
+                    ).utf8))
+            #expect(cost.meanCPUms > 0)
+        }
     }
 
     // MARK: - Coalescing correctness
@@ -295,10 +387,7 @@ struct StreamingDrainThroughputTests {
         await processor.finalize()
         let seconds = CFAbsoluteTimeGetCurrent() - t0
         #expect(turn.content == text)
-        // Designed reveal window is ~1 s (pacingDrainTicks). CI runners are slow and
-            // shared (3.5 s observed on osaurus-ai CI); the bound guards against a hang,
-            // not against scheduler slack — keep it generous.
-        #expect(seconds < 10.0, "finalize took \(seconds)s")
+        #expect(seconds < 1.0, "finalize took \(seconds)s")
     }
 
     @Test("smooth-off path: no delta is dropped when the fallback flush timer is the only trigger")

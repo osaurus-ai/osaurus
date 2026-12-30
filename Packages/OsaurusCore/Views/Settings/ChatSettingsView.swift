@@ -126,7 +126,7 @@ struct ChatSettingsView: View {
             SettingsToggle(
                 title: "Smooth Streaming",
                 description:
-                    "Reveal replies at a steady, readable pace like a typewriter. Turn off to show text the instant it arrives.",
+                    "Fade new words in as a reply arrives. Turn off to show text the instant it arrives.",
                 anchorId: "settings.chat.smoothStreaming",
                 isOn: $smoothStreamingEnabled
             )

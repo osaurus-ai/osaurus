@@ -103,18 +103,17 @@ final class NativeMarkdownView: NSView {
     /// Timestamp of the last text-storage mutation made while streaming.
     /// `nil` means we haven't received a streaming reveal yet.
     private var lastTextRevealAt: Date?
-    /// Idle-check timer (~50ms) that flips the cursor on whenever
+    /// Idle-check timer that flips the cursor on whenever
     /// `now - lastTextRevealAt > pauseThreshold`. Lives only while
     /// `isStreaming == true`.
     private var idleTimer: Timer?
     /// Captured at `enterStreamingMode` so `idleTick` doesn't need to
     /// re-resolve the theme on every tick.
     private var streamingCursorColor: NSColor?
-    /// How long the stream must be silent before the cursor blinks on.
-    /// 150ms is short enough that it appears during real network gaps
-    /// (200-500ms typical) but long enough that brief sync hiccups don't
-    /// flash it during a steady reveal.
-    private static let cursorPauseThreshold: TimeInterval = 0.15
+    /// How long the stream must be silent before the pause dot appears.
+    /// Long enough that ordinary gaps between tokens never show it; the same
+    /// wait as `NativeCodeBlockView`.
+    private static let cursorPauseThreshold: TimeInterval = 0.75
     private var lastText: String = ""
     private var streamingParser = StreamingMarkdownParser()
     private var lastBlocks: [SelectableTextBlock] = []
@@ -1008,17 +1007,17 @@ final class NativeMarkdownView: NSView {
     /// Drives the streaming fade. Called after every textStorage edit on the
     /// pure-text path and the mixed-segment text path.
     private func updateFader(textView: SelectableNSTextView, isStreaming: Bool, incrementalPath: Bool) {
-        if !isStreaming {
-            // Streaming ended (or never started for this update) — settle any in-flight fade.
+        if !isStreaming, !(incrementalPath && fader.isAnimating) {
             fader.snap()
             return
         }
         if incrementalPath {
-            // Real append: animate the diff.
+            // Real append: animate the diff. The last words of a reply that
+            // just ended finish their fade the same way.
             fader.recordAppend(textView: textView)
         } else {
             // Full rebuild (first paint, width change, theme change)
-            fader.resync(textView: textView)
+            fader.begin(textView: textView)
         }
     }
 
@@ -1533,7 +1532,8 @@ final class NativeMarkdownView: NSView {
             streamingCursorColor = NSColor(theme.cursor)
         }
         guard idleTimer == nil else { return }
-        idleTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+        if lastTextRevealAt == nil { lastTextRevealAt = Date() }
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.idleTick()
             }
@@ -1583,14 +1583,7 @@ final class NativeMarkdownView: NSView {
     /// it's hidden.
     private func idleTick() {
         guard idleTimer != nil else { return }
-        let elapsed: TimeInterval
-        if let last = lastTextRevealAt {
-            elapsed = Date().timeIntervalSince(last)
-        } else {
-            // Stream started, no token yet. Treat as paused so the user
-            // sees the cursor while waiting for TTFT to elapse.
-            elapsed = Self.cursorPauseThreshold + 1
-        }
+        let elapsed = lastTextRevealAt.map { Date().timeIntervalSince($0) } ?? 0
         if elapsed > Self.cursorPauseThreshold {
             installCursorIfNeeded()
             repositionStreamingCursor()
@@ -1697,9 +1690,9 @@ final class NativeMarkdownView: NSView {
 /// quiet gaps that no amount of pacing can fully smooth over.
 final class StreamingCursorOverlay: NSView {
 
-    /// Diameter of the dot in points. Tuned to read as a deliberate
-    /// "still going" pulse without competing with the body text.
-    static let dotDiameter: CGFloat = 12
+    /// Diameter of the dot in points: about the size of a bullet, so it
+    /// reads as part of the line it waits on.
+    static let dotDiameter: CGFloat = 6
 
     private let dotLayer = CAShapeLayer()
     private static let suppressedActions: [String: CAAction] = [
@@ -1747,7 +1740,7 @@ final class StreamingCursorOverlay: NSView {
     }
 
     func updateColor(_ color: NSColor) {
-        // Skip when unchanged: this is called on every 50ms idle tick, and a
+        // Skip when unchanged: this is called on every idle tick, and a
         // top-level explicit CATransaction.commit synchronously flushes the
         // whole window's pending layer tree to the render server — an
         // observed multi-second hang on memory-starved machines. The color
@@ -1764,9 +1757,11 @@ final class StreamingCursorOverlay: NSView {
     private static let blinkPeriod: CFTimeInterval = 0.65
 
     private func startBlinking() {
+        guard !ChatFrameAnimator.reduceMotion else { return }
+        // Starts dim, so the dot fades in rather than popping onto the line.
         let anim = CABasicAnimation(keyPath: "opacity")
-        anim.fromValue = 1.0
-        anim.toValue = 0.2
+        anim.fromValue = 0.15
+        anim.toValue = 0.8
         anim.duration = Self.blinkPeriod
         anim.autoreverses = true
         anim.repeatCount = .infinity

@@ -1275,6 +1275,8 @@ extension MessageTableRepresentable {
             }
 
             ctx = context
+            // The update that ends a reply adds its footer, which eases in too.
+            scrollAnchor.easesFollowing = isStreaming || previousStreaming
             self.groupHeaderMap = groupHeaderMap
 
             let themeChanged = previousThemeFingerprint != context.theme.renderFingerprint
@@ -1674,7 +1676,7 @@ extension MessageTableRepresentable {
                 }
             }
             if wasPinnedToBottom {
-                scrollAnchor.scrollToBottom()
+                scrollAnchor.easesFollowing ? scrollAnchor.followAppendedRows() : scrollAnchor.scrollToBottom()
             } else {
                 scrollAnchor.restoreAnchor()
             }

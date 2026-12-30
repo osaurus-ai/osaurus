@@ -4148,24 +4148,15 @@ struct SessionActivityRing: View {
             if reduceMotion {
                 outline.stroke(theme.status.info.foreground, lineWidth: Self.lineWidth)
             } else {
-                // The gradient turns, not the shape: a rotating rounded
-                // square would wobble at its corners.
-                TimelineView(.animation) { context in
-                    let turns = context.date.timeIntervalSinceReferenceDate / Self.period
-                    let head = Angle.degrees(turns.truncatingRemainder(dividingBy: 1) * 360)
-                    outline.stroke(
-                        AngularGradient(
-                            gradient: Gradient(colors: [
-                                theme.status.info.background,
-                                theme.status.info.foreground,
-                            ]),
-                            center: .center,
-                            startAngle: head,
-                            endAngle: head + .degrees(360)
-                        ),
-                        style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round)
-                    )
-                }
+                TurningRing(
+                    stops: [
+                        .init(color: theme.status.info.background, location: 0),
+                        .init(color: theme.status.info.foreground, location: 1),
+                    ],
+                    outline: outline,
+                    lineWidth: Self.lineWidth,
+                    period: Self.period
+                )
             }
         case .waitingForInput:
             outline.stroke(theme.status.warning.foreground, lineWidth: Self.lineWidth)
@@ -4277,10 +4268,8 @@ struct NavigatorActivityIndicator: View {
     }
 }
 
-/// Faint full track plus a ~90° arc that fades in from its tail. The angle
-/// comes from the wall clock, so the spin never restarts on re-render and
-/// every live row turns in phase. The gradient turns, not the outline, so a
-/// rounded-square track stays put.
+/// Faint full track plus a ~90° arc that fades in from its tail, turned by
+/// `TurningRing` so every live row turns in phase and none restarts.
 private struct NavigatorActivityComet: View {
     let color: Color
     let trackColor: Color
@@ -4301,24 +4290,17 @@ private struct NavigatorActivityComet: View {
                     .rotationEffect(.degrees(-90))
             }
         } else {
-            TimelineView(.animation) { context in
-                let turns = context.date.timeIntervalSinceReferenceDate / Self.period
-                let head = Angle.degrees(turns.truncatingRemainder(dividingBy: 1) * 360)
-                ZStack {
-                    track
-                    outline.stroke(
-                        AngularGradient(
-                            stops: [
-                                .init(color: color.opacity(0), location: 1 - Self.arcFraction),
-                                .init(color: color, location: 1),
-                            ],
-                            center: .center,
-                            startAngle: head,
-                            endAngle: head + .degrees(360)
-                        ),
-                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-                    )
-                }
+            ZStack {
+                track
+                TurningRing(
+                    stops: [
+                        .init(color: color.opacity(0), location: 1 - Self.arcFraction),
+                        .init(color: color, location: 1),
+                    ],
+                    outline: outline,
+                    lineWidth: lineWidth,
+                    period: Self.period
+                )
             }
         }
     }

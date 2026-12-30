@@ -234,10 +234,11 @@ struct SelectableTextView: NSViewRepresentable {
 
     // MARK: - Incremental Updates
 
-    /// Apply an incremental text-storage update and bound the dirty rect to
-    /// the changed tail so WindowServer composites only the affected region.
-    /// Returns the character offset where the change begins, so callers can
-    /// skip the unbounded `needsDisplay = true` fallback.
+    /// Bring the text storage from `oldBlocks` to `newBlocks`, replacing only
+    /// the characters that differ. A streamed word is then an insertion at the
+    /// end: the paragraph it joins keeps its layout, its selection and any
+    /// fade in progress.
+    /// Returns the character offset where the change begins.
     @discardableResult
     func updateTextStorageIncrementally(
         textView: SelectableNSTextView,
@@ -268,49 +269,108 @@ struct SelectableTextView: NSViewRepresentable {
             prefixLength = 0
         }
 
-        let damageStart = prefixLength
-
-        // One edit session: each mutation outside one runs its own
-        // `processEditing` and layout invalidation.
-        storage.beginEditing()
-        defer { storage.endEditing() }
-
-        // Delete everything after the common prefix
-        let deleteRange = NSRange(location: prefixLength, length: storage.length - prefixLength)
-        if deleteRange.length > 0 { storage.deleteCharacters(in: deleteRange) }
-
         var newLengths = Array(coordinator.blockLengths.prefix(diffIndex))
+        let tail = NSMutableAttributedString()
 
-        // If appending to a previously-last block, add the missing newline separator
-        if diffIndex > 0 && diffIndex == oldBlocks.count && diffIndex < newBlocks.count {
-            storage.append(NSAttributedString(string: "\n"))
-            if diffIndex - 1 < newLengths.count {
-                newLengths[diffIndex - 1] += 1
-            }
+        if diffIndex > 0, diffIndex == oldBlocks.count, diffIndex < newBlocks.count {
+            // The block that was last gains a separator.
+            tail.append(NSAttributedString(string: "\n"))
+            newLengths[diffIndex - 1] += 1
+        } else if diffIndex > 0, diffIndex == newBlocks.count, diffIndex < oldBlocks.count {
+            // The block that is now last loses the one it had.
+            prefixLength -= 1
+            newLengths[diffIndex - 1] -= 1
         }
 
-        // Render and append changed/new blocks
         for i in diffIndex ..< newBlocks.count {
             let isFirst = i == 0
-            let attrString = renderBlock(
+            let rendered = renderBlock(
                 newBlocks[i],
                 isFirst: isFirst,
                 previousBlock: isFirst ? nil : newBlocks[i - 1]
             )
-            storage.append(attrString)
-            var blockLen = attrString.length
-
+            tail.append(rendered)
+            var blockLength = rendered.length
             if i < newBlocks.count - 1 {
-                storage.append(NSAttributedString(string: "\n"))
-                blockLen += 1
+                tail.append(NSAttributedString(string: "\n"))
+                blockLength += 1
             }
-
-            newLengths.append(blockLen)
+            newLengths.append(blockLength)
         }
-
         coordinator.blockLengths = newLengths
 
-        return damageStart
+        let kept = Self.commonPrefixLength(of: storage, from: prefixLength, with: tail)
+        let start = prefixLength + kept
+        let replaced = NSRange(location: start, length: storage.length - start)
+        guard replaced.length > 0 || kept < tail.length else { return start }
+        ChatPerfTrace.shared.count("storage.replacedChars", replaced.length)
+        storage.beginEditing()
+        storage.replaceCharacters(
+            in: replaced,
+            with: tail.attributedSubstring(from: NSRange(location: kept, length: tail.length - kept)))
+        storage.endEditing()
+        return start
+    }
+
+    /// How many leading characters of `tail` the storage already holds from
+    /// `location` on, with the same attributes.
+    static func commonPrefixLength(
+        of storage: NSTextStorage, from location: Int, with tail: NSAttributedString
+    ) -> Int {
+        let limit = min(storage.length - location, tail.length)
+        guard limit > 0 else { return 0 }
+        var old = [unichar](repeating: 0, count: limit)
+        var new = [unichar](repeating: 0, count: limit)
+        storage.mutableString.getCharacters(&old, range: NSRange(location: location, length: limit))
+        (tail.string as NSString).getCharacters(&new, range: NSRange(location: 0, length: limit))
+        var common = 0
+        while common < limit, old[common] == new[common] { common += 1 }
+
+        var checked = 0
+        while checked < common {
+            var oldRun = NSRange()
+            var newRun = NSRange()
+            let oldAttributes = storage.attributes(at: location + checked, effectiveRange: &oldRun)
+            let newAttributes = tail.attributes(at: checked, effectiveRange: &newRun)
+            let end = min(oldRun.upperBound - location, newRun.upperBound)
+            let run = NSRange(location: checked, length: end - checked)
+            guard sameRendering(oldAttributes, newAttributes, run: run, of: tail) else { break }
+            checked = end
+        }
+        common = min(common, checked)
+
+        // Never cut a composed character in two.
+        if common > 0, common < tail.length {
+            common = min(common, (tail.string as NSString).rangeOfComposedCharacterSequence(at: common).location)
+        }
+        if common > 0, location + common < storage.length {
+            let boundary = storage.mutableString.rangeOfComposedCharacterSequence(at: location + common).location
+            common = max(0, min(common, boundary - location))
+        }
+        return common
+    }
+
+    /// Whether the storage's attributes match the rendered ones over `run` of
+    /// `tail`, looking past what the storage changed after taking the text.
+    private static func sameRendering(
+        _ stored: [NSAttributedString.Key: Any], _ rendered: [NSAttributedString.Key: Any],
+        run: NSRange, of tail: NSAttributedString
+    ) -> Bool {
+        // `RedactionHighlighter` recolors the text it marks.
+        if stored[.redactionPlaceholder] != nil { return true }
+        if (stored as NSDictionary).isEqual(rendered as NSDictionary) { return true }
+        // A text storage swaps in another font where the rendered one has no
+        // glyph (emoji, some scripts). Apply the same swap before comparing.
+        var (storedRest, renderedRest) = (stored, rendered)
+        let storedFont = storedRest.removeValue(forKey: .font) as? NSFont
+        renderedRest[.font] = nil
+        guard (storedRest as NSDictionary).isEqual(renderedRest as NSDictionary) else { return false }
+        let substituted = NSMutableAttributedString(attributedString: tail.attributedSubstring(from: run))
+        substituted.fixFontAttribute(in: NSRange(location: 0, length: substituted.length))
+        var fontRun = NSRange()
+        let font = substituted.attribute(
+            .font, at: 0, longestEffectiveRange: &fontRun, in: NSRange(location: 0, length: substituted.length))
+        return fontRun.length == substituted.length && (font as? NSFont) == storedFont
     }
 
     // MARK: - Package-Internal Convenience Builder
