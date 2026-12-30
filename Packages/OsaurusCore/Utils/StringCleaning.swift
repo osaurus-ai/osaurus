@@ -299,13 +299,15 @@ public enum StringCleaning {
     public static func stripGeminiDisplayMetadata(_ content: String) -> String {
         var result = content
 
-        // Runs from `ChatTurn.visibleContent` on every render of every
-        // assistant turn — per token while streaming. Almost no content
-        // contains Gemini markers, so gate the marker loop and the (per-call
-        // recompiled) leak regex on a cheap `contains` scan; only the
-        // whitespace normalization below stays unconditional.
+        // Almost no reply carries a marker, and the cleanup below is only for
+        // the gaps they leave. Run on other text it ate a space of indentation
+        // from every line, so code and nested lists shifted when a reply
+        // finished.
         let zws = "\u{200B}"
         let hasTS = result.contains("ts:")
+        guard hasTS || result.utf8.contains(0xE2) && result.contains(zws) else {
+            return result.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
 
         if hasTS {
             // Normal encoded form: ZWS + ts:SIG + ZWS

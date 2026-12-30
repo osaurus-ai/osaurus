@@ -30,7 +30,29 @@ final class NativeMarkdownView: NSView {
     /// Set before configuration when the enclosing bubble owns text padding.
     /// Other message surfaces keep their existing renderer spacing.
     var includesVerticalPadding = true
-    private var verticalContentInset: CGFloat { includesVerticalPadding ? 4 : 0 }
+    /// Set before configuration on a row cut from a longer reply: the joined
+    /// side has no padding, and the cell sets the gap to its neighbor.
+    private(set) var joinsPrevious = false
+    private(set) var joinsNext = false
+    private var topPadding: CGFloat { includesVerticalPadding && !joinsPrevious ? ReplySeam.textPaddingTop : 0 }
+    /// Half of it sits inside the text view's own bounds.
+    private var bottomPadding: CGFloat { includesVerticalPadding && !joinsNext ? ReplySeam.textPaddingBottom : 0 }
+    private var textTopConstraint: NSLayoutConstraint?
+    private var textBottomConstraint: NSLayoutConstraint?
+
+    func setJoins(previous: Bool, next: Bool) {
+        guard previous != joinsPrevious || next != joinsNext else { return }
+        joinsPrevious = previous
+        joinsNext = next
+        invalidateHeightMemo()
+        textTopConstraint?.constant = topPadding
+        textBottomConstraint?.constant = -bottomPadding / 2
+        // The vertical chain holds the old padding.
+        installedSegmentLayoutSignature = []
+        joinsChanged = true
+    }
+    /// Makes the next `configure` lay out again even for the same text.
+    private var joinsChanged = false
 
     /// Live per-chat link context provider forwarded to text, table, and code subviews.
     var linkContextProvider: (() -> ChatLinkContext)? {
@@ -580,10 +602,11 @@ final class NativeMarkdownView: NSView {
         // must re-run layout when streaming ends even if text matches the last delta — otherwise
         // configure() returns early, measuredHeight/onHeightChanged never fire, height cache is
         // empty, and the table falls back to NativeCellHeightEstimator (too small).
-        guard textChanged || widthChanged || themeChanged || streamingChanged else {
+        guard textChanged || widthChanged || themeChanged || streamingChanged || joinsChanged else {
             ChatPerfTrace.shared.count("markdown.configure.noOp")
             return
         }
+        joinsChanged = false
         ChatPerfTrace.shared.count("markdown.configure.applied")
 
         // Fonts live in the attributed-string attributes, and the incremental
@@ -681,7 +704,8 @@ final class NativeMarkdownView: NSView {
         // — the "two blinking cursors at once" bug.
         let streamingChanged = isStreaming != lastIsStreaming
 
-        guard textChanged || widthChanged || themeChanged || streamingChanged else { return }
+        guard textChanged || widthChanged || themeChanged || streamingChanged || joinsChanged else { return }
+        joinsChanged = false
 
         // Same as configure(): a theme-only change must not take the
         // incremental path, whose block diff would no-op and keep stale fonts.
@@ -698,14 +722,15 @@ final class NativeMarkdownView: NSView {
 
         updateTextViewColors(tv, theme: theme)
 
-        if textChanged || widthChanged || themeChanged {
+        let restyle = !isStreaming && coordinator.settledParagraph != nil
+        if textChanged || widthChanged || themeChanged || restyle {
             coordinator.cacheKey = cacheKey
             let stv = SelectableTextView(blocks: blocks, baseWidth: width, theme: theme)
             let incrementalPath = !widthChanged && !lastBlocks.isEmpty
             if incrementalPath {
                 stv.updateTextStorageIncrementally(
                     textView: tv,
-                    oldBlocks: lastBlocks,
+                    oldBlocks: restyle ? [] : lastBlocks,
                     newBlocks: blocks,
                     coordinator: coordinator
                 )
@@ -803,7 +828,7 @@ final class NativeMarkdownView: NSView {
             lm.ensureLayout(for: tc)
             // A padded bubble already provides glyph clearance; do not add
             // another top/bottom inset or trailing height allowance inside it.
-            let h = ceil(lm.usedRect(for: tc).height) + (includesVerticalPadding ? 12 : 0)
+            let h = ceil(lm.usedRect(for: tc).height) + topPadding + bottomPadding
             heightConstraint?.constant = max(h, 8)  // ensure minimum height
             invalidateIntrinsicContentSize()
             heightMemo = (paramWidth: width, contentWidth: contentWidth, height: max(h, 8))
@@ -811,13 +836,13 @@ final class NativeMarkdownView: NSView {
         }
 
         // multi segment: match applyMixedSegments — 4pt top, then each segment's spacingBefore + height.
-        var totalH: CGFloat = verticalContentInset
+        var totalH: CGFloat = topPadding
         for (segmentIndex, seg) in lastMixedSegments.enumerated() {
             guard let entry = segmentViews.first(where: { $0.key == seg.id }) else { continue }
             if segmentIndex > 0 { totalH += RichTextInspectionStyle.spacing(before: seg, theme: lastThemeForLayout ?? CustomizableTheme.light()) }
             totalH += measureMixedSegmentHeight(entry.view, key: entry.key, width: width)
         }
-        totalH += verticalContentInset
+        totalH += bottomPadding / 2
         totalH = max(totalH, 20)
 
         heightConstraint?.constant = totalH
@@ -967,14 +992,17 @@ final class NativeMarkdownView: NSView {
 
         updateTextViewColors(tv, theme: theme)
 
-        if textChanged || widthChanged {
+        // A long paragraph was styled a stretch at a time; once finished it is
+        // read again whole.
+        let restyle = !isStreaming && coordinator.settledParagraph != nil
+        if textChanged || widthChanged || restyle {
             coordinator.cacheKey = cacheKey
             let stv = SelectableTextView(blocks: blocks, baseWidth: width, theme: theme)
             let incrementalPath = !widthChanged && !lastBlocks.isEmpty
             if incrementalPath {
                 stv.updateTextStorageIncrementally(
                     textView: tv,
-                    oldBlocks: lastBlocks,
+                    oldBlocks: restyle ? [] : lastBlocks,
                     newBlocks: blocks,
                     coordinator: coordinator
                 )
@@ -1078,7 +1106,7 @@ final class NativeMarkdownView: NSView {
         installedSegmentLayoutSignature = layoutSignature
 
         var prevAnchor: NSLayoutYAxisAnchor = topAnchor
-        var prevOffset: CGFloat = verticalContentInset
+        var prevOffset: CGFloat = topPadding
 
         // The streaming cursor is a text-view overlay, so it can only live on a
         // `.textGroup` segment — and only on the *trailing* one. If the document
@@ -1120,6 +1148,9 @@ final class NativeMarkdownView: NSView {
                     register(mv)
                 }
                 mv.includesVerticalPadding = includesVerticalPadding
+                mv.setJoins(
+                    previous: joinsPrevious && seg.id == segments.first?.id,
+                    next: joinsNext && seg.id == segments.last?.id)
                 mv.linkContextProvider = linkContextProvider
                 mv.onHeightChanged = { [weak self] in
                     self?.invalidateHeightMemo()
@@ -1318,12 +1349,16 @@ final class NativeMarkdownView: NSView {
         updateTextViewColors(tv, theme: theme)
 
         addSubview(tv)
+        let top = tv.topAnchor.constraint(equalTo: topAnchor, constant: topPadding)
+        let bottom = tv.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -bottomPadding / 2)
         NSLayoutConstraint.activate([
             tv.leadingAnchor.constraint(equalTo: leadingAnchor),
             tv.trailingAnchor.constraint(equalTo: trailingAnchor),
-            tv.topAnchor.constraint(equalTo: topAnchor, constant: verticalContentInset),
-            tv.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -verticalContentInset),
+            top,
+            bottom,
         ])
+        textTopConstraint = top
+        textBottomConstraint = bottom
 
         self.textView = tv
         return tv
@@ -1561,6 +1596,7 @@ final class NativeMarkdownView: NSView {
         lastIsStreaming = false
         lastLayoutWidthForHeight = -1
         streamingParser.reset()
+        coordinator.settledParagraph = nil
         for entry in segmentViews {
             (entry.view as? NativeMarkdownView)?.resetForReuse()
         }

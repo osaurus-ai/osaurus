@@ -244,6 +244,8 @@ struct StreamingDrainThroughputTests {
     /// text broken up by separate code views.
     enum ReplyShape: String, CaseIterable, Sendable {
         case prose, paragraph, code
+        /// One fence that is still open: a model writing a whole file.
+        case openCode
 
         /// Exactly `length` characters of a reply of this shape.
         func text(length: Int) -> String {
@@ -259,8 +261,10 @@ struct StreamingDrainThroughputTests {
                 unit =
                     "Then update the file:\n\n```swift\n"
                     + String(repeating: "let value = compute(input, scale: 2) // step\n", count: 24) + "```\n\n"
+            case .openCode:
+                unit = "let value = compute(input, scale: 2) // step\n"
             }
-            var text = ""
+            var text = self == .openCode ? "Here is the file:\n\n```swift\n" : ""
             while text.count < length { text += unit }
             return String(text.prefix(length))
         }
@@ -282,9 +286,11 @@ struct StreamingDrainThroughputTests {
 
     /// Streams a short tail onto a reply already `length` characters long,
     /// through the app's table, and measures the main-thread cost of each update.
-    static func updateCost(shape: ReplyShape, length: Int, updates: Int = 40) async -> UpdateCost {
+    /// `exchanges` earlier questions and answers sit above it.
+    static func updateCost(shape: ReplyShape, length: Int, exchanges: Int = 0, updates: Int = 40) async -> UpdateCost {
         let thread = ChatThreadSmoothnessTests.Thread(width: 900, height: 700)
         defer { thread.window.close() }
+        thread.addExchanges(exchanges)
         thread.turns.append(ChatTurn(role: .user, content: "Write at length."))
         let reply = ChatTurn(role: .assistant, content: "")
         reply.appendContent(shape.text(length: length))
@@ -296,7 +302,7 @@ struct StreamingDrainThroughputTests {
 
         var cost = UpdateCost()
         for n in 0 ..< updates {
-            reply.appendContent("word\(n) and a few more ")
+            reply.appendContent(shape == .openCode ? "let word\(n) = more\n" : "word\(n) and a few more ")
             let wall = CFAbsoluteTimeGetCurrent()
             let cpu = threadCPUSeconds()
             thread.apply(streaming: reply)
@@ -325,6 +331,22 @@ struct StreamingDrainThroughputTests {
                     String(
                         format: "[update-cost] shape=%@ chars=%d cpuMean=%.2fms cpuPeak=%.2fms wallMean=%.2fms\n",
                         shape.rawValue, length, cost.meanCPUms, cost.peakCPUms, cost.meanWallms
+                    ).utf8))
+            #expect(cost.meanCPUms > 0)
+        }
+    }
+
+    @Test(
+        "cost per update in a conversation that fills the row limit",
+        .enabled(if: ProcessInfo.processInfo.environment["OSAURUS_MEASURE_CHAT_UPDATES"] == "1"))
+    func updateCostInALongConversation() async {
+        for exchanges in [0, 20, 200] {
+            let cost = await Self.updateCost(shape: .prose, length: 10_000, exchanges: exchanges)
+            FileHandle.standardError.write(
+                Data(
+                    String(
+                        format: "[update-cost] exchanges=%d cpuMean=%.2fms cpuPeak=%.2fms wallMean=%.2fms\n",
+                        exchanges, cost.meanCPUms, cost.peakCPUms, cost.meanWallms
                     ).utf8))
             #expect(cost.meanCPUms > 0)
         }

@@ -304,7 +304,7 @@ func groupBlocksIntoSegments(_ blocks: [MessageBlock], space: ThemeSpaceScale) -
     var segmentIndex = 0
     func flushTextGroup() {
         if !currentTextBlocks.isEmpty {
-            let spacing = segments.isEmpty ? 0 : imageSpacing
+            let spacing = segments.isEmpty ? 0 : markdownSegmentSpacing
             segments.append(
                 ContentSegment(
                     id: "text-\(segmentIndex)",
@@ -365,7 +365,7 @@ func groupBlocksIntoSegments(_ blocks: [MessageBlock], space: ThemeSpaceScale) -
             // A leading/only image (e.g. a generated-image reply) shouldn't carry
             // top spacing — match the other block kinds and only space it from
             // preceding content.
-            let spacing: CGFloat = segments.isEmpty ? 0 : imageSpacing
+            let spacing: CGFloat = segments.isEmpty ? 0 : markdownSegmentSpacing
             segments.append(
                 ContentSegment(
                     id: "image-\(segmentIndex)",
@@ -383,7 +383,7 @@ func groupBlocksIntoSegments(_ blocks: [MessageBlock], space: ThemeSpaceScale) -
             // Render tables as their own grid segment — inline monospace-padded layout
             // can't wrap multi-line cells without breaking column alignment.
             flushTextGroup()
-            let spacing = segments.isEmpty ? 0 : imageSpacing
+            let spacing = segments.isEmpty ? 0 : markdownSegmentSpacing
             segments.append(
                 ContentSegment(
                     id: "table-\(segmentIndex)",
@@ -395,7 +395,7 @@ func groupBlocksIntoSegments(_ blocks: [MessageBlock], space: ThemeSpaceScale) -
 
         case .math(let latex):
             flushTextGroup()
-            let spacing = segments.isEmpty ? 0 : imageSpacing
+            let spacing = segments.isEmpty ? 0 : markdownSegmentSpacing
             segments.append(
                 ContentSegment(
                     id: "math-\(segmentIndex)",
@@ -417,7 +417,7 @@ func groupBlocksIntoSegments(_ blocks: [MessageBlock], space: ThemeSpaceScale) -
 }
 
 /// Spacing between segments (code blocks, images, math, and text groups)
-private let imageSpacing: CGFloat = 16
+let markdownSegmentSpacing: CGFloat = 16
 
 // The Markdown block model (`MessageBlock`, `ListItem`) and `parseBlocks`
 // live in Utils/MarkdownBlockParsing.swift, shared with the Agent Channel

@@ -214,7 +214,7 @@ final class StreamingDeltaProcessor {
             stopDeliveryTimer()
             return
         }
-        // Updates cost more as a reply grows; long ones skip beats.
+        // An unusually long paragraph or code block skips beats.
         let sinceSync = Date().timeIntervalSince(lastSyncTime) * 1000
         guard sinceSync >= syncIntervalMs * 0.9 else { return }
         deliver()
@@ -250,10 +250,11 @@ final class StreamingDeltaProcessor {
         onSync?()
     }
 
-    /// Shortest time between UI updates, raised as the turn grows because an
-    /// update's cost still rises with the length of the reply.
+    /// Shortest time between UI updates. An update lays out only the part of
+    /// the reply still growing, which stays short unless one paragraph or
+    /// code block runs on, so only that raises it.
     private var syncIntervalMs: Double {
-        switch deliveredLength {
+        switch min(deliveredLength, turn.liveTailLength + turn.thinkingLength) {
         case ..<2_000: return 16
         case ..<8_000: return 33
         case ..<32_000: return 66

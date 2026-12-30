@@ -96,10 +96,12 @@ final class BlockMemoizer {
     /// Must match `activeTurnId` for the fast path — it drives the pending
     /// tool chip and the finishing-phase indicator during the engine tail.
     private var lastActiveTurnId: UUID?
-    private let streamingMaxBlocks = 80
-    private let nonStreamingMaxBlocks = 400
+    /// The same while a reply streams and after it: the cost of an update
+    /// goes by what changed, not by how many rows sit above, and one limit
+    /// keeps older rows from coming and going around every reply.
+    private let maxBlocks = 400
     /// Blocks retained in `cached`. The view never shows more than
-    /// `nonStreamingMaxBlocks`, so older blocks were only memory; the
+    /// `maxBlocks`, so older blocks were only memory; the
     /// headroom keeps a turn boundary inside the trimmed range.
     private let cacheMaxBlocks = 600
     /// A turn the reader jumped to (minimap, find). While set, both caps
@@ -167,7 +169,7 @@ final class BlockMemoizer {
             && streamingTurnId == lastStreamingTurnId
             && activeTurnId == lastActiveTurnId
         {
-            return limited(streaming: liveTurnId != nil)
+            return limited()
         }
 
         // Refresh the repeat-badge map when the set of calls could have
@@ -262,7 +264,7 @@ final class BlockMemoizer {
             cachedGroupHeaderMap = Self.buildGroupHeaderMap(from: cached)
         }
 
-        return limited(streaming: liveTurnId != nil)
+        return limited()
     }
 
     // MARK: - Private Helpers
@@ -334,7 +336,8 @@ final class BlockMemoizer {
     /// so incremental regeneration still finds every kept turn whole.
     static func trimmedAtTurnBoundary(_ blocks: [ContentBlock], keeping cap: Int) -> [ContentBlock] {
         guard blocks.count > cap, ProcessEnvironment.value("USE_MOCK_CHAT_DATA") != "1" else { return blocks }
-        var start = blocks.count - cap
+        var start = windowStart(of: blocks, keeping: cap)
+        guard start > 0 else { return blocks }
         while start < blocks.count, start > 0, blocks[start].turnId == blocks[start - 1].turnId {
             start += 1
         }
@@ -342,17 +345,32 @@ final class BlockMemoizer {
         return Array(blocks[start...])
     }
 
-    private func limited(streaming: Bool) -> [ContentBlock] {
+    /// Index of the first of the last `cap` blocks. The rows a long reply is
+    /// cut into count as one, so its length never pushes earlier messages
+    /// out of the window.
+    static func windowStart(of blocks: [ContentBlock], keeping cap: Int) -> Int {
+        guard blocks.count > cap else { return 0 }
+        var kept = 0
+        var start = blocks.count
+        while start > 0 {
+            if !blocks[start - 1].continuesReply {
+                if kept == cap { break }
+                kept += 1
+            }
+            start -= 1
+        }
+        // Never open the window halfway through a reply.
+        while start < blocks.count, blocks[start].continuesReply { start += 1 }
+        return start
+    }
+
+    private func limited() -> [ContentBlock] {
         // synthetic stress thread for profiling — must not truncate (see MockChatData)
         if ProcessEnvironment.value("USE_MOCK_CHAT_DATA") == "1" {
             return rolledUp(cached)
         }
-        // during streaming, cap tightly to prevent layout thrash on every delta.
-        // when streaming ends the cap widens in one step, prepending older rows
-        // above the reader. the table's scroll anchor resolves by block id so
-        // that insert doesn't move the reading position.
-        let target = max(streaming ? streamingMaxBlocks : nonStreamingMaxBlocks, revealedSpan(in: cached))
-        let windowed = cached.count > target ? Array(cached.suffix(target)) : cached
+        let start = Self.windowStart(of: cached, keeping: max(maxBlocks, revealedSpan(in: cached)))
+        let windowed = start > 0 ? Array(cached[start...]) : cached
         return rolledUp(windowed)
     }
 
@@ -368,12 +386,13 @@ final class BlockMemoizer {
             : blocks
     }
 
-    /// Blocks from the revealed turn's first one to the end; 0 when nothing
-    /// is revealed or the turn is gone.
+    /// Blocks from the revealed turn's first one to the end, counted the way
+    /// `windowStart` counts them; 0 when nothing is revealed or the turn is
+    /// gone.
     private func revealedSpan(in blocks: [ContentBlock]) -> Int {
         guard let revealedTurnId, let first = blocks.firstIndex(where: { $0.turnId == revealedTurnId })
         else { return 0 }
-        return blocks.count - first
+        return blocks[first...].count { !$0.continuesReply }
     }
 
     /// Widens the window back to `turnId` from the next `blocks(from:...)` on.

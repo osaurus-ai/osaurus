@@ -398,6 +398,20 @@ final class NativeCodeBlockView: NSView {
     /// wearing the last token's color), and later passes are skipped.
     private var streamingHighlightCapped = false
     private static let streamingHighlightInterval: TimeInterval = 0.4
+    /// The code last put in the text view while streaming, with the lengths
+    /// the next append needs, so none of them is counted again.
+    private struct StreamedCode {
+        var text = ""
+        var utf16Length = 0
+        var lineCount = 1
+
+        init(_ text: String = "") {
+            self.text = text
+            utf16Length = text.utf16.count
+            lineCount = CodeContentView.lineCount(of: text)
+        }
+    }
+    private var streamedCode = StreamedCode()
     /// UTF-16 offset of the line start where the next mid-stream pass begins.
     /// Lines before it were colored by an earlier pass and stay as they are;
     /// the finalize pass recolors the whole block with full context.
@@ -523,14 +537,20 @@ final class NativeCodeBlockView: NSView {
         theme: any ThemeProtocol,
         fullRebuild: Bool
     ) {
-        let current = cv.textStorage?.string ?? ""
-        if !fullRebuild, !current.isEmpty, code.hasPrefix(current), let storage = cv.textStorage {
-            let suffix = String(code.dropFirst(current.count))
+        if !fullRebuild, let storage = cv.textStorage, storage.length > 0,
+            storage.length == streamedCode.utf16Length, utf8HasPrefix(code, streamedCode.text)
+        {
+            let start = code.utf8.index(code.utf8.startIndex, offsetBy: streamedCode.text.utf8.count)
+            let suffix = String(code[start...])
             if !suffix.isEmpty {
                 let attrs = storage.attributes(at: storage.length - 1, effectiveRange: nil)
                 storage.append(NSAttributedString(string: suffix, attributes: attrs))
             }
+            streamedCode.text = code
+            streamedCode.utf16Length += suffix.utf16.count
+            streamedCode.lineCount += CodeContentView.lineCount(of: suffix) - 1
         } else {
+            streamedCode = StreamedCode(code)
             cv.textStorage?.setAttributedString(
                 CodeContentView.attributedString(
                     code: code,
@@ -542,7 +562,7 @@ final class NativeCodeBlockView: NSView {
             )
             streamingHighlightedThrough = 0
         }
-        refreshMetricsAndHeight(cv, code: code, theme: theme)
+        refreshMetricsAndHeight(cv, lineCount: streamedCode.lineCount, theme: theme)
     }
 
     /// Leading-edge throttle for the mid-stream highlight wave: if a pass is
@@ -574,7 +594,7 @@ final class NativeCodeBlockView: NSView {
             applyStreamingText(to: cv, code: lastCode, theme: theme, fullRebuild: true)
             return
         }
-        let lineCount = CodeContentView.lineCount(of: lastCode)
+        let lineCount = streamedCode.lineCount
         let tail = CodeContentView.attributedString(
             code: code.substring(from: start),
             language: lastLang,
@@ -598,7 +618,7 @@ final class NativeCodeBlockView: NSView {
         streamingHighlightGutterDigits = digits
         let lastNewline = code.range(of: "\n", options: .backwards)
         streamingHighlightedThrough = lastNewline.location == NSNotFound ? 0 : lastNewline.location + 1
-        refreshMetricsAndHeight(cv, code: lastCode, theme: theme)
+        refreshMetricsAndHeight(cv, lineCount: lineCount, theme: theme)
     }
 
     /// TextKit-only height for parents (`NativeMarkdownView.measuredHeight`) — must not call
@@ -737,16 +757,16 @@ final class NativeCodeBlockView: NSView {
             cacheHighlight: cacheHighlight
         )
         cv.textStorage?.setAttributedString(attrStr)
-        refreshMetricsAndHeight(cv, code: code, theme: theme)
+        refreshMetricsAndHeight(cv, lineCount: CodeContentView.lineCount(of: code), theme: theme)
     }
 
-    private func refreshMetricsAndHeight(_ cv: CodeNSTextView, code: String, theme: any ThemeProtocol) {
+    private func refreshMetricsAndHeight(_ cv: CodeNSTextView, lineCount: Int, theme: any ThemeProtocol) {
         // Must match CodeContentView.buildAttributedString, whose gutter
         // indent is measured with the same font and inset.
         cv.codeFont = theme.nsFont(.code)
         cv.gutterInset = theme.catalogLayoutMetric("component.library.32.elements.layout.gutterGap", inheriting: CodeBlockInspectionStyle.metric("gap", theme.space.s12, theme))
         cv.lineNumberColor = NSColor(theme.text.tertiary)
-        cv.lineCount = CodeContentView.lineCount(of: code)
+        cv.lineCount = lineCount
 
         // update height constraint based on measured text height
         if let tc = cv.textContainer, let lm = cv.layoutManager {

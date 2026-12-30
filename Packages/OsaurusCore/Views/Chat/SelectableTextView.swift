@@ -11,7 +11,7 @@ import SwiftUI
 // MARK: - Typography Spacing Constants
 
 /// Block spacing between different content blocks
-private enum BlockSpacing {
+enum BlockSpacing {
     static let paragraphAfterOther: CGFloat = 14
     static let headingH1H2AfterOther: CGFloat = 24
     static let headingH3PlusAfterOther: CGFloat = 20
@@ -61,6 +61,12 @@ struct SelectableTextView: NSViewRepresentable {
     /// Optional cache key (turn ID) for persisting measured height across view recycling
     var cacheKey: String? = nil
 
+    struct SettledParagraph {
+        var source = ""
+        var renderedLength = 0
+        var lineHeight: CGFloat = 0
+    }
+
     final class Coordinator {
         var lastBlocks: [SelectableTextBlock] = []
         var lastWidth: CGFloat = 0
@@ -68,6 +74,9 @@ struct SelectableTextView: NSViewRepresentable {
         var lastMeasuredHeight: CGFloat = 0
         var cacheKey: String? = nil
         var blockLengths: [Int] = []  // per-block rendered lengths for incremental updates
+        /// The start of the last paragraph that is styled for good (see
+        /// `SettledInlineText`): its source, and its length once rendered.
+        var settledParagraph: SettledParagraph?
         /// Disables ThreadCache lookups once content changes (prevents stale heights during streaming)
         var contentChangedSinceInit: Bool = false
 
@@ -282,7 +291,22 @@ struct SelectableTextView: NSViewRepresentable {
             newLengths[diffIndex - 1] -= 1
         }
 
-        for i in diffIndex ..< newBlocks.count {
+        let grown = growingParagraph(at: diffIndex, oldBlocks: oldBlocks, newBlocks: newBlocks)
+        if let grown {
+            let growth = renderGrowth(
+                of: grown, settled: coordinator.settledParagraph,
+                spacingBefore: diffIndex == 0
+                    ? 0 : spacingBefore(block: newBlocks[diffIndex], previousBlock: newBlocks[diffIndex - 1]))
+            if prefixLength + growth.kept <= storage.length {
+                tail.append(growth.rendered)
+                newLengths.append(growth.kept + growth.rendered.length)
+                prefixLength += growth.kept
+                coordinator.settledParagraph = growth.settled
+            }
+        }
+        if newLengths.count < newBlocks.count { coordinator.settledParagraph = nil }
+
+        for i in newLengths.count ..< newBlocks.count {
             let isFirst = i == 0
             let rendered = renderBlock(
                 newBlocks[i],
@@ -310,6 +334,45 @@ struct SelectableTextView: NSViewRepresentable {
             with: tail.attributedSubstring(from: NSRange(location: kept, length: tail.length - kept)))
         storage.endEditing()
         return start
+    }
+
+    /// The last block's text, when all that changed is that long paragraph.
+    private func growingParagraph(
+        at index: Int, oldBlocks: [SelectableTextBlock], newBlocks: [SelectableTextBlock]
+    ) -> String? {
+        guard index == newBlocks.count - 1, index == oldBlocks.count - 1,
+            case .paragraph = oldBlocks[index], case let .paragraph(text) = newBlocks[index],
+            text.utf8.count >= SettledInlineText.minimumLength
+        else { return nil }
+        return text
+    }
+
+    /// Renders what follows the settled start of `text`, and moves that start
+    /// up to the last point nothing after can restyle.
+    private func renderGrowth(
+        of text: String, settled previous: SettledParagraph?, spacingBefore: CGFloat
+    ) -> (kept: Int, rendered: NSMutableAttributedString, settled: SettledParagraph) {
+        var settled = SettledParagraph()
+        if let previous, utf8HasPrefix(text, previous.source) { settled = previous }
+        let rest = text[text.utf8.index(text.utf8.startIndex, offsetBy: settled.source.utf8.count)...]
+        let cut = rest.utf8.index(rest.startIndex, offsetBy: SettledInlineText.settledLength(of: rest))
+
+        let rendered = renderInlineMarkdown(String(rest[..<cut]), role: .body)
+        let settledGrowth = rendered.length
+        rendered.append(renderInlineMarkdown(String(rest[cut...]), role: .body))
+        let lineHeight = applyParagraphStyle(
+            to: rendered, role: .body, spacingBefore: spacingBefore, minimumLineHeight: settled.lineHeight)
+        // One line height serves the whole paragraph, so a taller run in the
+        // new text restyles the start as well.
+        if settled.renderedLength > 0, lineHeight > settled.lineHeight {
+            return renderGrowth(of: text, settled: nil, spacingBefore: spacingBefore)
+        }
+        return (
+            settled.renderedLength, rendered,
+            SettledParagraph(
+                source: String(text[..<cut]), renderedLength: settled.renderedLength + settledGrowth,
+                lineHeight: lineHeight)
+        )
     }
 
     /// How many leading characters of `tail` the storage already holds from
@@ -413,6 +476,7 @@ struct SelectableTextView: NSViewRepresentable {
         }
 
         coordinator.blockLengths = lengths
+        coordinator.settledParagraph = nil
         return result
     }
 
@@ -637,13 +701,17 @@ struct SelectableTextView: NSViewRepresentable {
 
     // MARK: - Paragraph Style Helpers
 
+    /// Returns the line height the paragraph ended up with.
+    @discardableResult
     private func applyParagraphStyle(
         to attrString: NSMutableAttributedString,
         role: ThemeTextStyleRole,
         spacingBefore: CGFloat,
-        leftIndent: CGFloat = 0
-    ) {
+        leftIndent: CGFloat = 0,
+        minimumLineHeight: CGFloat = 0
+    ) -> CGFloat {
         let paragraphStyle = theme.paragraphStyle(role)
+        paragraphStyle.minimumLineHeight = max(paragraphStyle.minimumLineHeight, minimumLineHeight)
         attrString.enumerateAttribute(.inspectionMinimumLineHeight, in: NSRange(location: 0, length: attrString.length)) { value, _, _ in
             if let value = value as? CGFloat { paragraphStyle.minimumLineHeight = max(paragraphStyle.minimumLineHeight, value) }
         }
@@ -656,6 +724,7 @@ struct SelectableTextView: NSViewRepresentable {
             value: paragraphStyle,
             range: NSRange(location: 0, length: attrString.length)
         )
+        return paragraphStyle.minimumLineHeight
     }
 
     private func applyListParagraphStyle(

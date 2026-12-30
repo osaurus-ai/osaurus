@@ -73,6 +73,7 @@ final class ChatTurn: ObservableObject, Identifiable {
     private var _cachedContent: String?
     /// Cached content length - updated on append/set without joining
     private var _contentLength: Int = 0
+    private var _contentUTF8Length: Int = 0
     /// O(1) render-cache key for replacements as well as streamed appends.
     /// Equal-length status updates (e.g. 10/16 → 11/16) still change the text.
     private(set) var contentRevision: UInt64 = 0
@@ -96,7 +97,10 @@ final class ChatTurn: ObservableObject, Identifiable {
             if let cached = _cachedContent {
                 return cached
             }
+            // Keep the joined text as the only chunk, so the next read joins
+            // it with what arrived since instead of every token again.
             let joined = contentChunks.joined()
+            contentChunks = [joined]
             _cachedContent = joined
             return joined
         }
@@ -105,10 +109,12 @@ final class ChatTurn: ObservableObject, Identifiable {
             contentChunks = newValue.isEmpty ? [] : [newValue]
             _cachedContent = newValue
             _contentLength = newValue.count
+            _contentUTF8Length = newValue.utf8.count
             contentRevision &+= 1
             _cachedEnvelope = nil
             _cachedVisibleContent = nil
             _cachedContentIsBlank = nil
+            resetLiveReply()
             Self.bumpTokenEstimateRevision()
             objectWillChange.send()
         }
@@ -168,11 +174,13 @@ final class ChatTurn: ObservableObject, Identifiable {
         finalizeThinkingDuration()
         contentChunks.append(s)
         _contentLength += s.count
+        _contentUTF8Length += s.utf8.count
         contentRevision &+= 1
         _cachedContent = nil  // Invalidate cache
         _cachedEnvelope = nil
         _cachedVisibleContent = nil
-        _cachedContentIsBlank = nil
+        // Text that shows something still does with more after it.
+        if _cachedContentIsBlank != false { _cachedContentIsBlank = nil }
         Self.bumpTokenEstimateRevision()
     }
 
@@ -195,13 +203,68 @@ final class ChatTurn: ObservableObject, Identifiable {
         if cleanedContent != originalContent {
             contentChunks = cleanedContent.isEmpty ? [] : [cleanedContent]
             _contentLength = cleanedContent.count
+            _contentUTF8Length = cleanedContent.utf8.count
             contentRevision &+= 1
             _cachedContent = cleanedContent
             _cachedEnvelope = nil
             _cachedVisibleContent = nil
             _cachedContentIsBlank = nil
+            resetLiveReply()
             Self.bumpTokenEstimateRevision()
         }
+    }
+
+    // MARK: - Reply parts
+
+    /// Reads the reply as it streams. Kept while text is only appended.
+    private var liveSegmenter = ReplySegmenter()
+    /// Whether the reply showed anything after cleaning, and the length that
+    /// was read at. See `hasVisibleTextWhileStreaming`.
+    private var liveVisibility: (length: Int, isVisible: Bool)?
+    /// Parts of the finished reply and the text they were cut from.
+    private var finishedReply: (text: String, segmenter: ReplySegmenter)?
+
+    private func resetLiveReply() {
+        liveSegmenter = ReplySegmenter()
+        liveVisibility = nil
+    }
+
+    /// The streaming reply cut into parts, and the part still growing.
+    func liveReply() -> (finished: [ReplySegment], tail: String) {
+        let text = content
+        liveSegmenter.update(text)
+        return (liveSegmenter.finished, liveSegmenter.tail(of: text))
+    }
+
+    /// Bytes in the part of the streaming reply that still changes, which is
+    /// what an update costs.
+    var liveTailLength: Int { max(0, _contentUTF8Length - liveSegmenter.tailStart) }
+
+    /// `text`, this turn's reply as it reads once finished, cut into parts.
+    func finishedReply(_ text: String) -> (finished: [ReplySegment], tail: String) {
+        if let finishedReply, finishedReply.text == text {
+            return (finishedReply.segmenter.finished, finishedReply.segmenter.tail(of: text))
+        }
+        var segmenter = ReplySegmenter()
+        // The last line is complete now, which a streaming reply learns from
+        // its newline.
+        if text.utf8.count >= ReplySegmenter.minimumLength { segmenter.update(text + "\n") }
+        finishedReply = (text, segmenter)
+        return (segmenter.finished, segmenter.tail(of: text))
+    }
+
+    /// Whether the streaming reply has anything to show. The cleaners behind
+    /// `visibleContent` read the whole reply, so past a few thousand
+    /// characters this asks again only when the reply has doubled.
+    var hasVisibleTextWhileStreaming: Bool {
+        if let liveVisibility, liveVisibility.isVisible, _contentLength >= 4_000,
+            _contentLength < liveVisibility.length * 2
+        {
+            return true
+        }
+        let isVisible = !visibleContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        liveVisibility = (_contentLength, isVisible)
+        return isVisible
     }
 
     // MARK: - Thinking with lazy joining
@@ -214,6 +277,9 @@ final class ChatTurn: ObservableObject, Identifiable {
     private var _thinkingLength: Int = 0
     /// Memoized `thinkingIsBlank` (see `_cachedContentIsBlank`).
     private var _cachedThinkingIsBlank: Bool?
+    /// The reasoning is longer than any channel label, so more text can't
+    /// make it blank.
+    private var thinkingIsPastLabels = false
 
     /// Thinking/reasoning content from models that support extended thinking (e.g., DeepSeek, QwQ)
     var thinking: String {
@@ -222,6 +288,7 @@ final class ChatTurn: ObservableObject, Identifiable {
                 return cached
             }
             let joined = thinkingChunks.joined()
+            thinkingChunks = [joined]
             _cachedThinking = joined
             return joined
         }
@@ -230,6 +297,7 @@ final class ChatTurn: ObservableObject, Identifiable {
             _cachedThinking = newValue
             _thinkingLength = newValue.count
             _cachedThinkingIsBlank = nil
+            thinkingIsPastLabels = false
             Self.bumpTokenEstimateRevision()
             objectWillChange.send()
         }
@@ -264,6 +332,7 @@ final class ChatTurn: ObservableObject, Identifiable {
         if let cached = _cachedThinkingIsBlank { return cached }
         let trimmed = thinking.trimmingCharacters(in: .whitespacesAndNewlines)
         let blank = trimmed.isEmpty || Self.isBareChannelIdentifier(trimmed)
+        thinkingIsPastLabels = trimmed.utf8.count > 32
         _cachedThinkingIsBlank = blank
         return blank
     }
@@ -287,7 +356,7 @@ final class ChatTurn: ObservableObject, Identifiable {
         thinkingChunks.append(s)
         _thinkingLength += s.count
         _cachedThinking = nil  // Invalidate cache
-        _cachedThinkingIsBlank = nil
+        if !thinkingIsPastLabels { _cachedThinkingIsBlank = nil }
         Self.bumpTokenEstimateRevision()
     }
 
@@ -811,6 +880,7 @@ final class ChatTurn: ObservableObject, Identifiable {
             self.contentChunks = [content]
             self._cachedContent = content
             self._contentLength = content.count
+            self._contentUTF8Length = content.utf8.count
         }
         self.attachments = attachments
         self.sharedArtifacts = sharedArtifacts

@@ -327,6 +327,24 @@ paragraph being streamed is edited at its end, not replaced.
 - The pause dot is 6 points, sits after the last word, and appears only once
   the stream has been silent for 0.75 seconds.
 
+**Long replies.** A reply past about 4,000 characters is shown as several table
+rows (`ReplySegmenter`), so an update costs the same however long the reply is
+and rows off screen cost nothing. It must still read as one reply.
+
+- A cut falls on an empty line where the Markdown parser agrees one block has
+  ended and the next begins: never inside a fence, list, table or formula, and
+  never right after a heading. One very long block therefore stays one row.
+- Cuts depend only on the text. A streaming, finished and reopened reply are
+  cut in the same places, and a finished row never changes.
+- Rows share one text edge and width. The gap at a cut is the gap the two
+  blocks would have in one row (`ReplySeam`), so a cut moves nothing on
+  screen. Bubble corners and borders run around the whole reply.
+- Copy, find, redaction marks and drag selection work across rows. A selection
+  keeps the text of rows that scrolled away (`ChatCrossSelection`).
+- A reply counts as one row toward the thread's limit of 400
+  (`BlockMemoizer`), so a long one never hides earlier messages. The limit is
+  the same during and after streaming.
+
 **Activity rows.** Thinking, tool calls, file changes and the pending call
 are one component (`ActivityHeaderView`) on one grid (`ActivityRowMetrics`,
 which the height estimator also reads): a glyph in a 14-point icon column,

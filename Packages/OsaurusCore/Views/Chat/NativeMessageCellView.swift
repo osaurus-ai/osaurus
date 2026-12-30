@@ -2284,6 +2284,8 @@ final class NativeMessageCellView: NSTableCellView {
     private var lastBubbleBackgroundCGColor: CGColor?
     private var lastBubbleCornerRadius: CGFloat = 0
     private var lastBubbleMaskedCorners: CACornerMask = NativeMessageCellView.allCorners
+    private var joinedBorder: (clip: CALayer, outline: CALayer)?
+    private var borderJoins = (previous: false, next: false)
     private static let allCorners: CACornerMask = [
         .layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner,
     ]
@@ -2291,7 +2293,7 @@ final class NativeMessageCellView: NSTableCellView {
     // MARK: State
 
     private var currentKindTag: ContentBlockKindTag?
-    private var currentBlockId: String?
+    private(set) var currentBlockId: String?
 
     /// Bounding rect (in this cell's coordinate space) of the find-match
     /// occurrence at `index` within this cell's rendered text, or nil when
@@ -2364,6 +2366,7 @@ final class NativeMessageCellView: NSTableCellView {
 
     override func layout() {
         super.layout()
+        layoutJoinedBorder()
     }
 
     override func prepareForReuse() {
@@ -2434,6 +2437,7 @@ final class NativeMessageCellView: NSTableCellView {
         currentKindTag = tag
         currentBlockId = block.id
         rowSideOutset = Self.rowSideOutset(for: block.kind)
+        defer { ChatCrossSelection.shared.restoreHighlight(in: self, blockId: block.id) }
 
         switch block.kind {
         case .groupSpacer:
@@ -2877,8 +2881,11 @@ final class NativeMessageCellView: NSTableCellView {
             nativeMarkdownView = mv
         }
         let mv = nativeMarkdownView!
-        let verticalInset = Self.paragraphVerticalInset(for: role, theme: theme)
-        let topInset = Self.paragraphTopInset(for: role, theme: theme)
+        // A row cut from a longer reply meets its neighbor at the gap the text
+        // had before the cut, set here as the lower row's top inset.
+        mv.setJoins(previous: block.seamBefore != nil, next: block.seamAfter != nil)
+        let verticalInset = Self.paragraphBottomInset(for: block, role: role, theme: theme)
+        let topInset = Self.paragraphTopInset(for: block, role: role, theme: theme)
         paragraphTopConstraint?.constant = topInset
         paragraphLeadingConstraint?.constant = insetX
         paragraphTrailingConstraint?.constant = -insetX
@@ -2938,7 +2945,11 @@ final class NativeMessageCellView: NSTableCellView {
         }
         let borderWidth = role == .assistant ? MessageBubbleInspectionStyle.borderWidth(29, theme: theme) : 0
         let borderColor = borderWidth > 0 ? NSColor(theme.assignedColor(MessageBubbleInspectionStyle.key(29, "border"), fallback: theme.border.default)).cgColor : nil
-        let borderChanged = layer?.borderWidth != borderWidth || !cgColorsEqual(layer?.borderColor, borderColor)
+        let joins = role == .assistant ? (context.bubbleJoinsPrevious, context.bubbleJoinsNext) : (false, false)
+        let isJoined = joins.0 || joins.1
+        setJoinedBorder(isJoined && borderWidth > 0 ? borderColor : nil, width: borderWidth, radius: targetRadius)
+        let layerBorderWidth = isJoined ? 0 : borderWidth
+        let borderChanged = layer?.borderWidth != layerBorderWidth || !cgColorsEqual(layer?.borderColor, borderColor)
         if bgChanged || radiusChanged || borderChanged {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -2952,7 +2963,7 @@ final class NativeMessageCellView: NSTableCellView {
                 lastBubbleCornerRadius = targetRadius
             }
             if borderChanged {
-                layer?.borderWidth = borderWidth
+                layer?.borderWidth = layerBorderWidth
                 layer?.borderColor = borderColor
             }
             CATransaction.commit()
@@ -2980,6 +2991,14 @@ final class NativeMessageCellView: NSTableCellView {
     static func paragraphTopInset(for role: MessageRole, theme: any ThemeProtocol) -> CGFloat {
         let inset = paragraphVerticalInset(for: role, theme: theme)
         return role == .assistant ? inset - leadingAboveGlyphs(theme) : inset
+    }
+
+    static func paragraphTopInset(for block: ContentBlock, role: MessageRole, theme: any ThemeProtocol) -> CGFloat {
+        block.seamBefore?.gap(theme: theme) ?? paragraphTopInset(for: role, theme: theme)
+    }
+
+    static func paragraphBottomInset(for block: ContentBlock, role: MessageRole, theme: any ThemeProtocol) -> CGFloat {
+        block.seamAfter == nil ? paragraphVerticalInset(for: role, theme: theme) : 0
     }
 
     /// Text inset inside the user bubble, measured from the glyphs.
@@ -4043,9 +4062,52 @@ final class NativeMessageCellView: NSTableCellView {
         layer?.maskedCorners = mask
         CATransaction.commit()
         lastBubbleMaskedCorners = mask
+        borderJoins = (previous, next)
+        layoutJoinedBorder()
+    }
+
+    /// Outline of one row of a joined bubble. A layer border would also run
+    /// along the seam, so this one reaches past the joined sides and is cut
+    /// off at the row's edge.
+    private func setJoinedBorder(_ color: CGColor?, width: CGFloat, radius: CGFloat) {
+        guard let color else {
+            joinedBorder?.clip.removeFromSuperlayer()
+            joinedBorder = nil
+            return
+        }
+        wantsLayer = true
+        let layers = joinedBorder ?? (clip: CALayer(), outline: CALayer())
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if joinedBorder == nil {
+            layers.clip.masksToBounds = true
+            layers.clip.addSublayer(layers.outline)
+            layer?.addSublayer(layers.clip)
+            joinedBorder = layers
+        }
+        layers.outline.borderColor = color
+        layers.outline.borderWidth = width
+        layers.outline.cornerRadius = radius
+        CATransaction.commit()
+        layoutJoinedBorder()
+    }
+
+    private func layoutJoinedBorder() {
+        guard let joinedBorder else { return }
+        let reach = joinedBorder.outline.cornerRadius + joinedBorder.outline.borderWidth
+        var outline = bounds
+        let (top, bottom) = (borderJoins.previous ? reach : 0, borderJoins.next ? reach : 0)
+        outline.origin.y -= isFlipped ? top : bottom
+        outline.size.height += top + bottom
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        joinedBorder.clip.frame = bounds
+        joinedBorder.outline.frame = outline
+        CATransaction.commit()
     }
 
     private func removeAllContentViews() {
+        setJoinedBorder(nil, width: 0, radius: 0)
         self.layer?.backgroundColor = nil
         self.layer?.cornerRadius = 0
         self.layer?.borderWidth = 0
@@ -4571,8 +4633,8 @@ enum NativeCellHeightEstimator {
             let minimumHeight = role == .assistant ? AssistantMessageInspectionStyle.metric("height", 0, theme) : 0
             let innerW = max(width - 2 * rowInset, 1)
             let insets =
-                NativeMessageCellView.paragraphTopInset(for: role, theme: theme)
-                + NativeMessageCellView.paragraphVerticalInset(for: role, theme: theme)
+                NativeMessageCellView.paragraphTopInset(for: block, role: role, theme: theme)
+                + NativeMessageCellView.paragraphBottomInset(for: block, role: role, theme: theme)
             let cacheKey = "\(block.id)-w\(Int(innerW))"
             if let cached = ThreadCache.shared.height(for: cacheKey) {
                 return max(minimumHeight, cached + insets)
