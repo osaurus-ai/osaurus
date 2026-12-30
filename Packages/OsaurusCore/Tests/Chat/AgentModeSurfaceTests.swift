@@ -57,21 +57,23 @@ struct AgentModeSurfaceTests {
     /// The minimap and find list messages inside closed topics too.
     @Test func jumpingToAMessageInAClosedTopicOpensIt() async throws {
         try await AgentModeChat.run { window in
-            try await ChatWindowManager.shared.withRegisteredWindowStateForTesting(window) {
-                let session = window.session
-                try await AgentModeChat.send(
-                    ["My boat is named Peregrine.", "It is blue."], to: session, engine: ScriptedChatEngine())
-                session.saveAsTopic()
-                let message = try #require(AgentModeChat.userTurns(session).last)
-                let topic = try #require(session.homeThread?.folds.first { $0.coveredTurnIDs.contains(message) })
-                func isDrawn() -> Bool { session.visibleBlocks.contains { $0.id == "usermsg-\(message.uuidString)" } }
-                session.rebuildVisibleBlocks()
-                #expect(!isDrawn())
+            let session = window.session
+            try await AgentModeChat.send(
+                ["My boat is named Peregrine.", "It is blue."], to: session, engine: ScriptedChatEngine())
+            session.saveAsTopic()
+            let message = try #require(AgentModeChat.userTurns(session).last)
+            let folds = session.homeThread?.folds ?? []
+            let topic = try #require(folds.first { $0.coveredTurnIDs.contains(message) })
+            let row = "usermsg-\(message.uuidString)"
+            session.rebuildVisibleBlocks()
+            let closed = session.visibleBlocks.map(\.id)
+            #expect(!closed.contains(row))
 
-                session.revealTurn(message)
-                #expect(session.expandedBlocksStore.isExpanded(FoldedTopicRows.blockId(topic)))
-                #expect(isDrawn())
-            }
+            session.revealTurn(message)
+            let open = session.visibleBlocks.map(\.id)
+            #expect(open.contains(row))
+            let isOpen = session.expandedBlocksStore.isExpanded(FoldedTopicRows.blockId(topic))
+            #expect(isOpen)
         }
     }
 
