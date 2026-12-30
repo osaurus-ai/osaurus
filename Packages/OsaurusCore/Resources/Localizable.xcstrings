@@ -23450,6 +23450,12 @@
             "value" : "Auf diesem Mac erstellt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacで作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23516,6 +23522,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Im Schlüsselbund gefunden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キーチェーンで見つかりました"
           }
         },
         "ko" : {
@@ -23840,6 +23852,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf diesem Mac wiederhergestellt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacで復元"
           }
         },
         "ko" : {
@@ -24266,6 +24284,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wechseln"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "切り替え"
           }
         },
         "ko" : {
@@ -31507,6 +31531,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "(24 words)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "（24語）"
           }
         },
         "ko" : {
@@ -83921,6 +83951,12 @@
             "value" : "Im iCloud-Schlüsselbund gesichert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iCloud キーチェーンにバックアップ済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -100948,6 +100984,12 @@
             "value" : "Beanspruchen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "取得"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -116921,6 +116963,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deine Phrase konnte nicht geladen werden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "フレーズを読み込めませんでした"
           }
         },
         "ko" : {
@@ -282713,6 +282761,12 @@
             "value" : "Repair"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "修復"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -302246,6 +302300,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Save Recovery Phrase"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リカバリフレーズを保存"
           }
         },
         "ko" : {
@@ -341643,6 +341703,12 @@
             "value" : "Dieser Name ist reserviert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "その名前は予約済みです"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -341677,6 +341743,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Name ist nicht erlaubt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "その名前は使用できません"
           }
         },
         "ko" : {
