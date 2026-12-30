@@ -4,10 +4,9 @@
 //
 //  Account version 2 (device grants) on this Mac: whether it offers the
 //  upgrade, what the Devices page's upgrade card shows, and where the new
-//  root comes from. Nightly builds offer the upgrade; release builds don't
-//  until it ships. Developer Tools → Sync overrides either way. An account
-//  another device already upgraded is version 2 whatever the build: the
-//  screens follow `SyncCore.accountVersion()`, never this switch.
+//  root comes from. No build offers the upgrade for now. Developer Tools →
+//  Sync overrides that. An account that is already upgraded is version 2
+//  whatever this says: the screens follow `SyncCore.accountVersion()`, never this switch.
 //
 
 import CryptoKit
@@ -15,15 +14,13 @@ import Foundation
 import OsaurusSync
 
 enum SyncVersion2 {
-    /// Nightly builds (`1.0.18-nightly.4312`) offer the upgrade; release and
-    /// development builds don't.
-    static func offeredByDefault(appVersion: String?) -> Bool {
-        UpdateChannel.isNightlyBuild(appVersion)
-    }
+    /// Whether a build offers the upgrade when nobody set the override. None does for now,
+    /// nightly builds included.
+    static let offeredByDefault = false
 
     /// Whether this Mac shows the upgrade card on a version 1 account.
-    static func isOffered(_ configuration: SyncConfiguration, appVersion: String? = UpdateChannel.appVersion) -> Bool {
-        configuration.offersAccountVersion2 ?? offeredByDefault(appVersion: appVersion)
+    static func isOffered(_ configuration: SyncConfiguration) -> Bool {
+        configuration.offersAccountVersion2 ?? offeredByDefault
     }
 
     /// Developer Tools → Sync's override: follow the build, or force it.
