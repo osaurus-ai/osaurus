@@ -12504,8 +12504,7 @@ struct ChatView: View {
                     VStack(spacing: theme.space.s0) {
                         // Header
                         if !isCreationLayout {
-                            chatHeader(contentLeadingX: ChatShellLayout.railWidth + sidebarWidth,
-                                       trailingPaneWidth: inspectorWidth)
+                            chatHeader
                         }
 
 
@@ -12918,8 +12917,8 @@ struct ChatView: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .transition(pageTransition)
                         } else if windowState.mainSurface == .chat, case .allChats(let request) = windowState.chatPage {
-                            // Like Insights and Settings: the titlebar strip
-                            // stays window material and the page names itself.
+                            // The tab strip stays in the titlebar, with no
+                            // tab selected; the page names itself.
                             VStack(spacing: theme.space.s0) {
                                 Color.clear.frame(height: Self.headerHeight(theme))
                                 AllChatsPage(
@@ -13690,49 +13689,16 @@ struct ChatView: View {
 
     // MARK: - Header
 
-    /// The titlebar strip over the content column. It carries the chat's
-    /// title, centered over the column, so the window always says what is
-    /// on screen; the agent sits beside it in the quieter style. Window
-    /// controls and toolbar buttons live in the same strip, so both sides
-    /// keep the larger of the two clearances (the leading chrome when no
-    /// sidebar pushes the column right, the trailing buttons when no
-    /// context panel sits under them) and the title stays centered.
-    /// Not hit-testable: the strip still drags the window.
-    private func chatHeader(contentLeadingX: CGFloat, trailingPaneWidth: CGFloat) -> some View {
-        let showsTitle = windowState.mainSurface == .chat && activeWorkflowTab == nil
-        let sideInset = max(
-            ChatShellLayout.columnInset,
-            ChatShellLayout.toolbarLeadingChromeWidth - contentLeadingX,
-            ChatShellLayout.toolbarTrailingChromeWidth - trailingPaneWidth)
-        return HStack(spacing: theme.space.s6) {
-            let isHome = windowState.isOnHomeConversation
-            if showsTitle {
-                Text(isHome ? windowState.effectiveChatIdentity.name : chatHeaderTitle)
-                    .textStyle(.label, weight: 600)
-                    .foregroundStyle(theme.text.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(1)
-                if !isHome {
-                    Text(verbatim: windowState.effectiveChatIdentity.name)
-                        .textStyle(.label)
-                        .foregroundStyle(theme.text.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-            }
-        }
-        .padding(.horizontal, sideInset)
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.headerHeight(theme))
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    private var chatHeaderTitle: String {
-        let title = observedSession.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return title.isEmpty ? L("New Chat") : title
+    /// Room for the titlebar strip over the content column. The window's
+    /// header draws the tab strip there (`ChatTabStripView`), whose active
+    /// tab names the chat and its agent. Not hit-testable: empty space in
+    /// the strip still drags the window.
+    private var chatHeader: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.headerHeight(theme))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     /// The strip at the top of the chat that holds the window controls and
@@ -14566,6 +14532,12 @@ extension ChatView {
 
         // Even a modal with no cancel button owns the key.
         if ThemedAlertCenter.shared.cancelActive(scope: .chat(windowState.windowId)) {
+            return nil
+        }
+
+        // The command palette sits over everything else in the window.
+        if windowState.isCommandPalettePresented {
+            windowState.dismissCommandPalette()
             return nil
         }
 

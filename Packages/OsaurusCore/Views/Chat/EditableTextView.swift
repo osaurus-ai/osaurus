@@ -285,6 +285,8 @@ struct EditableTextView: NSViewRepresentable {
             guard let textView, let window = textView.window else { return }
             let isFirstResponder = window.firstResponder == textView
             if wantsFocus, textView.isSelectable, !isFirstResponder {
+                // The command palette keeps the keyboard while it is open.
+                if (window as? ChatPanel)?.chatWindowState?.isCommandPalettePresented == true { return }
                 window.makeFirstResponder(textView)
             } else if (!wantsFocus || !textView.isSelectable), isFirstResponder {
                 window.makeFirstResponder(nil)

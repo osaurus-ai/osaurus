@@ -92,6 +92,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     case findNext
     case findPrevious
     case searchChats
+    case commandPalette
     case toggleSidebar
     case toggleContextPanel
     case back
@@ -138,7 +139,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .newChat, .newTab, .newWindow, .reopenClosedTab, .showNextTab, .showPreviousTab, .selectTabByNumber:
             .tabs
         case .find, .findNext, .findPrevious, .searchChats: .find
-        case .toggleSidebar, .toggleContextPanel, .back, .zoomIn, .zoomOut, .actualSize: .view
+        case .commandPalette, .toggleSidebar, .toggleContextPanel, .back, .zoomIn, .zoomOut, .actualSize: .view
         case .stopGenerating, .focusMessageField, .nextAgent, .previousAgent, .toggleVoiceDetection: .chat
         case .newWorkflow, .runWorkflow: .workflows
         case .settings, .keyboardShortcuts, .help: .app
@@ -158,6 +159,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .findNext: LCached("Find Next")
         case .findPrevious: LCached("Find Previous")
         case .searchChats: LCached("Search Chats")
+        case .commandPalette: LCached("Command Palette")
         case .toggleSidebar: LCached("Toggle Sidebar")
         case .toggleContextPanel: LCached("Toggle Context Panel")
         case .back: LCached("Back")
@@ -191,6 +193,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .findNext: ShortcutKeys("g")
         case .findPrevious: ShortcutKeys("g", [.command, .shift])
         case .searchChats: ShortcutKeys("f", [.command, .option])
+        case .commandPalette: ShortcutKeys("k")
         case .toggleSidebar: ShortcutKeys("s", [.command, .control])
         case .toggleContextPanel: ShortcutKeys("i", [.command, .control])
         case .back: ShortcutKeys("[")

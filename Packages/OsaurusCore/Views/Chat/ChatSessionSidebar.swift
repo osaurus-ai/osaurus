@@ -538,7 +538,10 @@ struct ChatSessionSidebar: View {
                         tab?.isHibernated == true ? metadata : savedConversation(chat), agentId: windowAgentId)
                 }
             },
-            onOpenInNewTab: onOpenInNewTab.map { open in { open(savedConversation(chat)) } })
+            // A chat that already has a tab in the strip opens there with a click.
+            onOpenInNewTab: (openChats.contains { $0.id == chat.openTabId && !$0.isHiddenFromStrip }
+                ? nil : onOpenInNewTab)
+                .map { open in { open(savedConversation(chat)) } })
             .preference(key: VisibleChatOrderKey.self, value: selection == nil ? [] : [chat.id])
     }
 
@@ -3682,6 +3685,17 @@ private struct SessionRow: View {
                         }
                     }
                     Divider()
+                }
+                if let openInNewTab = onOpenInNewTab {
+                    Button {
+                        openInNewTab()
+                    } label: {
+                        Label {
+                            Text("Open in New Tab", bundle: .module)
+                        } icon: {
+                            Image(systemName: "plus.square.on.square")
+                        }
+                    }
                 }
                 if let openInNewWindow = onOpenInNewWindow {
                     Button {

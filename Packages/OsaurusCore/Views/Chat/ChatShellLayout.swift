@@ -70,9 +70,9 @@ struct ChatShellLayout: Equatable, Sendable {
     /// Window controls plus the sidebar toggle, measured from the window's
     /// leading edge; titlebar content starts past them.
     static let toolbarLeadingChromeWidth: CGFloat = 124
-    /// Trailing toolbar buttons (Inbox, context panel), measured from the
-    /// window's trailing edge.
-    static let toolbarTrailingChromeWidth: CGFloat = 96
+    /// Trailing toolbar buttons (search, context panel, Help), measured
+    /// from the window's trailing edge.
+    static let toolbarTrailingChromeWidth: CGFloat = 200
     /// Widest the find bar grows inside the readable column.
     static let findBarMaxWidth: CGFloat = 360
 
