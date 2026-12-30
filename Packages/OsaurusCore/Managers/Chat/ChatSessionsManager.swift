@@ -205,10 +205,10 @@ final class ChatSessionsManager: ObservableObject {
         // never by the local agent whose tab hosted them. Host-side rows
         // served FOR a teammate (`source == .workspace`) stay under the
         // local shared agent, tagged with the caller.
-        // Chats another Mac hosts or served list under that Mac's agent instead.
+        // Chats another Mac or PC runs or served list under that device's agent instead.
         let me = SyncService.shared.core?.deviceKey()
         let local = sessions.filter {
-            !$0.isWorkspaceAgentChat && ($0.hostDevice == nil || $0.hostDevice == me) && $0.servedElsewhere(me: me) == nil
+            !$0.isWorkspaceAgentChat && $0.hostElsewhere(me: me) == nil && $0.servedElsewhere(me: me) == nil
         }
         // When Default agent is selected, show ALL sessions
         if agentId == nil || agentId == Agent.defaultId {
@@ -225,10 +225,13 @@ final class ChatSessionsManager: ObservableObject {
         return sessions.filter { $0.isWorkspaceAgentChat && $0.workspace?.agentAddress == lowered }
     }
 
-    /// History with `agentId`, an agent the Mac `device` runs: the user's
-    /// chats it hosts and the ones it served for other people.
+    /// History with `agentId`, an agent `device` runs: the user's chats it
+    /// hosts, the ones started on it, and the ones it served for other people.
     func sessions(forHost device: String, agentId: UUID) -> [ChatSessionData] {
-        sessions.filter { ($0.hostDevice == device || $0.servedBy == device) && $0.agentId == agentId }
+        let me = SyncService.shared.core?.deviceKey()
+        return sessions.filter {
+            $0.agentId == agentId && ($0.servedBy == device || $0.hostElsewhere(me: me) == device)
+        }
     }
 
     /// Save a session (updates the in-memory list without full disk reload)

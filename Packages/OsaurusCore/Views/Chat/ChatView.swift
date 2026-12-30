@@ -4446,7 +4446,16 @@ final class ChatSession: ObservableObject {
         // Restore THIS session's persisted folder (fire-and-forget: the
         // bookmark resolve + context build happen off the main actor and
         // apply when done). Sessions without a folder simply clear it.
-        folderState.restore(bookmark: data.folderBookmark, path: data.folderPath, reason: .sessionLoad)
+        // The path of a folder on another device is only shown: opening it
+        // here failed with "no such file or directory" at every send.
+        if let path = data.folderPath, !path.isEmpty,
+            hostDeviceElsewhere != nil
+                || (data.folderBookmark == nil && ChatFolderState.isOtherSystemsPath(path))
+        {
+            folderState.showElsewhere(path: path)
+        } else {
+            folderState.restore(bookmark: data.folderBookmark, path: data.folderPath, reason: .sessionLoad)
+        }
 
         // Restore the persisted model when it's still valid; otherwise
         // fall back to the agent's preferred model. `isLoadingModel`
@@ -11506,6 +11515,7 @@ struct ChatView: View {
 
     private func watchHostedRun() async {
         guard observedSession.hostDeviceElsewhere != nil else { return }
+        observedSession.releaseFolderToHost()
         let monitor = SyncHostedRunMonitor.shared
         monitor.beginWatching()
         monitor.refresh(observedSession)
@@ -12397,6 +12407,7 @@ struct ChatView: View {
                                     composerLock: composerLock,
                                     sendBlocked: composerSendBlocked,
                                     isRemoteAgentRun: isRemoteAgentChrome,
+                                    folderHostName: observedSession.hostDeviceElsewhere.map(hostedRunMonitor.hostName),
                                     inputHistoryProvider: { [weak observedSession] in
                                         guard let observedSession else { return [] }
                                         return ChatInputHistory.entries(from: observedSession.turns)

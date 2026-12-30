@@ -110,6 +110,11 @@ public final class ChatFolderState: ObservableObject {
     /// the UI/persistence can still show where the folder used to live.
     public private(set) var lastKnownPath: String?
 
+    /// The chat's folder on the device that runs it (another Mac or a PC), to
+    /// show and to keep. Never opened here: this Mac has no such folder, or a
+    /// different one at the same path.
+    @Published private(set) var elsewherePath: String?
+
     private(set) var access: FolderAccess?
     @Published private(set) var issue: FolderAccessIssue?
     var hasSelection: Bool { context != nil || issue != nil }
@@ -287,6 +292,7 @@ public final class ChatFolderState: ObservableObject {
     ) async -> FolderContext? {
         trace("set \(url.lastPathComponent)", reason, file: file, line: line)
         generation += 1
+        elsewherePath = nil
         let myGeneration = generation
         pendingRestore = nil
         hasPendingSandboxClear = false
@@ -359,6 +365,7 @@ public final class ChatFolderState: ObservableObject {
             trace("clear", reason, file: file, line: line)
         }
         generation += 1
+        elsewherePath = nil
         hasPendingSandboxClear = false
         access = nil
         let hadFolder = bookmark != nil || context != nil || lastKnownPath != nil
@@ -404,6 +411,37 @@ public final class ChatFolderState: ObservableObject {
         context = built
     }
 
+    // MARK: - A folder on another device
+
+    /// Shows `path` as the chat's folder on the device that runs it, and lets
+    /// go of any folder here. The path is still saved with the chat.
+    func showElsewhere(path: String, file: StaticString = #fileID, line: UInt = #line) {
+        guard elsewherePath != path || hasSelection else { return }
+        trace("show elsewhere", .sessionLoad, file: file, line: line)
+        generation += 1
+        hasPendingSandboxClear = false
+        access = nil
+        bookmark = nil
+        context = nil
+        issue = nil
+        lastKnownPath = path
+        elsewherePath = path
+        pendingRestore = nil
+        resumeWaiters()
+    }
+
+    /// Whether `path` can't be a Mac's: a Windows path (`C:\Users\…`,
+    /// `\\server\share`). A Mac's is absolute or starts at the home folder.
+    nonisolated static func isOtherSystemsPath(_ path: String) -> Bool {
+        !path.isEmpty && !path.hasPrefix("/") && !path.hasPrefix("~")
+    }
+
+    /// The last part of a path from either system.
+    nonisolated static func folderName(_ path: String) -> String {
+        guard isOtherSystemsPath(path) else { return (path as NSString).lastPathComponent }
+        return path.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map(String.init) ?? path
+    }
+
     // MARK: - Persistence round-trip
 
     /// Snapshot for `ChatSessionData` persistence.
@@ -434,6 +472,7 @@ public final class ChatFolderState: ObservableObject {
             trace("restore \(target)", reason, file: file, line: line)
         }
         generation += 1
+        elsewherePath = nil
         hasPendingSandboxClear = false
         let myGeneration = generation
         // Claim the selection before scheduling any work. In particular a

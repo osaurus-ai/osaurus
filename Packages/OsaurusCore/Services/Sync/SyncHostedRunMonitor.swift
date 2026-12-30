@@ -52,8 +52,11 @@ final class SyncHostedRunMonitor: ObservableObject {
         listSubscription?.cancel()
         listSubscription = core.subscribeConversations { changes in
             let hosted: [Conversation] = changes.compactMap { change in
+                // A chat started on the device that runs it names no host, only
+                // its agent; `apply` keeps to the open chats that run elsewhere.
                 guard case .changed(let conversation) = change,
                     conversation.tag(SyncConversationMapper.TagKey.hostDevice) != nil
+                        || conversation.tag(SyncConversationMapper.TagKey.agentId) != nil
                 else { return nil }
                 return conversation
             }

@@ -195,6 +195,8 @@ struct FloatingInputCard: View {
     /// sandbox, working folder, screen-context, and the thinking / model-option
     /// chips — because none of them are sent to (or honored by) the remote peer.
     var isRemoteAgentRun: Bool = false
+    /// The other device that runs this chat, named on its folder's chip.
+    var folderHostName: String?
     /// Terminal-style input history (Up/Down arrows recall previously sent
     /// messages). Returns the current conversation's sent inputs, newest
     /// first; nil disables the feature.
@@ -270,6 +272,7 @@ struct FloatingInputCard: View {
         composerLock: ComposerLock? = nil,
         sendBlocked: Bool = false,
         isRemoteAgentRun: Bool = false,
+        folderHostName: String? = nil,
         inputHistoryProvider: (() -> [String])? = nil,
         inputHistoryKey: UUID? = nil,
         compactionState: ContextCompactionUIState = .idle,
@@ -335,6 +338,7 @@ struct FloatingInputCard: View {
         self.composerLock = composerLock
         self.sendBlocked = sendBlocked
         self.isRemoteAgentRun = isRemoteAgentRun
+        self.folderHostName = folderHostName
         self.inputHistoryProvider = inputHistoryProvider
         self.inputHistoryKey = inputHistoryKey
         self.compactionState = compactionState
@@ -2983,7 +2987,9 @@ extension FloatingInputCard {
         if isSandboxLeaseBlocked { count += 1 }
         if !isRemoteAgentRun, ToolApprovalResolver.chatSkipReason(agentId: effectiveAgentId) != nil { count += 1 }
         // Configuration chip, or the folder chip once a folder is active.
-        if !isRemoteAgentRun, folderState.hasSelection { count += 1 }
+        if isRemoteAgentRun ? folderHostName != nil && folderState.elsewherePath != nil : folderState.hasSelection {
+            count += 1
+        }
         return count
     }
 
@@ -3018,6 +3024,8 @@ extension FloatingInputCard {
                 if folderState.hasSelection {
                     folderContextChip(compact: compact)
                 }
+            } else if let folderHostName, let path = folderState.elsewherePath {
+                hostedFolderChip(path: path, hostName: folderHostName)
             }
 
         }
@@ -5282,6 +5290,29 @@ extension FloatingInputCard {
         case .unavailable(let reason): return L("Working folder unavailable") + ": " + reason
         case nil: return folderState.context?.isIndexing == true ? L("Indexing working folder…") : nil
         }
+    }
+
+    /// The folder a chat works in on the device that runs it. It is chosen
+    /// there, so this names it and changes nothing.
+    private func hostedFolderChip(path: String, hostName: String) -> some View {
+        let name = ChatFolderState.folderName(path)
+        return SharedChipContent(spacing: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s4)) {
+            Image(systemName: "folder.fill")
+                .glyphSize(.micro)
+                .composerChipInk("secondary", fallback: theme.text.tertiary)
+            Text(verbatim: name)
+                .composerChipTextStyle(.caption, weight: 500)
+                .composerChipInk("secondary", fallback: theme.text.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 150)
+        }
+        .composerChipSurface(selected: true)
+        .help(Text(verbatim: String(format: L("This chat works in %1$@ on %2$@."), path, hostName)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Folder", bundle: .module))
+        .accessibilityValue(Text(verbatim: "\(name), \(hostName)"))
+        .accessibilityIdentifier("composer.hostedFolderChip")
     }
 
     private func folderContextChip(compact: Bool) -> some View {

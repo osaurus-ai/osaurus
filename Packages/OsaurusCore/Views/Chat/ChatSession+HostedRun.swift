@@ -19,11 +19,24 @@ extension ChatSession {
     /// unlocks anyway (the host may have gone to sleep).
     static let hostStopGrace: TimeInterval = 15
 
-    /// The host's device id when this chat's agent runs on another Mac.
+    /// The host's device id when this chat's agent runs on another Mac or PC:
+    /// the host the chat names, else, for a chat started on that device (which
+    /// names none), the one that has its agent.
     var hostDeviceElsewhere: String? {
-        guard let hostDevice, !hostDevice.isEmpty else { return nil }
+        guard let hostDevice, !hostDevice.isEmpty else {
+            guard workspaceContext == nil, servedBy?.isEmpty != false else { return nil }
+            return SyncAgentDirectory.shared.ownChatHost(agentId: agentId)
+        }
         if let me = SyncService.shared.core?.deviceKey(), me == hostDevice { return nil }
         return hostDevice
+    }
+
+    /// The folder of a chat another device runs is that device's: its path is
+    /// shown, never opened here. For a chat loaded before this Mac had read
+    /// which device has its agent.
+    func releaseFolderToHost() {
+        guard hostDeviceElsewhere != nil, let path = folderState.persistedPath else { return }
+        folderState.showElsewhere(path: path)
     }
 
     /// The Mac that served this chat when it isn't this one.

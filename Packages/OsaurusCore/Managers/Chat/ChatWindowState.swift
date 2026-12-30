@@ -1587,6 +1587,7 @@ final class ChatWindowState: ObservableObject {
     private var sessionRefreshWorkItem: DispatchWorkItem?
     private var agentsCancellable: AnyCancellable?
     private var sessionsCancellable: AnyCancellable?
+    private var agentHostsCancellable: AnyCancellable?
     private var workspaceCancellables: Set<AnyCancellable> = []
 
     // MARK: - Initialization
@@ -2517,7 +2518,7 @@ final class ChatWindowState: ObservableObject {
         let me = SyncService.shared.core?.deviceKey()
         let targetAgentId = Self.windowAgentId(
             agentId: resolvedData.agentId,
-            elsewhere: resolvedData.hostDevice.map { !$0.isEmpty && $0 != me } == true
+            elsewhere: resolvedData.hostElsewhere(me: me) != nil
                 || resolvedData.servedElsewhere(me: me) != nil
         )
 
@@ -3738,6 +3739,20 @@ final class ChatWindowState: ObservableObject {
                 Task { @MainActor [weak self] in
                     self?.refreshSessions()
                     self?.pruneChatSelection()
+                }
+            }
+        // Which device has an agent decides which agent a chat lists under.
+        agentHostsCancellable = SyncAgentDirectory.shared.$hosts
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    for session in self.tabSessions {
+                        session.releaseFolderToHost()
+                        session.objectWillChange.send()
+                    }
+                    self.refreshSessions()
                 }
             }
     }

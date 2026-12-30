@@ -24,11 +24,18 @@ final class SyncAgentDirectory: ObservableObject {
         let device: String
         let name: String
         let agents: [SyncHostedRunContract.DirectoryEntry]
+        /// Runs a turn sent from here in a chat of its own as it is (`continue_own_chats`).
+        var continuesOwnChats = true
         var id: String { device }
     }
 
     /// The other Macs offering agents, by name.
-    @Published private(set) var hosts: [Host] = []
+    @Published private(set) var hosts: [Host] = [] {
+        didSet { ownChatHosts = Self.ownChatHosts(in: hosts) }
+    }
+
+    /// The one device that runs each agent, for `ownChatHost(agentId:)`.
+    private var ownChatHosts: [UUID: String] = [:]
 
     private var started = false
     private var observers: [NSObjectProtocol] = []
@@ -317,7 +324,8 @@ final class SyncAgentDirectory: ObservableObject {
             return Host(
                 device: device,
                 name: name,
-                agents: agents.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+                agents: agents.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending },
+                continuesOwnChats: directory.features?.contains("continue_own_chats") == true
             )
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -330,6 +338,31 @@ final class SyncAgentDirectory: ObservableObject {
 
     func host(device: String) -> Host? {
         hosts.first { $0.device == device }
+    }
+
+    /// The device a chat with `agentId` runs on when the chat names none: a
+    /// chat started on the device that has the agent carries no host
+    /// (`continue_own_chats`), and only that device has the agent, its model,
+    /// its tools and the chat's folder. Nil for an agent this Mac has, and for
+    /// one that more than one device lists.
+    func ownChatHost(agentId: UUID?) -> String? {
+        guard let agentId, let device = ownChatHosts[agentId], AgentManager.shared.agent(for: agentId) == nil
+        else { return nil }
+        return device
+    }
+
+    nonisolated static func ownChatHosts(in hosts: [Host]) -> [UUID: String] {
+        var found: [UUID: String] = [:]
+        var shared: Set<UUID> = []
+        for host in hosts {
+            for entry in host.agents where entry.isDefault != true {
+                guard let id = UUID(uuidString: entry.id) else { continue }
+                if found[id] != nil { shared.insert(id) }
+                found[id] = host.continuesOwnChats ? host.device : nil
+            }
+        }
+        for id in shared { found[id] = nil }
+        return found
     }
 
     /// The other Mac that lists the agent with `address`, preferring a
