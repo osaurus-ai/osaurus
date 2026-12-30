@@ -94,6 +94,28 @@ extension ThemeProtocol {
     func assignedMetric(_ key: String, fallback: CGFloat) -> CGFloat {
         return CGFloat(DesignButtonBindings.dimension(key, theme: self, fallback: Double(fallback)))
     }
+    /// The assigned value only when someone chose it: `stock` is the role the
+    /// bundled library ships for `key`, and keeping it means the component's
+    /// own default (`fallback`) applies.
+    func customizedMetric(_ key: String, stock: String, fallback: CGFloat) -> CGFloat {
+        isCustomized(key, stock: stock) ? assignedMetric(key, fallback: fallback) : fallback
+    }
+    /// The outline of a component that has none by default: a theme that
+    /// assigns it a border width or color gets one. `prefix` ends in a dot.
+    func customizedBorderWidth(_ prefix: String) -> CGFloat {
+        let ownColor = isCustomized(prefix + "border", stock: "color.border.default")
+        return customizedMetric(
+            prefix + "borderWidth", stock: "stroke.default", fallback: ownColor ? stroke.default : 0)
+    }
+    func isCustomized(_ key: String, stock: String) -> Bool {
+        let memoKey = DesignThemeOverlay.MemoKey(property: key + "=" + stock, family: -1, flags: 0, kind: 11)
+        return DesignThemeOverlay.shared.memoized(memoKey, for: self) { snapshot -> Bool in
+            guard let document = snapshot?.document else { return false }
+            let routed = CatalogElementAssignments.routed(key, mappings: document.mappings)
+            guard let role = document.mappings[routed] else { return false }
+            return role != stock
+        }
+    }
 }
 
 private struct AssignedTypography: ViewModifier {

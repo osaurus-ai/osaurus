@@ -45,7 +45,7 @@ struct InspectorActivityVerification: View {
                 .frame(width: width, height: toolHeight)
             InspectorNativeActivity(calls: calls, children: children, streaming: streaming, expanded: $expanded, height: $groupHeight)
                 .frame(width: width, height: groupHeight)
-            InspectorPendingActivity().frame(width: width, height: ActivityInspectionStyle.headerHeight(theme))
+            InspectorPendingActivity().frame(width: width, height: ActivityRowMetrics.tool(theme).height)
             Text(verbatim: "Individual tool results, grouped activity, then a pending tool-arguments row. These are separate app configurations; no tools are run.").font(SettingsFont.caption)
         }
     }
@@ -79,7 +79,7 @@ private struct InspectorPendingActivity: NSViewRepresentable {
     func makeNSView(context: Context) -> NativePendingToolCallView { NativePendingToolCallView() }
     func updateNSView(_ view: NativePendingToolCallView, context: Context) {
         defer { view.updateCatalogInspection(context.environment.nativeCatalogInspection, selection: context.environment.nativeCatalogSelection) }
-        view.configure(toolName: "read_file", argPreview: nil, argSize: 384, theme: theme)
+        view.configure(toolName: "read_file", argSize: 384, theme: theme)
     }
 }
 #endif

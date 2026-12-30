@@ -58,20 +58,21 @@ outlines, so Outline Thickness leaves them alone.
   from the next launch.
 - **Chat Minimap**: the markers at a chat's right edge, one per message you
   sent. Hover them to open a list and jump to a message. On by default.
-- **Activity Hover**: the fill behind the Working group, tool calls and
-  thoughts in a chat while the pointer is over them. **Default** is the
-  shared hover wash; pick **Accent** or a custom color, and set **Activity
-  Hover Opacity** (0% leaves them unfilled).
+- **Activity Hover**: the fill behind work summaries ("Worked for 12s"), tool
+  calls, thoughts and file changes in a chat while the pointer is over them.
+  **Default** is the shared hover wash; pick **Accent** or a custom color, and
+  set **Activity Hover Opacity** (0% leaves them unfilled).
 - **Readability**: **Reading Size** (Default, Large, Larger; stacks with
   Text Size), **Line Spacing** (Default, Relaxed), **Interface Font** and
   **Code Font**, and **Larger Controls**.
 - **Outlines**: **Outline Thickness** (0.5 to 3 pt in half-point steps; focus
   rings stay twice as thick, up to 4 pt), **Outline Color** (Tone, Accent or a
   custom color) and **Outline Opacity** (0% to 100%; 0% hides them) for the
-  borders around cards, dividers and containers. Field, switch and focus outlines keep their
-  contrast whatever you pick. Contrast → High and macOS Increase Contrast keep
-  their own border colors and at least 1.5 pt. This replaces the Stronger
-  Outlines switch, which was 1.5 pt.
+  borders around cards, dividers and containers. Activity rows, tool results,
+  diffs and code blocks in a chat have no outline, so these don't change them.
+  Field, switch and focus outlines keep their contrast whatever you pick.
+  Contrast → High and macOS Increase Contrast keep their own border colors and
+  at least 1.5 pt. This replaces the Stronger Outlines switch, which was 1.5 pt.
 
 The font menus list System, then readable families that are installed:
 Atkinson Hyperlegible, Lexend, OpenDyslexic, Inter and IBM Plex Sans for the

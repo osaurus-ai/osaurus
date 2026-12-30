@@ -477,8 +477,12 @@ final class ChatTurn: ObservableObject, Identifiable {
             // append consumes this in `markToolCallStarted`. Covers the server
             // `done` path where the call + result arrive together (the visible
             // "running" period is this pending phase, not a group-node phase).
+            // It also ends the thinking phase, so the time spent writing the
+            // call's arguments isn't counted as both.
             if pendingToolName != nil, pendingToolStartedAt == nil {
-                pendingToolStartedAt = Date()
+                let now = Date()
+                finalizeThinkingDuration(at: now)
+                pendingToolStartedAt = now
             }
         }
     }

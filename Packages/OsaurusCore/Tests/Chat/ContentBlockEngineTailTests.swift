@@ -372,7 +372,7 @@ struct BlockMemoizerEngineTailTests {
     func pendingArgTicksDuringTailRefreshTheChip() {
         let memoizer = BlockMemoizer()
         let assistant = ChatTurn(role: .assistant, content: "")
-        assistant.pendingToolName = "file_write"
+        assistant.pendingToolName = "web_search"
 
         _ = memoizer.blocks(
             from: [assistant],
@@ -380,7 +380,7 @@ struct BlockMemoizerEngineTailTests {
             activeTurnId: assistant.id,
             agentName: "Assistant"
         )
-        assistant.appendToolArgFragment(#"{"path":"a.txt","content":"hello"#)
+        assistant.appendToolArgFragment(#"{"query":"hello"#)
 
         let refreshed = memoizer.blocks(
             from: [assistant],

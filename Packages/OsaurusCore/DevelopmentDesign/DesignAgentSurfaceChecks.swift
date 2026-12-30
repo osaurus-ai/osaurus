@@ -47,26 +47,29 @@ import SwiftUI
                       let b = NSColor(expected).usingColorSpace(.sRGB) else { return false }
                 return zip([a.redComponent,a.greenComponent,a.blueComponent,a.alphaComponent], [b.redComponent,b.greenComponent,b.blueComponent,b.alphaComponent]).allSatisfy { abs($0 - $1) < 0.005 }
             }
+            // Rows sit on the chat background and draw no fill of their own
+            // unless a theme assigns one.
+            func clear(_ actual: CGColor?) -> Bool { (actual?.alpha ?? 0) == 0 }
             let call = ToolCallItem(call: .init(id: "surface-check", type: "function", function: .init(name: "read_file", arguments: "{\"sample\":true}")), result: "{\"ok\":true}", duration: 0.4)
             let toolCard = NativeToolCallGroupView()
             func configure(_ theme: any ThemeProtocol) {
                 toolCard.configure(calls: [call], expandedIds: [call.call.id], width: 640, theme: theme, isStreaming: false, onToggle: { _ in }, onHeightChanged: {})
             }
             configure(dark)
-            try check(equal(toolCard.layer?.backgroundColor, dark.surface.canvas), "actualExpandedToolCardUsesCanvas")
+            try check(clear(toolCard.layer?.backgroundColor), "expandedToolCardIsClear")
             let header = InspectorActivityHeaderSurface()
             header.configure(theme: dark, selected: false)
             try check(equal(header.layer?.backgroundColor, dark.surface.canvas), "actualToolHeaderUsesCanvas")
             header.configure(theme: dark, selected: true)
             try check(equal(header.layer?.backgroundColor, dark.surface.canvas), "actualExpandedToolHeaderStaysCanvas")
             let pending = NativePendingToolCallView()
-            pending.configure(toolName: "read_file", argPreview: nil, argSize: 0, theme: dark)
-            try check(equal(pending.layer?.backgroundColor, dark.surface.canvas), "actualPendingToolUsesCanvas")
+            pending.configure(toolName: "read_file", argSize: 0, theme: dark)
+            try check(clear(pending.layer?.backgroundColor), "pendingToolIsClear")
             let reasoning = NativeThinkingView()
-            reasoning.configure(thinking: "Local rendering check.", thinkingLength: nil, width: 640, isStreaming: false, isExpanded: true, duration: 1, theme: dark, blockId: "surface-reasoning", sessionRedactions: [:], onToggle: {}, onHeightChanged: {})
-            try check(equal(reasoning.layer?.backgroundColor, dark.surface.canvas), "actualExpandedReasoningUsesCanvas")
+            reasoning.configure(thinking: "Local rendering check.", width: 640, isStreaming: false, isExpanded: true, duration: 1, theme: dark, blockId: "surface-reasoning", sessionRedactions: [:], onToggle: {}, onHeightChanged: {})
+            try check(clear(reasoning.layer?.backgroundColor), "expandedReasoningIsClear")
             configure(light)
-            try check(equal(toolCard.layer?.backgroundColor, light.surface.canvas), "actualToolUsesIndependentLightCanvas")
+            try check(clear(toolCard.layer?.backgroundColor), "lightToolCardIsClear")
             let cardKey = AgentContentSurfaceAssignments.key(34, "toolCard")
             let headerKey = AgentContentSurfaceAssignments.key(34, "toolHeader")
             store.assign(cardKey, to: "color.surface.inverse")

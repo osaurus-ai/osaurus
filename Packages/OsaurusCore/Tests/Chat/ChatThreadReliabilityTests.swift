@@ -56,7 +56,7 @@ struct ChatThreadReliabilityTests {
 
     private func configure(_ row: NativeToolCallRowView, _ item: ToolCallItem, expanded: Bool) {
         row.configure(
-            item: item, index: 0, totalCount: 1, isExpanded: expanded, width: 640, theme: Self.theme,
+            item: item, isExpanded: expanded, width: 640, theme: Self.theme,
             onToggle: {}, onHeightChanged: {})
         row.layoutSubtreeIfNeeded()
     }

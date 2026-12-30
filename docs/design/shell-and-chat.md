@@ -233,12 +233,12 @@ blocks (Todo / Done) and prompt cards share one column:
 - Rows use `.readableColumnRow()` rather than repeating the inset and cap.
 - The thread has one gutter: the column inset. Message rows add none of
   their own (`CellRenderingContext.threadRowInset` is 0), so the assistant
-  header, reply text, tool and status cards, activity groups, artifacts,
-  charts and diffs share the left and right edges of the user bubble and
-  the composer card. Component padding tokens set vertical rhythm only; a
-  horizontal inset belongs inside a card, never around a row. The typing /
-  status card spans the full row like a tool card, so the two are the same
-  width.
+  header, reply text, activity rows, status line, artifacts and charts
+  share the left and right edges of the user bubble and the composer card.
+  Component padding tokens set vertical rhythm only; a horizontal inset
+  belongs inside a card, never around a row. An activity row's hover fill
+  reaches 8 points past the column on both sides, so its glyph, not the
+  fill, sits on the column's edge.
 - The Workflows chat (`fullWidthMessages`) gets its outer padding from its
   panel instead, and its user bubbles fill the available width.
 
@@ -313,20 +313,58 @@ paragraph being streamed is edited at its end, not replaced.
 - The pause dot is 6 points, sits after the last word, and appears only once
   the stream has been silent for 0.75 seconds.
 
-**Tool-call cards** are collapsed by default; expanded arguments and results
-render as pretty-printed JSON when they parse. Raw JSON that a model writes in
-its visible answer is message text and is shown as written. The card title
-takes the tool family's label style; the duration and source tag after it
-keep the caption style.
+**Activity rows.** Thinking, tool calls, file changes and the pending call
+are one component (`ActivityHeaderView`) on one grid (`ActivityRowMetrics`,
+which the height estimator also reads): a glyph in a 14-point icon column,
+the title on a fixed text edge, quiet facts, the chevron right after
+them, then any links or buttons.
+
+- Glyphs are centered by their visible ink (`SymbolImageCache.centered`), not
+  their frame: SF Symbols have uneven margins. The column is no wider than the
+  widest glyph, so glyphs share the reply text's left edge. The steps of an
+  open group put their glyphs on the group's text edge, and the waiting dots
+  and their status use the same two edges.
+- Rows have no border, icon tile or badge. Hovering fills the row softly.
+  Code, tool results and diffs keep a soft background with no outline.
+- Every title uses the label style, so mixed rows line up. The duration and
+  other facts after it use the caption style with tabular digits.
+- The stock library roles for border, height, padding and row surfaces mean
+  "use the component's own default" here (`customizedMetric`). A theme that
+  assigns a different role gets it.
+- Two or more steps in a row fold into one row (`rollupActivityBlocks`);
+  visible answer text starts a new one. While it runs, its title is the
+  current step ("Writing index.html"). Afterwards it says how long the run
+  took, which file changed with its line counts (or "3 files"), and how many
+  steps failed.
+- Open, the steps stand in order beside a guide line under the group's glyph.
+- A file change stands in for the tool call that made it. A failed write
+  keeps its tool row, so the error stays readable.
+- Rows start collapsed. Open arguments and results render as pretty-printed
+  JSON when they parse. Raw JSON that a model writes in its visible answer is
+  message text and is shown as written.
+- View, Copy and Revert on a file change show on hover and while it is open.
+
+**Message actions.** Copy, regenerate and the rest are bare glyphs that take a
+soft fill on hover. A row of them lines up by glyph, not by button
+(`MessageHeaderInspectionStyle.actionOutset`): under a reply it starts on the
+activity rows' icon column, under a user message it ends at the bubble's edge.
+
+**Follow-ups.** Suggested questions are rows on the same icon and text columns,
+without a card or dividers, with a soft fill on hover. A theme that gives notices
+a surface or border of its own gets a card.
+
+**Block spacing.** A heading sits closer to its own text than to the section
+before it (`BlockSpacing`). The library's single gap for all blocks is a
+default, not a choice, so it does not replace these (`blockGap`).
 
 **Agent avatar.** One rule everywhere an agent appears (sidebar rows, the
 pinned group, the assistant message header): `AgentAvatarView` is tinted
 with the agent's own color (`agentColorFor(name)`). A monogram sits on that
 color at 18% opacity; it never falls back to the neutral text color.
 
-**Status chips.** Transient counters in the thread (the prefill progress
-chip on the typing row) use the shared badge (`StatusChip`, family 10) with
-tabular digits, so the count does not jitter as it climbs.
+**Status line.** The typing row is the dots and at most one short status with
+tabular digits ("Reading prompt 92%"). Token counts and memory use are in its
+tooltip.
 
 ## Workflow creation split
 

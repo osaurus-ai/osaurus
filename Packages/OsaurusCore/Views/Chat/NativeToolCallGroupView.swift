@@ -45,20 +45,17 @@ enum JSONFormatter {
 
 // MARK: - Expand reveal
 
-/// Staggered-ripple reveal for freshly expanded disclosure content (tool
-/// rows, thinking blocks, activity groups): the container's sections fade
-/// and drift in top-to-bottom, ~120ms apart. Combined with the activity
-/// group's batched expand-all, consecutive steps read as a two-level
-/// cascading ripple. No-op under Reduce Motion.
+/// Reveal for freshly expanded disclosure content (tool rows, thinking
+/// blocks, activity groups): the container's sections fade in top-to-bottom
+/// with a slight drift, inside the time the row takes to open. No-op under
+/// Reduce Motion.
 enum ExpandFade {
-    /// - Parameters:
-    ///   - interval: delay between consecutive sections. The activity group
-    ///     passes a tighter value — its parts are whole steps, so the default
-    ///     cadence reads sluggish on runs with many of them.
-    ///   - duration: per-section fade/drift length.
-    static func run(
-        _ view: NSView, interval: TimeInterval = 0.12, duration: TimeInterval = 0.3
-    ) {
+    private static let duration: TimeInterval = 0.18
+    private static let interval: TimeInterval = 0.02
+    /// A long run must not still be fading in after the row has opened.
+    private static let maxDelay: TimeInterval = 0.12
+
+    static func run(_ view: NSView) {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             view.alphaValue = 1
             return
@@ -75,7 +72,7 @@ enum ExpandFade {
             // doesn't render.
             part.wantsLayer = true
             part.alphaValue = 0
-            DispatchQueue.main.asyncAfter(deadline: .now() + interval * Double(index)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + min(maxDelay, interval * Double(index))) {
                 [weak part] in
                 guard let part else { return }
                 NSAnimationContext.runAnimationGroup { ctx in
@@ -83,7 +80,7 @@ enum ExpandFade {
                     ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                     part.animator().alphaValue = 1
                 }
-                drift(part, from: -12, duration: duration)
+                drift(part, from: -4, duration: duration)
             }
         }
     }
@@ -347,141 +344,6 @@ enum PreviewGenerator {
 }
 
 
-// MARK: - RailLineView
-
-/// A vertical timeline rail backed by a `CAShapeLayer`, so the "draw" animation
-/// is a GPU-driven `strokeEnd` sweep (0→1) rather than a frame/transform change.
-/// That keeps it perfectly smooth — it never triggers Auto Layout or per-frame
-/// CPU work — and it composes cleanly with the instant (`duration = 0`) row-height
-/// updates the table makes when a new tool call appends mid-stream.
-///
-/// The path is drawn top→bottom, so `strokeEnd` sweeps downward — from the upper
-/// (earlier) node toward the lower (newer) one.
-final class RailLineView: NSView {
-    static let drawDuration: CFTimeInterval = 0.18
-    private static let animationKey = "rail.draw"
-
-    private var drawPending = false
-    /// Absolute begin time (CACurrentMediaTime()-based) captured when `drawIn`
-    /// is called. Stored absolute, not relative, so a deferred layout pass
-    /// can't drift the begin time later than the rail/ring/icon animations
-    /// scheduled in the same configure() call.
-    private var pendingBeginAt: CFTimeInterval = 0
-
-    /// Backing layer (returned from `makeBackingLayer`) — kept typed so we never
-    /// need to force-cast `layer`.
-    private let shape = CAShapeLayer()
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        shape.lineWidth = 1.5
-        shape.lineCap = .round
-        shape.fillColor = NSColor.clear.cgColor
-        shape.strokeEnd = 1
-        wantsLayer = true
-        // Disable CALayer's default implicit animations on the properties
-        // we touch / lay out. Without this, post-finish cell recreation
-        // (when the tool call's row goes through teardown + redequeue)
-        // triggers 0.25s implicit bounds/position/strokeEnd transitions
-        // that look identical to a re-play of the rail draw animation.
-        shape.actions = Self.suppressedActions
-    }
-
-    private static let suppressedActions: [String: CAAction] = [
-        "bounds": NSNull(),
-        "position": NSNull(),
-        "strokeEnd": NSNull(),
-        "strokeColor": NSNull(),
-        "fillColor": NSNull(),
-        "path": NSNull(),
-        "opacity": NSNull(),
-        "hidden": NSNull(),
-        "contents": NSNull(),
-        "transform": NSNull(),
-    ]
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func makeBackingLayer() -> CALayer { shape }
-
-    var color: CGColor? {
-        get { shape.strokeColor }
-        set { shape.strokeColor = newValue }
-    }
-
-    override func layout() {
-        super.layout()
-        updatePath()
-        if drawPending { startDrawIfReady() }
-    }
-
-    private func updatePath() {
-        let x = bounds.midX
-        let p = CGMutablePath()
-        // Non-flipped view → `maxY` is the top edge. Path runs top→bottom so the
-        // `strokeEnd` sweep reads as the rail growing down toward the new node.
-        p.move(to: CGPoint(x: x, y: bounds.maxY))
-        p.addLine(to: CGPoint(x: x, y: bounds.minY))
-        shape.path = p
-    }
-
-    /// Animate the rail drawing in at `beginAt` (absolute `CACurrentMediaTime()`
-    /// timeline). Safe to call from `configure`: holds at `strokeEnd = 0` until
-    /// the begin time, then sweeps to full. Ignores repeat calls while a draw
-    /// is already pending/in-flight, so per-token reconfigures can't restart
-    /// or cut it short.
-    func drawIn(beginAt: CFTimeInterval) {
-        if drawPending || shape.animation(forKey: Self.animationKey) != nil { return }
-        drawPending = true
-        pendingBeginAt = beginAt
-        // Hide synchronously WITHOUT triggering CALayer's default 0.25s
-        // implicit animation on `strokeEnd`. Before this fix the rail
-        // briefly fade-collapsed from 1→0 instead of being invisible,
-        // racing the subsequent explicit draw-in animation.
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        shape.strokeEnd = 0
-        CATransaction.commit()
-        if bounds.height > 0 {
-            startDrawIfReady()
-        } else {
-            needsLayout = true  // bounds not laid out yet — start once `layout()` runs
-        }
-    }
-
-    /// Show the full rail with no animation (initial load, view reuse, or a rail
-    /// that has already drawn). No-op while a draw is pending/in-flight so an
-    /// incidental reconfigure never snaps an in-progress sweep to completion.
-    func showFull() {
-        if drawPending || shape.animation(forKey: Self.animationKey) != nil { return }
-        shape.strokeEnd = 1
-    }
-
-    private func startDrawIfReady() {
-        guard drawPending, bounds.height > 0 else { return }
-        drawPending = false
-        let anim = CABasicAnimation(keyPath: "strokeEnd")
-        anim.fromValue = 0
-        anim.toValue = 1
-        anim.duration = Self.drawDuration
-        anim.beginTime = pendingBeginAt
-        // `.both` + `removedOnCompletion = false` makes the presentation
-        // strictly track the animation: hidden (fromValue) before begin,
-        // animating during, and pinned to toValue afterwards. We don't
-        // rely on the model value matching the presentation.
-        anim.fillMode = .both
-        anim.isRemovedOnCompletion = false
-        anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        // Set model to final state with implicit actions disabled so the
-        // 1→ assignment doesn't trigger CALayer's default fade.
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        shape.strokeEnd = 1
-        CATransaction.commit()
-        shape.add(anim, forKey: Self.animationKey)
-    }
-}
-
 // MARK: - NativeToolCallGroupView
 
 final class NativeToolCallGroupView: NSView {
@@ -504,19 +366,13 @@ final class NativeToolCallGroupView: NSView {
 
     // MARK: State
 
-    /// Call ids from the previous `configure`, used to detect a genuine
-    /// streaming append (ids grew by one, same prefix) so the connecting rail
-    /// animates only then — never on initial load, view reuse, or per-token
-    /// updates to an existing call.
-    private var lastCallIds: [String] = []
+    /// Calls that have already faded in, so each does so exactly once and
+    /// per-token reconfigures don't restart it.
+    private var shownCallIds: Set<String> = []
 
-    /// Call ids whose node has already bloomed in, so each animates exactly once
-    /// and per-token reconfigures don't restart it.
-    private var bloomedCallIds: Set<String> = []
-
-    /// First call id of the group last shown — the group's identity. When the
-    /// cell is reused for a different group it changes, and we forget the append
-    /// / bloom history so nothing leaks across groups.
+    /// First call id of the group last shown: the group's identity. When the
+    /// cell is reused for a different group it changes, and the history of
+    /// what already faded in is dropped with it.
     private var lastFirstCallId: String?
 
     private struct GroupInputs: Equatable {
@@ -526,11 +382,6 @@ final class NativeToolCallGroupView: NSView {
         let themeFingerprint: Int
     }
     private var lastGroupInputs: GroupInputs?
-
-    /// Sequential delay between the two halves of a new connector (the upper
-    /// node's lower rail draws first, then the new node's upper rail), matching
-    /// `RailLineView.drawDuration` so the two halves read as one continuous line.
-    private static let railPhaseDelay: CFTimeInterval = 0.18
 
     // MARK: Callbacks
 
@@ -558,8 +409,8 @@ final class NativeToolCallGroupView: NSView {
         onHeightChanged: @escaping () -> Void
     ) {
         let theme = theme.catalogFamily(34)
-        layer?.backgroundColor = NSColor(AgentContentSurfaceAssignments.color(34, "toolCard", theme)).cgColor
-        ActivityNodeStyle.applyCard(layer, theme: theme, borderWidth: ActivityInspectionStyle.metric("borderWidth", 1, theme))
+        ActivityRowMetrics.tool(theme).applySurface(
+            to: layer, fill: AgentContentSurfaceAssignments.rowFill(34, "toolCard", theme), theme: theme)
         catalogAssignmentTarget([AgentContentSurfaceAssignments.key(34, "toolCard")], name: "Tool result card", theme: theme)
         self.onToggle = onToggle
         self.onHeightChanged = onHeightChanged
@@ -572,9 +423,6 @@ final class NativeToolCallGroupView: NSView {
         )
         if inputs == lastGroupInputs, groupHeightConstraint != nil { return }
         lastGroupInputs = inputs
-
-        // A single call renders as a lone card; 2+ consecutive calls connect
-        // via the per-row rail.
 
         while rowViews.count < calls.count {
             let row = NativeToolCallRowView()
@@ -590,58 +438,27 @@ final class NativeToolCallGroupView: NSView {
             removed.removeFromSuperview()
         }
 
-        let newIds = calls.map { $0.call.id }
-
-        // Group identity = its first call id. When the cell is reused for a
-        // different group it changes; forget the append/bloom history so stale
-        // tracking can't leak across groups (and falsely animate).
-        if newIds.first != lastFirstCallId {
-            lastCallIds = []
-            bloomedCallIds = []
-            lastFirstCallId = newIds.first
+        // Group identity = its first call id.
+        if calls.first?.call.id != lastFirstCallId {
+            shownCallIds = []
+            lastFirstCallId = calls.first?.call.id
         }
-
-        // Detect a genuine streaming append: the previous calls are still present
-        // as a prefix and exactly one new call arrived at the end. Only then do we
-        // animate the new connector (so loading a saved chat, reuse, or per-token
-        // arg updates never trigger it). `connectIndex` is the new call's row.
-        let appended =
-            !lastCallIds.isEmpty
-            && newIds.count == lastCallIds.count + 1
-            && Array(newIds.prefix(lastCallIds.count)) == lastCallIds
-        let connectIndex = appended ? lastCallIds.count : -1
 
         let innerWidth = max(0, width)
         for (index, item) in calls.enumerated() {
             let row = rowViews[index]
-            let isExpanded = expandedIds.contains(item.call.id)
-            // The connector spans the previous-last node's lower rail (draws first)
-            // and the new node's upper rail (draws right after) for one downward sweep.
-            let drawBelow: CFTimeInterval? = (index == connectIndex - 1) ? 0 : nil
-            let drawAbove: CFTimeInterval? = (index == connectIndex) ? Self.railPhaseDelay : nil
-            // Reveal each node once, the first time it appears running while
-            // streaming — an appended node waits until its connecting rail has
-            // arrived (rail begin + draw), a first/lone node reveals immediately.
-            // Gating on `isStreaming` + an unresolved result keeps loaded chats
-            // and reuse static.
-            var appear: CFTimeInterval? = nil
-            if isStreaming, item.result == nil, item.unobservedResult == nil, !bloomedCallIds.contains(item.call.id) {
-                bloomedCallIds.insert(item.call.id)
-                appear =
-                    (index == connectIndex)
-                    ? Self.railPhaseDelay + RailLineView.drawDuration
-                    : 0
-            }
+            // A call fades in once, the first time it appears running while
+            // streaming. Gating on `isStreaming` + an unresolved result keeps
+            // loaded chats and reuse static.
+            let appears =
+                isStreaming && item.result == nil && item.unobservedResult == nil
+                && shownCallIds.insert(item.call.id).inserted
             row.configure(
                 item: item,
-                index: index,
-                totalCount: calls.count,
-                isExpanded: isExpanded,
+                isExpanded: expandedIds.contains(item.call.id),
                 width: innerWidth,
                 theme: theme,
-                drawRailAboveAfter: drawAbove,
-                drawRailBelowAfter: drawBelow,
-                animateAppearanceAfter: appear
+                fadesIn: appears
             ) { [weak self] in
                 self?.onToggle?(item.call.id)
             } onHeightChanged: { [weak self] in
@@ -649,7 +466,6 @@ final class NativeToolCallGroupView: NSView {
                 self?.onHeightChanged?()
             }
         }
-        lastCallIds = newIds
         syncGroupHeight()
     }
 
@@ -712,30 +528,7 @@ final class NativeToolCallRowView: NSView {
 
     // MARK: Subviews
 
-    private let headerButton = NSButton()
-    /// Shown in place of `nameLabel` while the call is running (no result yet,
-    /// or a `speak` call still playing) — the title shimmers to signal progress.
-    private let shimmerLabel = ShimmerLabel()
-    /// Timeline node — status-tinted fill + ring, orbiting while the call runs.
-    private let categoryBg = ActivityNodeView()
-    /// Category glyph in the node foreground (db cylinder, terminal, file, …).
-    /// The node's ring color carries the status; this carries the tool identity.
-    private var categoryIcon: NSImageView { categoryBg.glyph }
-    /// Hairline above every row but the first: consecutive calls share one card.
-    private let rowDivider = NSView()
-    /// Call id whose running state `applyStatusAndShimmer` last saw, so the
-    /// finish beat plays only on a live running → done transition.
-    private var statusCallId: String?
-    private var statusWasRunning = false
-    /// Vertical rail segments connecting consecutive nodes. `railAbove` runs
-    /// from the row top to the node top edge, `railBelow` from the node bottom
-    /// edge to the row bottom (so it spans expanded content). Both hidden for a
-    /// lone call. They draw in (top→bottom sweep) when a call appends mid-stream.
-    private let railAbove = RailLineView()
-    private let railBelow = RailLineView()
-    private let nameLabel = NSTextField(labelWithString: "")
-    private let argPreviewLabel = NSTextField(labelWithString: "")
-    private let chevron = NSImageView()
+    private let header = ActivityHeaderView()
     /// "Search settings" deep link shown on the collapsed header when a
     /// `web_search` / `search_and_extract` call failed (including the
     /// NO_RESULTS envelope) — first-time users otherwise never see the
@@ -750,23 +543,16 @@ final class NativeToolCallRowView: NSView {
     private let openRunButton = NSButton()
     private let remedyButton = NSButton()
     private var workflowRemedy: WorkflowFailureRemedy?
-    private var remedyLeadingToOpenRun: NSLayoutConstraint?
-    private var remedyLeadingToName: NSLayoutConstraint?
     private var openRunID: UUID?
     private var openRunRetries = 0
-    private var headerLinkPins: [NSButton: [NSLayoutConstraint]] = [:]
 
     private struct ConfigureInputs: Equatable {
         let item: ToolCallItem
-        let index: Int
-        let totalCount: Int
         let isExpanded: Bool
         let width: CGFloat
         let themeFingerprint: Int
     }
     private var lastConfigureInputs: ConfigureInputs?
-    private var openRunLeadingToName: NSLayoutConstraint?
-    private var openRunLeadingToShimmer: NSLayoutConstraint?
     private var fileChangeSet: FileChangeSet?
     private var fileChangeLookupCallId: String?
     nonisolated(unsafe) private var fileChangeObservation: NSObjectProtocol?
@@ -827,17 +613,11 @@ final class NativeToolCallRowView: NSView {
     /// when it is configured for a different call.
     private var subagentFeedHostedCallId: String?
     private var subagentFeedHostedKindId: String?
-    private let separatorView = NSView()
     /// pins contentContainer height for hit-testing; toggled when result section is shown
     private var contentBottomToArgs: NSLayoutConstraint?
     private var contentBottomToResult: NSLayoutConstraint?
     private var resultTitleTopToArgs: NSLayoutConstraint?
     private var resultViewTopToTitle: NSLayoutConstraint?
-
-    /// headings + body share the same left/right inset (matches reference: ARGUMENTS/RESULT align with code/result text)
-    private static let sectionContentInset: CGFloat = 12
-    /// row `contentContainer` is inset 12+12; section content is inset 12+12 → `innerWidth - 48` for markdown
-    private static var sectionMarkdownWidthDeduction: CGFloat { 4 * sectionContentInset }
 
     // MARK: Self-sizing height constraint
 
@@ -848,25 +628,36 @@ final class NativeToolCallRowView: NSView {
 
     private var isExpanded = false
     private var cachedArgs: String?
-    /// Present-tense title shown (shimmering) while the call is running.
-    /// Computed in `configure` so `applyStatusAndShimmer` (also fired by the TTS
-    /// observer) doesn't depend on the not-yet-updated `isExpanded`.
-    private var runningTitle: String = ""
+    /// Titles while the call runs and once it finished. Set in `configure`, so
+    /// `applyStatus` (also fired by the TTS and MCP progress observers) can
+    /// switch between them.
+    private var runningTitle = ""
+    private var finishedTitle = ""
     private var currentItemId: String = ""
     private var currentItem: ToolCallItem?
     private var currentWidth: CGFloat = 0
     private var lastConfiguredTheme: (any ThemeProtocol)?
-    private var sectionInset: CGFloat { ActivityInspectionStyle.layout("toolInnerPaddingX", "padding", Self.sectionContentInset, lastConfiguredTheme ?? CustomizableTheme.light()) }
-    private var outerInset: CGFloat { ActivityInspectionStyle.layout("toolOuterPaddingX", "padding", Self.sectionContentInset, lastConfiguredTheme ?? CustomizableTheme.light()) }
-    private var sectionWidthDeduction: CGFloat { 2 * outerInset + 2 * sectionInset }
-    private var contentGap: CGFloat { ActivityInspectionStyle.layout("toolContentGap", "gap", (lastConfiguredTheme ?? CustomizableTheme.light()).space.s8, lastConfiguredTheme ?? CustomizableTheme.light()) }
+    private var metrics = ActivityRowMetrics.tool(CustomizableTheme.light())
+    private var contentLeading: NSLayoutConstraint?
+    private var contentTrailing: NSLayoutConstraint?
+    private var contentTop: NSLayoutConstraint?
+    /// Headings and bodies start at the title's text edge; a theme can inset
+    /// them further.
+    private var sectionInset: CGFloat {
+        let theme = lastConfiguredTheme ?? CustomizableTheme.light()
+        let key = ActivityInspectionStyle.key
+        return theme.catalogLayoutMetric(
+            key + "elements.layout.toolInnerPaddingX",
+            inheriting: theme.customizedMetric(key + "padding", stock: "space.12", fallback: 0))
+    }
+    private var sectionWidth: CGFloat {
+        max(0, currentWidth - metrics.contentLeading - metrics.contentTrailing - 2 * sectionInset)
+    }
     /// A section label sits closer to its own content than to the section above it.
-    private var sectionTitleGap: CGFloat { contentGap / 2 }
-    private var sectionGap: CGFloat { contentGap * 2 }
+    private var sectionTitleGap: CGFloat { metrics.contentTopGap / 2 }
+    private var sectionGap: CGFloat { metrics.contentTopGap * 2 }
     private var sectionTitleHeight: CGFloat { ceil(argumentsSectionTitle.intrinsicContentSize.height) }
     private var argsViewTopToTitle: NSLayoutConstraint?
-    private var assignedHeaderHeight: CGFloat { ActivityInspectionStyle.headerHeight(lastConfiguredTheme ?? CustomizableTheme.light()) }
-    private let inspectionHeader = InspectorActivityHeaderSurface()
     /// `nonisolated(unsafe)` so deinit can read it; only ever set in
     /// init on the main actor.
     nonisolated(unsafe) private var ttsObservation: NSObjectProtocol?
@@ -874,24 +665,7 @@ final class NativeToolCallRowView: NSView {
 
     // MARK: Callbacks
 
-    var onToggle: (() -> Void)?
     var onHeightChanged: (() -> Void)?
-
-    /// Implicit-animation suppression dict for layers we mount in this row
-    /// (icon, name, shimmer). Prevents CALayer's default 0.25s `contents`
-    /// / `bounds` / `position` / `opacity` transitions from running when
-    /// the cell is redequeued post-finish — which otherwise reads as a
-    /// spurious re-play of the appearance animation.
-    static let suppressedLayerActions: [String: CAAction] = [
-        "bounds": NSNull(),
-        "position": NSNull(),
-        "contents": NSNull(),
-        "opacity": NSNull(),
-        "hidden": NSNull(),
-        "transform": NSNull(),
-        "backgroundColor": NSNull(),
-        "foregroundColor": NSNull(),
-    ]
 
     // MARK: Init
 
@@ -904,7 +678,7 @@ final class NativeToolCallRowView: NSView {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.applyStatusAndShimmer()
+                self?.applyStatus()
             }
         }
         mcpProgressObservation = NotificationCenter.default.addObserver(
@@ -915,7 +689,7 @@ final class NativeToolCallRowView: NSView {
             let callId = note.object as? String
             MainActor.assumeIsolated {
                 guard let self, callId == self.currentItem?.call.id else { return }
-                self.applyStatusAndShimmer()
+                self.applyStatus()
             }
         }
         fileChangeObservation = NotificationCenter.default.addObserver(
@@ -968,44 +742,30 @@ final class NativeToolCallRowView: NSView {
 
     func configure(
         item: ToolCallItem,
-        index: Int,
-        totalCount: Int,
         isExpanded: Bool,
         width: CGFloat,
         theme: any ThemeProtocol,
-        // When non-nil, the corresponding rail draws in (sweeps) after this delay
-        // instead of appearing fully — set by the group only for the freshly
-        // connected segments on a genuine streaming append.
-        drawRailAboveAfter: CFTimeInterval? = nil,
-        drawRailBelowAfter: CFTimeInterval? = nil,
-        // When non-nil, this row is the freshly appended node: its circle + title
-        // bloom in (scale + fade) after this delay, timed to land as the rail arrives.
-        animateAppearanceAfter: CFTimeInterval? = nil,
+        fadesIn: Bool = false,
         onToggle: @escaping () -> Void,
         onHeightChanged: @escaping () -> Void
     ) {
         let theme = theme.catalogFamily(34)
-        self.onToggle = onToggle
+        header.onTap = onToggle
         self.onHeightChanged = onHeightChanged
         // Streaming reconfigures the whole group on every sync. An unchanged
         // row must not be touched: rewriting its links ends a click in progress.
         let inputs = ConfigureInputs(
             item: item,
-            index: index,
-            totalCount: totalCount,
             isExpanded: isExpanded,
             width: width,
             themeFingerprint: theme.renderFingerprint
         )
-        if inputs == lastConfigureInputs, drawRailAboveAfter == nil, drawRailBelowAfter == nil,
-            animateAppearanceAfter == nil
-        {
-            return
-        }
+        if inputs == lastConfigureInputs { return }
         lastConfigureInputs = inputs
         heightAnimation.isConfiguring = true
         self.currentWidth = width
         self.lastConfiguredTheme = theme
+        metrics = .tool(theme)
 
         let isNew = item.call.id != currentItemId
         if isNew {
@@ -1019,181 +779,7 @@ final class NativeToolCallRowView: NSView {
         let wasExpanded = self.isExpanded
         self.isExpanded = isExpanded
 
-        // Node: category icon shape in the foreground. The icon/circle colors and
-        // the running shimmer are applied in `applyStatusAndShimmer()` below.
-        // Subagent tools take their glyph from the capability registry (SSOT)
-        // instead of the generic gear the substring categorizer would assign.
-        let toolName = item.call.function.name
-        let category = ToolCategory.from(toolName: toolName)
-        let glyph = SubagentCapabilityRegistry.iconName(forToolName: toolName) ?? category.icon
-        let cfg = theme.symbolConfiguration(.caption, weight: .semibold)
-        // Suppress the default `contents` action so the symbol swap doesn't
-        // run its own 0.25s implicit fade alongside `playNodeAppearance`'s
-        // explicit opacity animation (the two would race and pop the icon in
-        // before the ring finishes tracing).
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        categoryIcon.image = SymbolImageCache.image(glyph, accessibilityDescription: nil)?
-            .withSymbolConfiguration(cfg)
-        CATransaction.commit()
-
-        // Rail connects consecutive calls; a lone call (only row) shows none.
-        let railColor = NSColor(theme.border.default).cgColor
-        separatorView.layer?.backgroundColor = NSColor(theme.border.subtle).cgColor
-        chevron.contentTintColor = NSColor(theme.text.tertiary)
-        railAbove.color = railColor
-        railBelow.color = railColor
-        railAbove.isHidden = index == 0
-        railBelow.isHidden = index >= totalCount - 1
-        rowDivider.isHidden = index == 0
-        rowDivider.layer?.backgroundColor = NSColor(theme.border.subtle).cgColor
-        // A freshly connected segment (streaming append) sweeps in; everything
-        // else shows fully. `showFull`/`drawIn` are no-ops mid-draw, so the
-        // per-token reconfigures that follow can't interrupt the animation.
-        // Capture `now` once so the rail/ring/icon animations scheduled below
-        // share an anchor — deferred-layout starts can't drift the rail or
-        // ring later than the icon's already-locked begin time.
-        let now = CACurrentMediaTime()
-        if let delay = drawRailAboveAfter, !railAbove.isHidden {
-            railAbove.drawIn(beginAt: now + delay)
-        } else {
-            railAbove.showFull()
-        }
-        if let delay = drawRailBelowAfter, !railBelow.isHidden {
-            railBelow.drawIn(beginAt: now + delay)
-        } else {
-            railBelow.showFull()
-        }
-
-        // Collapsed: friendly label. `nameLabel` only shows once the call has
-        // completed, so it reads in past tense ("Inserted into the database");
-        // the running state shimmers `runningTitle` in present tense instead.
-        // Expanded: the raw technical name (monospaced), since that's the detail view.
-        nameLabel.toolTip = item.approvalSkip.map {
-            L("Ran without an approval card.") + " " + $0.displayDetail
-        }
-        if isExpanded {
-            nameLabel.stringValue = item.call.function.name
-            nameLabel.font = theme.nsFont(.code, weight: .semibold)
-            runningTitle = item.call.function.name
-            nameLabel.textColor = NSColor(theme.text.primary)
-            setHeaderLink(searchSettingsButton, visible: false)
-        } else {
-            let titleFont = theme.nsFont(.caption, weight: .semibold)
-            nameLabel.font = titleFont
-            // A completed call that returned an error keeps its red node but must
-            // not claim success in the title — reflect the failure verdict here.
-            let failed = item.result.map { isErrorResult($0, callId: item.call.id) } ?? false
-            let outcome = failed ? item.result.flatMap(ChatRunOutcome.classify(envelope:)) : nil
-            let past = item.unobservedResult != nil
-                ? "\(item.call.function.name) · \(L("Result not received"))"
-                : outcome?.toolLabel ?? ToolDisplayName.friendly(
-                    for: item.call.function.name,
-                    running: false,
-                    arguments: item.call.function.arguments,
-                    failed: failed
-                )
-            runningTitle = ToolDisplayName.friendly(
-                for: item.call.function.name,
-                running: true,
-                arguments: item.call.function.arguments
-            )
-            // A failed search (error or NO_RESULTS envelope) gets a visible
-            // remediation link — the actionable "check Settings → Search"
-            // hint otherwise lives only in the model-facing result JSON.
-            let showSearchLink = failed && ToolDisplayName.isSearchTool(toolName)
-            if showSearchLink {
-                setHeaderLinkTitle(
-                    searchSettingsButton,
-                    NSAttributedString(
-                        string: L("Search settings"),
-                        attributes: [
-                            .font: theme.nsFont(.footnote, weight: .semibold),
-                            .foregroundColor: NSColor(theme.text.link),
-                            .underlineStyle: NSUnderlineStyle.single.rawValue,
-                        ]
-                    )
-                )
-            }
-            setHeaderLink(searchSettingsButton, visible: showSearchLink)
-            // Search-source tag for completed search rows: premium (Osaurus
-            // hosted) tints accent, the user's own provider reads neutral,
-            // and the built-in scrapers stay dimmed — the at-a-glance state
-            // the Credits UI elaborates on.
-            let sourceTag: (label: String, color: NSColor)? = {
-                guard !failed, ToolDisplayName.isSearchTool(toolName),
-                    let result = item.result,
-                    let source = Self.searchSource(inToolResult: result)
-                else { return nil }
-                switch source {
-                case "premium": return (L("Premium"), NSColor(theme.status.info.foreground))
-                case "custom": return (L("Your provider"), NSColor(theme.text.secondary))
-                case "free": return (L("Built-in"), NSColor(theme.text.tertiary))
-                default: return nil
-                }
-            }()
-            // Append the recorded duration after an interpunct, dimmed.
-            if item.duration != nil || sourceTag != nil || item.repeatCount > 1 || item.approvalSkip != nil {
-                let s = NSMutableAttributedString(
-                    string: past,
-                    attributes: [.font: titleFont, .foregroundColor: NSColor(theme.text.primary)]
-                )
-                if let tag = sourceTag {
-                    s.append(
-                        NSAttributedString(
-                            string: " · \(tag.label)",
-                            attributes: [
-                                .font: theme.nsFont(.caption, weight: .medium),
-                                .foregroundColor: tag.color,
-                            ]
-                        )
-                    )
-                }
-                if let elapsed = item.duration {
-                    s.append(
-                        NSAttributedString(
-                            string: " · \(Self.formatElapsed(elapsed))",
-                            attributes: [
-                                .font: theme.nsFont(.caption),
-                                .foregroundColor: NSColor(theme.text.tertiary),
-                            ]
-                        )
-                    )
-                }
-                // Repeat badge: the Nth identical call (name + canonical args)
-                // this message. Without it a looping model reads as N distinct
-                // productive steps — the observed Raptor 8B run re-executed
-                // identical knowledge calls at ~14s each and the transcript
-                // showed nothing amiss. Slightly brighter than the duration:
-                // a repeat is a signal, not metadata.
-                if item.repeatCount > 1 {
-                    s.append(
-                        NSAttributedString(
-                            string: " · ×\(item.repeatCount)",
-                            attributes: [
-                                .font: theme.nsFont(.caption, weight: .medium),
-                                .foregroundColor: NSColor(theme.text.secondary),
-                            ]
-                        )
-                    )
-                }
-                if item.approvalSkip != nil {
-                    s.append(
-                        NSAttributedString(
-                            string: " · \(L("Ran without asking"))",
-                            attributes: [
-                                .font: theme.nsFont(.caption),
-                                .foregroundColor: NSColor(theme.text.tertiary),
-                            ]
-                        )
-                    )
-                }
-                nameLabel.attributedStringValue = s
-            } else {
-                nameLabel.stringValue = past
-                nameLabel.textColor = NSColor(theme.text.primary)
-            }
-        }
+        configureTitle(item: item, isExpanded: isExpanded, theme: theme)
 
         if isNew {
             fileChangeLookupCallId = nil
@@ -1204,38 +790,18 @@ final class NativeToolCallRowView: NSView {
         if isNew { openRunRetries = 0 }
         refreshOpenRunLink()
 
-        // Node colors (status-driven) + running shimmer on the title.
-        applyStatusAndShimmer()
+        applyStatus()
 
-        // Freshly appearing node: stage in the ring → glyph → title. Otherwise
-        // (load / reuse / already revealed) show the full ring with no animation.
-        if let delay = animateAppearanceAfter {
-            playNodeAppearance(beginAt: now + delay)
-        } else {
-            categoryBg.showRingFull()
-        }
-
-        // Argument preview is a technical detail — keep the collapsed chip clean
-        // and only surface it when expanded (alongside the full ARGUMENTS section).
-        if isExpanded,
-            let preview = PreviewGenerator.jsonPreview(item.call.function.arguments, maxLength: 80)
-        {
-            argPreviewLabel.stringValue = preview
-            argPreviewLabel.isHidden = false
-        } else {
-            argPreviewLabel.isHidden = true
-        }
-        argPreviewLabel.font = theme.nsFont(.footnote)
-        argPreviewLabel.textColor = NSColor(theme.text.tertiary)
+        if fadesIn { header.fadeIn() }
 
         // Same-call collapsed → expanded: fade the details in instead of
         // popping (cell recycling and streaming reconfigures must not fade).
         let expandTransition = !isNew && isExpanded && !wasExpanded
         let toggled = !isNew && isExpanded != wasExpanded
-        updateChevron(expanded: isExpanded, animated: toggled)
+        header.setExpanded(isExpanded)
+        applyLayout(theme)
 
         let showsContent = isExpanded || toggled || heightAnimation.isRunning
-        separatorView.isHidden = !showsContent
         contentContainer.isHidden = !showsContent
 
         if isExpanded {
@@ -1248,10 +814,9 @@ final class NativeToolCallRowView: NSView {
             }
             if let args = cachedArgs {
                 let av = ensureArgsView()
-                let textW = max(0, width - sectionWidthDeduction)
                 av.configure(
                     text: "```json\n\(args)\n```",
-                    width: textW,
+                    width: sectionWidth,
                     theme: theme,
                     cacheKey: "args-\(item.call.id)",
                     isStreaming: false
@@ -1274,17 +839,10 @@ final class NativeToolCallRowView: NSView {
         // them drawn until it finishes.
         if !showsContent { tearDownCollapsedContent() }
 
-        // After the detail views exist — on a first-ever expand the sections
-        // are only built above, and a reveal fired before that would find an
-        // empty container and do nothing. Slightly longer per-section fade
-        // than the default: the ARGUMENTS/RESULT bodies are dense, and the
-        // extra beat makes the reveal register.
-        if expandTransition { ExpandFade.run(contentContainer, duration: 0.38) }
+        // After the detail views exist: on a first-ever expand the sections
+        // are only built above.
+        if expandTransition { ExpandFade.run(contentContainer) }
 
-        ActivityInspectionStyle.label(nameLabel, property: "label", theme: theme)
-        ActivityInspectionStyle.label(argPreviewLabel, property: "caption", theme: theme)
-        applyAssignedLayout(theme)
-        inspectionHeader.configure(theme: theme, selected: isExpanded)
         heightAnimation.isConfiguring = false
         if toggled {
             heightAnimation.run(
@@ -1294,7 +852,6 @@ final class NativeToolCallRowView: NSView {
                 apply: { [weak self] in self?.setHeight($0) },
                 finish: { [weak self] in
                     guard let self, !self.isExpanded else { return }
-                    self.separatorView.isHidden = true
                     self.contentContainer.isHidden = true
                     self.tearDownCollapsedContent()
                 }
@@ -1310,37 +867,75 @@ final class NativeToolCallRowView: NSView {
         tearDownSubagentFeedView()
     }
 
-    private func applyAssignedLayout(_ theme: any ThemeProtocol) {
-        let pad = ActivityInspectionStyle.layout("toolHeaderPaddingX", "padding", Self.sectionContentInset, theme)
-        let gap = ActivityInspectionStyle.layout("toolContentGap", "gap", theme.space.s8, theme)
-        let height = assignedHeaderHeight
-        headerButton.catalogAssignmentTarget(["toolHeaderPaddingX", "toolHeaderPaddingY", "toolHeaderIconGap", "toolHeaderMetadataGap"].map { ActivityInspectionStyle.key + "elements.layout." + $0 }, name: "Tool result header", theme: theme)
-        contentContainer.catalogAssignmentTarget(["toolOuterPaddingX", "toolInnerPaddingX", "toolContentGap", "toolBottomPadding"].map { ActivityInspectionStyle.key + "elements.layout." + $0 } + [AgentContentSurfaceAssignments.key(34, "toolContent")], name: "Expanded tool arguments and result", theme: theme)
-        headerButton.constraints.first { $0.firstAttribute == .height }?.constant = height
-        separatorView.constraints.first { $0.firstAttribute == .height }?.constant = ActivityInspectionStyle.metric("borderWidth", 1, theme)
-        separatorView.layer?.backgroundColor = NSColor(theme.border.subtle).cgColor
-        contentContainer.wantsLayer = true
-        contentContainer.layer?.backgroundColor = NSColor(AgentContentSurfaceAssignments.color(34, "toolContent", theme)).cgColor
-        categoryBg.ringWidth = ActivityInspectionStyle.metric("borderWidth", 1, theme)
-        categoryBg.cornerRadius = ActivityNodeStyle.cornerRadius(side: Self.nodeSize, theme: theme)
-        let iconGap = ActivityInspectionStyle.layout("toolHeaderIconGap", "gap", theme.space.s8, theme)
-        for c in constraints {
-            let view = c.firstItem as? NSView
-            if view === rowDivider, c.firstAttribute == .leading { c.constant = pad + Self.nodeSize + iconGap }
-            if view === categoryBg, c.firstAttribute == .leading { c.constant = pad }
-            if view === categoryBg, c.firstAttribute == .centerY { c.constant = height / 2 }
-            if (view === nameLabel || view === shimmerLabel), c.firstAttribute == .leading { c.constant = iconGap }
-            if view === argPreviewLabel, c.firstAttribute == .leading { c.constant = ActivityInspectionStyle.layout("toolHeaderMetadataGap", "gap", theme.space.s8, theme) }
-            if view === chevron, c.firstAttribute == .trailing {
-                c.constant = -(pad - SymbolImageCache.chevronTrailingSlack(slot: 12, pointSize: 10, weight: .semibold))
+    /// Sets the titles and details for `item`. The title says what the call
+    /// does or did; opening the row adds the tool's technical name.
+    private func configureTitle(item: ToolCallItem, isExpanded: Bool, theme: any ThemeProtocol) {
+        let toolName = item.call.function.name
+        // Subagent tools take their glyph from the capability registry (SSOT)
+        // instead of the generic gear the substring categorizer would assign.
+        glyph = SubagentCapabilityRegistry.iconName(forToolName: toolName) ?? ToolCategory.from(toolName: toolName).icon
+
+        // A completed call that returned an error must not claim success.
+        let failed = item.result.map { isErrorResult($0, callId: item.call.id) } ?? false
+        let outcome = failed ? item.result.flatMap(ChatRunOutcome.classify(envelope:)) : nil
+        finishedTitle = item.unobservedResult != nil
+            ? "\(toolName) · \(L("Result not received"))"
+            : outcome?.toolLabel ?? ToolDisplayName.friendly(
+                for: toolName, running: false, arguments: item.call.function.arguments, failed: failed)
+        runningTitle = ToolDisplayName.friendly(
+            for: toolName, running: true, arguments: item.call.function.arguments)
+
+        // A failed search (error or NO_RESULTS envelope) gets a visible
+        // remediation link — the actionable "check Settings → Search"
+        // hint otherwise lives only in the model-facing result JSON.
+        let showSearchLink = failed && !isExpanded && ToolDisplayName.isSearchTool(toolName)
+        if showSearchLink { setHeaderLinkTitle(searchSettingsButton, L("Search settings"), theme: theme) }
+        setHeaderLink(searchSettingsButton, visible: showSearchLink)
+
+        var detail = ActivityDetail(family: 34, theme: theme)
+        if isExpanded { detail.add(toolName) }
+        // Who served a completed search: Osaurus' hosted search, the user's
+        // own provider, or the built-in scrapers.
+        if !failed, ToolDisplayName.isSearchTool(toolName), let result = item.result {
+            switch Self.searchSource(inToolResult: result) {
+            case "premium": detail.add(L("Premium"), color: NSColor(theme.status.info.foreground))
+            case "custom": detail.add(L("Your provider"))
+            case "free": detail.add(L("Built-in"))
+            default: break
             }
-            if view === separatorView, c.firstAttribute == .top { c.constant = height }
-            if view === separatorView, c.firstAttribute == .leading { c.constant = 2 * pad }
-            if view === separatorView, c.firstAttribute == .trailing { c.constant = -2 * pad }
-            if view === contentContainer, c.firstAttribute == .leading { c.constant = outerInset }
-            if view === contentContainer, c.firstAttribute == .trailing { c.constant = -outerInset }
-            if view === contentContainer, c.firstAttribute == .top { c.constant = gap }
         }
+        if let elapsed = item.duration { detail.add(ActivityText.duration(elapsed)) }
+        // The Nth identical call (name + canonical args) this message. Without
+        // it a looping model reads as N distinct productive steps. Slightly
+        // brighter than the duration: a repeat is a signal, not metadata.
+        if item.repeatCount > 1 { detail.add("×\(item.repeatCount)", color: NSColor(theme.text.secondary)) }
+        if item.approvalSkip != nil { detail.add(L("Ran without asking")) }
+        header.setDetail(detail.text)
+        header.setToolTip(
+            item.approvalSkip.map { L("Ran without an approval card.") + " " + $0.displayDetail })
+    }
+
+    private func applyLayout(_ theme: any ThemeProtocol) {
+        let layoutKey = ActivityInspectionStyle.key + "elements.layout."
+        header.catalogAssignmentTarget(
+            ["toolHeaderPaddingX", "toolHeaderPaddingY", "toolHeaderIconGap"].map { layoutKey + $0 }
+                + ["background", "hover", "selected"].map { AgentContentSurfaceAssignments.key(34, "toolHeader", $0) },
+            name: "Tool result header", theme: theme)
+        contentContainer.catalogAssignmentTarget(
+            ["toolOuterPaddingX", "toolInnerPaddingX", "toolContentGap", "toolBottomPadding"].map { layoutKey + $0 }
+                + [AgentContentSurfaceAssignments.key(34, "toolContent")],
+            name: "Expanded tool arguments and result", theme: theme)
+        contentContainer.layer?.backgroundColor =
+            AgentContentSurfaceAssignments.rowFill(34, "toolContent", theme)?.cgColor
+        header.apply(
+            metrics: metrics,
+            fill: AgentContentSurfaceAssignments.rowFill(
+                34, "toolHeader", theme, state: isExpanded ? "selected" : "background"),
+            hoverFill: NSColor(AgentContentSurfaceAssignments.color(34, "toolHeader", theme, state: "hover")),
+            theme: theme)
+        contentLeading?.constant = metrics.contentLeading
+        contentTrailing?.constant = -metrics.contentTrailing
+        contentTop?.constant = metrics.contentTopGap
         for c in contentContainer.constraints {
             let view = c.firstItem as? NSView
             if c.firstAttribute == .leading, c.secondItem as? NSView === contentContainer { c.constant = sectionInset }
@@ -1354,12 +949,9 @@ final class NativeToolCallRowView: NSView {
     // MARK: Measured height
 
     func measuredHeight() -> CGFloat {
-        let rowH = assignedHeaderHeight
-        let theme = lastConfiguredTheme ?? CustomizableTheme.light()
-        guard isExpanded else { return rowH + ActivityInspectionStyle.metric("borderWidth", 1, theme) }
-        let gap = contentGap
+        guard isExpanded else { return metrics.height }
         let sectionTitleH = sectionTitleHeight + sectionTitleGap
-        let textW = max(0, currentWidth - sectionWidthDeduction)
+        let textW = sectionWidth
         let argsH = argsView?.measuredHeight(for: textW) ?? 0
         let resultH: CGFloat
         if let rv = resultView, !rv.isHidden {
@@ -1377,7 +969,8 @@ final class NativeToolCallRowView: NSView {
         }
         let subagentH: CGFloat =
             subagentFeedHostingView != nil ? (sectionGap + Self.paneHeight(forKindId: subagentFeedHostedKindId)) : 0
-        return rowH + ActivityInspectionStyle.metric("borderWidth", 1, theme) + gap + sectionTitleH + argsH + terminalH + subagentH + resultH + ActivityInspectionStyle.layout("toolBottomPadding", "padding", theme.space.s8, theme)
+        return metrics.height + metrics.contentTopGap + sectionTitleH + argsH + terminalH + subagentH + resultH
+            + metrics.contentBottomPadding
     }
 
     // MARK: - Terminal pane bindings
@@ -1448,7 +1041,7 @@ final class NativeToolCallRowView: NSView {
         ensureResultSectionTitle(theme: theme).isHidden = false
         let rv = ensureResultView()
         rv.isHidden = false
-        let textW = max(0, width - sectionWidthDeduction)
+        let textW = sectionWidth
         let resultMarkdown = Self.markdownForToolResultDisplay(
             result, toolName: item.call.function.name)
         rv.configure(
@@ -1916,78 +1509,25 @@ final class NativeToolCallRowView: NSView {
         onHeightChanged?()
     }
 
-    private static let nodeSize = ActivityNodeStyle.side
-    /// Header row height (node + breathing room above/below).
-    static let rowHeaderHeight: CGFloat = 48
-
     private func buildViews() {
         wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
 
-        // Rail segments sit behind everything else.
-        for rail in [railAbove, railBelow] {
-            rail.translatesAutoresizingMaskIntoConstraints = false
-            rail.wantsLayer = true
-            rail.isHidden = true
-            addSubview(rail)
+        for (link, action) in [
+            (searchSettingsButton, #selector(openSearchSettings)),
+            (openRunButton, #selector(openWorkflowRun)),
+            (remedyButton, #selector(applyWorkflowRemedy)),
+            (fileChangesButton, #selector(openFileChanges)),
+        ] {
+            link.isHidden = true
+            link.target = self
+            link.action = action
+            header.addAccessory(link)
         }
-
-        rowDivider.translatesAutoresizingMaskIntoConstraints = false
-        rowDivider.wantsLayer = true
-        rowDivider.isHidden = true
-        addSubview(rowDivider)
-
-        // The node's shape layer draws the tinted fill and the status ring, so
-        // the ring can be traced on clockwise during the reveal. Colors set in
-        // `applyStatusAndShimmer`.
-        categoryBg.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(categoryBg)
-
-        // Shimmering title (running state); overlays the static nameLabel slot.
-        shimmerLabel.translatesAutoresizingMaskIntoConstraints = false
-        shimmerLabel.isHidden = true
-        shimmerLabel.wantsLayer = true
-        shimmerLabel.layer?.actions = Self.suppressedLayerActions
-        addSubview(shimmerLabel)
-
-        nameLabel.translatesAutoresizingMaskIntoConstraints = false
-        nameLabel.wantsLayer = true  // animatable for the appended-node title bloom
-        nameLabel.layer?.actions = Self.suppressedLayerActions
-        nameLabel.isEditable = false; nameLabel.isBordered = false; nameLabel.drawsBackground = false
-        nameLabel.lineBreakMode = .byTruncatingTail; nameLabel.maximumNumberOfLines = 1
-        nameLabel.alignment = .left
-        nameLabel.usesSingleLineMode = true
-        // Keep the tool name visible over the arg preview; a shown header
-        // link (required) truncates it instead of overlapping it.
-        nameLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-        nameLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        addSubview(nameLabel)
-
-        argPreviewLabel.translatesAutoresizingMaskIntoConstraints = false
-        argPreviewLabel.isEditable = false; argPreviewLabel.isBordered = false
-        argPreviewLabel.drawsBackground = false
-        argPreviewLabel.lineBreakMode = .byTruncatingTail; argPreviewLabel.maximumNumberOfLines = 1
-        argPreviewLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        argPreviewLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        addSubview(argPreviewLabel)
-
-        chevron.translatesAutoresizingMaskIntoConstraints = false
-        chevron.wantsLayer = true
-        chevron.image = SymbolImageCache.image(
-            "chevron.right", accessibilityDescription: nil, pointSize: 10, weight: .semibold)
-        // Down-only scaling + a fixed symbol point size keep the right and
-        // down chevrons visually the same size; proportional up-scaling into
-        // the square frame inflated whichever glyph was wider.
-        chevron.imageScaling = .scaleProportionallyDown
-        chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
-        addSubview(chevron)
-
-        separatorView.translatesAutoresizingMaskIntoConstraints = false
-        separatorView.wantsLayer = true
-        separatorView.isHidden = true
-        addSubview(separatorView)
+        addSubview(header)
 
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
+        contentContainer.wantsLayer = true
         contentContainer.isHidden = true
         addSubview(contentContainer)
 
@@ -2007,165 +1547,22 @@ final class NativeToolCallRowView: NSView {
             argumentsSectionTitle.topAnchor.constraint(equalTo: contentContainer.topAnchor),
         ])
 
-        // header button ON TOP — transparent overlay for click handling
-        headerButton.translatesAutoresizingMaskIntoConstraints = false
-        headerButton.title = ""
-        headerButton.isBordered = false
-        headerButton.bezelStyle = .inline
-        headerButton.isTransparent = true
-        headerButton.focusRingType = .none
-        headerButton.target = self; headerButton.action = #selector(tapped)
-        addSubview(headerButton)  // added last → front of Z-order
-
-        // Search-failure deep link. Added AFTER the transparent header
-        // overlay so its clicks aren't swallowed by the expand/collapse
-        // toggle. Hidden by default; `configure` shows it only for failed
-        // search-tool rows in the collapsed state.
-        searchSettingsButton.translatesAutoresizingMaskIntoConstraints = false
-        searchSettingsButton.isBordered = false
-        searchSettingsButton.bezelStyle = .inline
-        searchSettingsButton.focusRingType = .none
-        searchSettingsButton.isHidden = true
-        searchSettingsButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        searchSettingsButton.target = self
-        searchSettingsButton.action = #selector(openSearchSettings)
-        addSubview(searchSettingsButton)
-
-        fileChangesButton.translatesAutoresizingMaskIntoConstraints = false
-        fileChangesButton.isBordered = false
-        fileChangesButton.bezelStyle = .inline
-        fileChangesButton.focusRingType = .none
-        fileChangesButton.isHidden = true
-        fileChangesButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        fileChangesButton.target = self
-        fileChangesButton.action = #selector(openFileChanges)
-        addSubview(fileChangesButton)
-
-        openRunButton.translatesAutoresizingMaskIntoConstraints = false
-        openRunButton.isBordered = false
-        openRunButton.bezelStyle = .inline
-        openRunButton.focusRingType = .none
-        openRunButton.isHidden = true
-        openRunButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        openRunButton.target = self
-        openRunButton.action = #selector(openWorkflowRun)
-        addSubview(openRunButton)
-
-        remedyButton.translatesAutoresizingMaskIntoConstraints = false
-        remedyButton.isBordered = false
-        remedyButton.bezelStyle = .inline
-        remedyButton.focusRingType = .none
-        remedyButton.isHidden = true
-        remedyButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        remedyButton.target = self
-        remedyButton.action = #selector(applyWorkflowRemedy)
-        addSubview(remedyButton)
-
-        let rowH = assignedHeaderHeight
-
-        inspectionHeader.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(inspectionHeader, positioned: .below, relativeTo: categoryBg)
-        NSLayoutConstraint.activate([inspectionHeader.leadingAnchor.constraint(equalTo: leadingAnchor), inspectionHeader.trailingAnchor.constraint(equalTo: trailingAnchor), inspectionHeader.topAnchor.constraint(equalTo: topAnchor), inspectionHeader.heightAnchor.constraint(equalTo: headerButton.heightAnchor)])
-        // The header surface is opaque; the rail and divider run through it.
-        for line in [railAbove, railBelow, rowDivider] {
-            addSubview(line, positioned: .above, relativeTo: inspectionHeader)
-        }
         // self-sizing height constraint
-        let h = heightAnchor.constraint(equalToConstant: rowH + 1)
-        h.priority = NSLayoutConstraint.Priority(rawValue: 750)
-        h.isActive = true
-        rowHeight = h
-
+        let height = heightAnchor.constraint(equalToConstant: metrics.height)
+        height.priority = NSLayoutConstraint.Priority(rawValue: 750)
+        rowHeight = height
+        let leading = contentContainer.leadingAnchor.constraint(equalTo: leadingAnchor)
+        contentLeading = leading
+        let trailing = contentContainer.trailingAnchor.constraint(equalTo: trailingAnchor)
+        contentTrailing = trailing
+        let top = contentContainer.topAnchor.constraint(equalTo: header.bottomAnchor)
+        contentTop = top
         NSLayoutConstraint.activate([
-            headerButton.leadingAnchor.constraint(equalTo: leadingAnchor),
-            headerButton.trailingAnchor.constraint(equalTo: trailingAnchor),
-            headerButton.topAnchor.constraint(equalTo: topAnchor),
-            headerButton.heightAnchor.constraint(equalToConstant: rowH),
-
-            // Circular node, leading-aligned with the message text and centered
-            // in the header.
-            categoryBg.leadingAnchor.constraint(equalTo: leadingAnchor),
-            categoryBg.centerYAnchor.constraint(equalTo: topAnchor, constant: rowH / 2),
-            categoryBg.widthAnchor.constraint(equalToConstant: Self.nodeSize),
-            categoryBg.heightAnchor.constraint(equalToConstant: Self.nodeSize),
-
-            rowDivider.leadingAnchor.constraint(equalTo: leadingAnchor),
-            rowDivider.trailingAnchor.constraint(equalTo: trailingAnchor),
-            rowDivider.topAnchor.constraint(equalTo: topAnchor),
-            rowDivider.heightAnchor.constraint(equalToConstant: 1),
-
-            // Shimmer title occupies the same slot as nameLabel (only one shows).
-            shimmerLabel.leadingAnchor.constraint(equalTo: categoryBg.trailingAnchor, constant: 10),
-            shimmerLabel.centerYAnchor.constraint(equalTo: categoryBg.centerYAnchor),
-            shimmerLabel.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -8),
-
-            // Rail: a vertical line centered on the node, stopping short of
-            // the node's edges.
-            railAbove.centerXAnchor.constraint(equalTo: categoryBg.centerXAnchor),
-            railAbove.widthAnchor.constraint(equalToConstant: 2),
-            railAbove.topAnchor.constraint(equalTo: topAnchor),
-            railAbove.bottomAnchor.constraint(equalTo: categoryBg.topAnchor, constant: -3),
-
-            railBelow.centerXAnchor.constraint(equalTo: categoryBg.centerXAnchor),
-            railBelow.widthAnchor.constraint(equalToConstant: 2),
-            railBelow.topAnchor.constraint(equalTo: categoryBg.bottomAnchor, constant: 3),
-            railBelow.bottomAnchor.constraint(equalTo: bottomAnchor),
-
-            nameLabel.leadingAnchor.constraint(equalTo: categoryBg.trailingAnchor, constant: 10),
-            nameLabel.centerYAnchor.constraint(equalTo: categoryBg.centerYAnchor),
-            nameLabel.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -8),
-
-            argPreviewLabel.leadingAnchor.constraint(equalTo: nameLabel.trailingAnchor, constant: 6),
-            argPreviewLabel.centerYAnchor.constraint(equalTo: categoryBg.centerYAnchor),
-            argPreviewLabel.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -8),
-
-            searchSettingsButton.centerYAnchor.constraint(equalTo: categoryBg.centerYAnchor),
-            fileChangesButton.centerYAnchor.constraint(equalTo: categoryBg.centerYAnchor),
-            openRunButton.centerYAnchor.constraint(equalTo: categoryBg.centerYAnchor),
-            remedyButton.centerYAnchor.constraint(equalTo: categoryBg.centerYAnchor),
-
-            chevron.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            chevron.centerYAnchor.constraint(equalTo: categoryBg.centerYAnchor),
-            // 12pt square fits both 10pt chevron orientations (9×11 and 11×9)
-            // without downscaling — a 10pt frame shrank whichever was wider.
-            chevron.widthAnchor.constraint(equalToConstant: 12),
-            chevron.heightAnchor.constraint(equalToConstant: 12),
-
-            // Expanded divider aligns with the ARGUMENTS text (right of the rail).
-            separatorView.leadingAnchor.constraint(
-                equalTo: leadingAnchor,
-                constant: 12 + sectionInset
-            ),
-            separatorView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            separatorView.topAnchor.constraint(equalTo: topAnchor, constant: rowH),
-            separatorView.heightAnchor.constraint(equalToConstant: 1),
-
-            // Keep leading at 12 so the markdown width deduction stays valid;
-            // sectionContentInset (12) puts the body text flush right of the rail.
-            contentContainer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            contentContainer.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            contentContainer.topAnchor.constraint(equalTo: separatorView.bottomAnchor, constant: 8),
+            height, leading, trailing, top,
+            header.leadingAnchor.constraint(equalTo: leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: trailingAnchor),
+            header.topAnchor.constraint(equalTo: topAnchor),
         ])
-
-        for link in [searchSettingsButton, fileChangesButton] {
-            headerLinkPins[link] = [
-                link.leadingAnchor.constraint(equalTo: nameLabel.trailingAnchor, constant: 10),
-                link.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -8),
-            ]
-        }
-        openRunLeadingToName = openRunButton.leadingAnchor.constraint(
-            equalTo: nameLabel.trailingAnchor, constant: 10)
-        openRunLeadingToShimmer = openRunButton.leadingAnchor.constraint(
-            equalTo: shimmerLabel.trailingAnchor, constant: 10)
-        headerLinkPins[openRunButton] = [
-            openRunButton.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -8)
-        ]
-        remedyLeadingToOpenRun = remedyButton.leadingAnchor.constraint(
-            equalTo: openRunButton.trailingAnchor, constant: 10)
-        remedyLeadingToName = remedyButton.leadingAnchor.constraint(equalTo: nameLabel.trailingAnchor, constant: 10)
-        headerLinkPins[remedyButton] = [
-            remedyButton.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -8)
-        ]
     }
 
     // MARK: - Header links
@@ -2174,32 +1571,14 @@ final class NativeToolCallRowView: NSView {
     /// `NSButton`'s state while the mouse is down on it ends the click.
     private func setHeaderLink(_ link: NSButton, visible: Bool) {
         if link.isHidden == visible { link.isHidden = !visible }
-        applyHeaderLinkPins()
     }
 
-    private func setHeaderLinkTitle(_ link: NSButton, _ title: NSAttributedString) {
-        if !link.attributedTitle.isEqual(to: title) { link.attributedTitle = title }
-    }
-
-    /// A link's horizontal pins are active only while it shows. Hidden views
-    /// still take part in Auto Layout, and a hidden link's required width
-    /// would squeeze the title or push past the chevron.
-    private func applyHeaderLinkPins() {
-        let openRunVisible = !openRunButton.isHidden
-        let toShimmer = openRunVisible && !shimmerLabel.isHidden
-        setActive(openRunLeadingToShimmer, toShimmer)
-        setActive(openRunLeadingToName, openRunVisible && !toShimmer)
-        let remedyVisible = !remedyButton.isHidden
-        setActive(remedyLeadingToOpenRun, remedyVisible && openRunVisible)
-        setActive(remedyLeadingToName, remedyVisible && !openRunVisible)
-        for (link, pins) in headerLinkPins {
-            for pin in pins { setActive(pin, !link.isHidden) }
-        }
-    }
-
-    private func setActive(_ constraint: NSLayoutConstraint?, _ active: Bool) {
-        guard let constraint, constraint.isActive != active else { return }
-        constraint.isActive = active
+    private func setHeaderLinkTitle(_ link: NSButton, _ title: String, quiet: Bool = false, theme: any ThemeProtocol) {
+        let styled = NSAttributedString(
+            string: title,
+            attributes: ActivityText.attributes(
+                34, "caption", color: NSColor(quiet ? theme.text.tertiary : theme.text.link), theme: theme))
+        if !link.attributedTitle.isEqual(to: styled) { link.attributedTitle = styled }
     }
 
     private func ensureArgsView() -> NativeMarkdownView {
@@ -2321,12 +1700,6 @@ final class NativeToolCallRowView: NSView {
     }
 
     /// Compact elapsed-time label: "320ms", "1.2s", or "1m 5s".
-    private static func formatElapsed(_ t: TimeInterval) -> String {
-        if t < 1 { return "\(Int((t * 1000).rounded()))ms" }
-        if t < 60 { return String(format: "%.1fs", t) }
-        return "\(Int(t) / 60)m \(Int(t) % 60)s"
-    }
-
     /// A call is "running" while it has no result yet, or while a `speak` call
     /// is still playing its audio (matched via `TTSService.activeSpeakCallId`).
     private func isRunning(_ item: ToolCallItem) -> Bool {
@@ -2370,139 +1743,23 @@ final class NativeToolCallRowView: NSView {
         return verdict
     }
 
-    /// Color of the node (icon + fill tint + ring), driven by run status:
-    /// running = accent, error = red, success = green.
-    private func nodeStatusColor(item: ToolCallItem, theme: any ThemeProtocol) -> NSColor {
-        if item.unobservedResult != nil { return NSColor(theme.text.secondary) }
-        if isRunning(item) { return NSColor(theme.status.info.foreground) }
-        if let r = item.result, isErrorResult(r, callId: item.call.id) {
-            return NSColor(theme.status.error.foreground)
-        }
-        return NSColor(theme.status.success.foreground)
-    }
+    private var glyph = ""
 
-    /// Apply status colors to the node and, while running, shimmer the title
-    /// (swapping `nameLabel` for the animated `shimmerLabel`). Idempotent —
-    /// also called from the TTS observer so a `speak` call's running state
-    /// flips when playback starts/stops.
-    private func applyStatusAndShimmer() {
+    /// Apply the run's state to the row: a running call shimmers its title, a
+    /// failed one turns its glyph red, and anything else stays quiet. Also
+    /// called from the TTS observer, so a `speak` call's running state flips
+    /// when playback starts/stops.
+    private func applyStatus() {
         guard let item = currentItem, let theme = lastConfiguredTheme else { return }
-        let color = nodeStatusColor(item: item, theme: theme)
         let running = isRunning(item)
-        categoryBg.apply(color: color, backing: NSColor(theme.surface.raised))
-        categoryBg.setRunning(running)
-        if statusCallId == item.call.id, statusWasRunning, !running { categoryBg.playSettle() }
-        statusCallId = item.call.id
-        statusWasRunning = running
-
-        if running {
-            let progress = MCPToolProgressRegistry.shared.message(for: item.call.id)
-            let titleTracking = theme.assignedTracking(ActivityInspectionStyle.key + "label")
-            let titleLineHeight: CGFloat? = theme.assignedLineHeight(ActivityInspectionStyle.key + "label", fallback: 18)
-            shimmerLabel.configure(
-                text: progress.map { "\(runningTitle) · \($0)" } ?? runningTitle,
-                font: theme.assignedNativeFont(ActivityInspectionStyle.key + "label", fallback: nameLabel.font ?? theme.nsFont(.caption, weight: .semibold)),
-                baseColor: NSColor(theme.text.tertiary),
-                highlightColor: NSColor(theme.text.primary),
-                tracking: titleTracking,
-                lineHeight: titleLineHeight
-            )
-            nameLabel.isHidden = true
-            shimmerLabel.isHidden = false
-            shimmerLabel.start()
-        } else {
-            shimmerLabel.stop()
-            shimmerLabel.isHidden = true
-            nameLabel.isHidden = false
-        }
-        applyHeaderLinkPins()
+        let failed = !running && (item.result.map { isErrorResult($0, callId: item.call.id) } ?? false)
+        let ink = failed ? theme.status.error.foreground : running ? theme.text.secondary : theme.text.tertiary
+        header.setIcon(glyph, color: NSColor(ink))
+        let progress = running ? MCPToolProgressRegistry.shared.message(for: item.call.id) : nil
+        header.setTitle(
+            running ? progress.map { "\(runningTitle) · \($0)" } ?? runningTitle : finishedTitle,
+            running: running, family: 34, theme: theme)
     }
-
-    /// Reveals a freshly appearing node as a staged sequence — the ring traces
-    /// in clockwise, then the glyph settles, then the title fades in — so the
-    /// node reads as "building itself" in step with the drawn-in rail. `delay`
-    /// is when the reveal starts (for an appended node, just after its rail arrives).
-    ///
-    /// Purely presentational: model values stay at rest and `fillMode = .backwards`
-    /// holds each stage hidden until its begin time, so there's no pre-flash and
-    /// the per-token reconfigures that follow can't disturb an in-flight reveal.
-    private func playNodeAppearance(beginAt begin: CFTimeInterval) {
-        let ringDuration = ActivityNodeView.ringDrawDuration
-        let iconDuration: CFTimeInterval = 0.20
-        let titleDuration: CFTimeInterval = 0.24
-
-        // Strict sequencing: rail (already done by `begin`) → ring →
-        // icon → title, each waiting for the previous to fully complete.
-        // The earlier overlap (icon at ring*0.75, title 0.16s after that)
-        // read as "rushing" — stages stepped on each other instead of
-        // letting the eye track one element at a time.
-        let iconBegin = begin + ringDuration
-        let titleBegin = iconBegin + iconDuration
-
-        // 1) Ring traces in clockwise (the disc fill fades in alongside it).
-        // Passing the absolute begin time (rather than a relative delay)
-        // guarantees the ring's begin matches the icon/title begin even
-        // if the node's layout pass is deferred a frame.
-        categoryBg.drawRing(beginAt: begin)
-
-        // 2) Glyph settles in — subtle fade + slight scale — after the ring.
-        // `fillMode = .backwards` is set on both the group AND each child
-        // so the layer reliably presents `fromValue` (opacity 0, scaled
-        // 0.6) before `beginTime` regardless of CAAnimationGroup-vs-child
-        // fillMode inheritance quirks.
-        if let iconLayer = categoryIcon.layer {
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 0.0
-            fade.toValue = 1.0
-            fade.fillMode = .backwards
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 0.6
-            scale.toValue = 1.0
-            scale.fillMode = .backwards
-            let group = CAAnimationGroup()
-            group.animations = [fade, scale]
-            group.duration = iconDuration
-            group.beginTime = iconBegin
-            group.fillMode = .backwards
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            iconLayer.add(group, forKey: "icon.appear")
-        }
-
-        // 3) Title (shimmer while running) fades + slides in last.
-        let titleView: NSView = shimmerLabel.isHidden ? nameLabel : shimmerLabel
-        if let titleLayer = titleView.layer {
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 0.0
-            fade.toValue = 1.0
-            fade.fillMode = .backwards
-            let slide = CABasicAnimation(keyPath: "transform.translation.x")
-            slide.fromValue = -8.0
-            slide.toValue = 0.0
-            slide.fillMode = .backwards
-            let group = CAAnimationGroup()
-            group.animations = [fade, slide]
-            group.duration = titleDuration
-            group.beginTime = titleBegin
-            group.fillMode = .backwards
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            titleLayer.add(group, forKey: "title.appear")
-        }
-    }
-
-    private func updateChevron(expanded: Bool, animated: Bool) {
-        // Swap the symbol instead of rotating the layer: table-cell relayout
-        // resets layer transforms, leaving an expanded row with a right-
-        // pointing chevron (mirrors NativeFileDiffView's collapse chevron).
-        // The down state is the right chevron rotated (not chevron.down, a
-        // differently-proportioned glyph) so both states are the same size.
-        chevron.image =
-            expanded
-            ? SymbolImageCache.rotatedDownChevron(pointSize: 10, weight: .semibold)
-            : SymbolImageCache.image(
-                "chevron.right", accessibilityDescription: nil, pointSize: 10, weight: .semibold)
-    }
-
-    @objc private func tapped() { onToggle?() }
 
     @objc private func openSearchSettings() {
         AppDelegate.shared?.showManagementWindow(initialTab: .search)
@@ -2546,16 +1803,7 @@ final class NativeToolCallRowView: NSView {
         default: title = count == 1 ? L("1 file changed") : L("\(count) files changed")
         }
         if set.status == .reverted { title += " · " + L("reverted") }
-        setHeaderLinkTitle(
-            fileChangesButton,
-            NSAttributedString(
-                string: title,
-                attributes: [
-                    .font: theme.nsFont(.footnote, weight: .semibold),
-                    .foregroundColor: NSColor(set.status == .reverted ? theme.text.tertiary : theme.text.link),
-                ]
-            )
-        )
+        setHeaderLinkTitle(fileChangesButton, title, quiet: set.status == .reverted, theme: theme)
         fileChangesButton.toolTip = L("Show in File Changes")
         setHeaderLink(fileChangesButton, visible: true)
     }
@@ -2590,18 +1838,8 @@ final class NativeToolCallRowView: NSView {
             }
             return
         }
-        let theme = lastConfiguredTheme
         setHeaderLinkTitle(
-            openRunButton,
-            NSAttributedString(
-                string: L("Open Run"),
-                attributes: [
-                    .font: (theme ?? ThemeManager.shared.chatTheme).nsFont(.footnote, weight: .semibold),
-                    .foregroundColor: theme.map { NSColor($0.text.link) } ?? NSColor.linkColor,
-                    .underlineStyle: NSUnderlineStyle.single.rawValue,
-                ]
-            )
-        )
+            openRunButton, L("Open Run"), theme: lastConfiguredTheme ?? ThemeManager.shared.chatTheme)
         setHeaderLink(fileChangesButton, visible: false)
         setHeaderLink(openRunButton, visible: true)
     }
@@ -2622,18 +1860,8 @@ final class NativeToolCallRowView: NSView {
             return
         }
         workflowRemedy = remedy
-        let theme = lastConfiguredTheme ?? ThemeManager.shared.chatTheme
         setHeaderLinkTitle(
-            remedyButton,
-            NSAttributedString(
-                string: remedy.title,
-                attributes: [
-                    .font: theme.nsFont(.footnote, weight: .semibold),
-                    .foregroundColor: NSColor(theme.text.link),
-                    .underlineStyle: NSUnderlineStyle.single.rawValue,
-                ]
-            )
-        )
+            remedyButton, remedy.title, theme: lastConfiguredTheme ?? ThemeManager.shared.chatTheme)
         setHeaderLink(fileChangesButton, visible: false)
         setHeaderLink(remedyButton, visible: true)
     }
