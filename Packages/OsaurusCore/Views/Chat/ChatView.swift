@@ -196,6 +196,9 @@ final class ChatSession: ObservableObject {
         let turnRevision: UInt64
         let outputTokens: Int
         let conversationTokens: Int
+        /// What stands in the context for folded topics, and what those hold.
+        let topicTokens: Int
+        let filedTokens: Int
     }
     private var transcriptRevision: UInt64 = 0
     private var cachedTranscriptTokenTotals: TranscriptTokenTotals?
@@ -207,30 +210,43 @@ final class ChatSession: ObservableObject {
 
     /// Output and conversation (non-output) token estimates for the turns
     /// the model will actually see on the next send. O(1) on cache hit.
-    private func transcriptTokenTotals() -> (outputTokens: Int, conversationTokens: Int) {
+    private func transcriptTokenTotals() -> TranscriptTokenTotals {
         let turnRevision = ChatTurn.tokenEstimateRevision
         if let cached = cachedTranscriptTokenTotals,
             cached.sessionRevision == transcriptRevision,
             cached.turnRevision == turnRevision
         {
-            return (cached.outputTokens, cached.conversationTokens)
+            return cached
         }
         // With an LLM compaction summary, the model sees the summary message
         // instead of the covered turns.
-        let coveredIds = summaryCoveredTurnIds
+        // In agent mode it sees a stub in place of each folded topic.
+        let folds = homeThread?.conversation.state
+        let coveredIds = folds.map { Set($0.folds.flatMap(\.coveredTurnIDs)) } ?? summaryCoveredTurnIds
         let modelVisibleTurns =
             coveredIds.isEmpty ? turns : turns.filter { !coveredIds.contains($0.id) }
         let outputTokens = ContextBudgetManager.estimateOutputTokens(for: modelVisibleTurns)
-        let conversationTokens =
+        var conversationTokens =
             ContextBudgetManager.estimateTokens(for: modelVisibleTurns) - outputTokens
-        cachedTranscriptTokenTotals = TranscriptTokenTotals(
+        for result in folds?.resultFolds ?? [] {
+            guard let turn = modelVisibleTurns.first(where: { $0.id == result.turnID }) else { continue }
+            conversationTokens += ContextBudgetManager.estimateTokens(for: result.stub)
+                - ContextBudgetManager.estimateTokens(for: turn.content)
+        }
+        let totals = TranscriptTokenTotals(
             sessionRevision: transcriptRevision,
             turnRevision: turnRevision,
             outputTokens: outputTokens,
-            conversationTokens: conversationTokens
+            conversationTokens: max(0, conversationTokens),
+            topicTokens: folds?.folds.reduce(0) { $0 + ContextBudgetManager.estimateTokens(for: $1.stub) } ?? 0,
+            filedTokens: folds == nil ? 0 : ContextBudgetManager.estimateTokens(for: turns.filter { coveredIds.contains($0.id) })
         )
-        return (outputTokens, conversationTokens)
+        cachedTranscriptTokenTotals = totals
+        return totals
     }
+
+    /// Tokens of the messages that are in topics, which the context leaves out.
+    var filedTokens: Int { transcriptTokenTotals().filedTokens }
     private var _cachedRouterCacheStats: (cachedInputTokens: Int, inputTokens: Int) = (0, 0)
 
     /// The model's OUTPUT for the in-flight run is complete (vmlx emitted its
@@ -2473,6 +2489,11 @@ final class ChatSession: ObservableObject {
             activeTurnId = last.id
         }
 
+        let topics = homeThread.map {
+            FoldedTopicRows(turns: effectiveTurns, folds: $0.folds, expandedIds: expandedBlocksStore.expandedIds)
+        }
+        if let topics { effectiveTurns = topics.turns }
+
         if MockChatData.isEnabled {
             let mockTurns = MockChatData.mockTurnsForPerformanceTest()
             let newBlocks = blockMemoizer.blocks(
@@ -2493,7 +2514,7 @@ final class ChatSession: ObservableObject {
         // Display-time only, like coalescing/rollup: the LLM compaction
         // divider never enters the memoizer cache, so per-turn incremental
         // regeneration keeps its stable ids.
-        let newBlocks = insertConversationEventsIfNeeded(
+        var newBlocks = insertConversationEventsIfNeeded(
             into: insertOnboardingBlocksIfNeeded(
                 into: insertFollowUpSuggestionsIfNeeded(
                     into: insertWidgetOfferIfNeeded(
@@ -2510,6 +2531,7 @@ final class ChatSession: ObservableObject {
                 )
             )
         )
+        if let topics { newBlocks = topics.inserted(into: newBlocks) }
         let newHeaderMap = blockMemoizer.groupHeaderMap
 
         // After block generation so the fresh array is scanned for the
@@ -2764,14 +2786,18 @@ final class ChatSession: ObservableObject {
                 ContextBudgetManager.estimateTokens(for: $0.contextMessageText)
             } ?? 0
 
-        let (outputTokens, conversationTokens) = transcriptTokenTotals()
+        let totals = transcriptTokenTotals()
+        let (outputTokens, conversationTokens) = (totals.outputTokens, totals.conversationTokens)
         var inputTokens = 0
         if !input.isEmpty { inputTokens += ContextBudgetManager.estimateTokens(for: input) }
         for attachment in pendingAttachments { inputTokens += attachment.estimatedTokens }
 
         func addingSummaryRow(_ breakdown: ContextBreakdown) -> ContextBreakdown {
-            guard summaryTokens > 0 else { return breakdown }
             var bd = breakdown
+            if totals.topicTokens > 0 {
+                bd.setTokens(for: "topics", in: \.messages, tokens: totals.topicTokens, label: L("Topics"), tint: .teal)
+            }
+            guard summaryTokens > 0 else { return bd }
             bd.setTokens(
                 for: "summary",
                 in: \.messages,
@@ -2891,13 +2917,15 @@ final class ChatSession: ObservableObject {
             source: source
         )
         return PreviewContextCache.shared.context(forKey: key) {
-            ChatExecutionContext.$currentSessionSource.withValue(source) {
-                SystemPromptComposer.composePreviewContext(
-                    agentId: effectiveId,
-                    executionMode: executionMode,
-                    model: model,
-                    modelType: modelType
-                )
+            Self.withCapabilityExposure(for: effectiveId) {
+                ChatExecutionContext.$currentSessionSource.withValue(source) {
+                    SystemPromptComposer.composePreviewContext(
+                        agentId: effectiveId,
+                        executionMode: executionMode,
+                        model: model,
+                        modelType: modelType
+                    )
+                }
             }
         }
     }
@@ -3973,7 +4001,7 @@ final class ChatSession: ObservableObject {
     /// free context early (before the auto threshold) can, and hiding the
     /// button until ~70% read as "compaction doesn't exist".
     var canManuallyCompactConversation: Bool {
-        hasCompactableConversation
+        !isHomeConversation && hasCompactableConversation
     }
 
     /// The model the next compaction run will use (configured compaction
@@ -3995,16 +4023,224 @@ final class ChatSession: ObservableObject {
     /// Auto-trigger gate, checked at send time: the estimated next send is
     /// at ≥85% of the usable budget (the same near-limit signal that turns
     /// the context chip amber) and there is an uncovered span to summarize.
+    /// The Orchestrator's one conversation in agent mode, on topic folds.
+    /// Nil for every other chat, and always in router mode.
+    @Published private(set) var homeThread: HomeThread?
+
+    private var isHomeConversation: Bool {
+        guard let sessionId, (agentId ?? Agent.defaultId) == Agent.defaultId, delegationBudget == nil, !isRemoteAgentTarget
+        else { return false }
+        return sessionId == ChatWindowState.homeConversationId
+    }
+
+    /// Makes `homeThread` match this chat, its model, and its window.
+    func updateHomeThread() {
+        guard isHomeConversation, let model = selectedModel else {
+            if homeThread != nil {
+                homeThread?.stop()
+                homeThread = nil
+                homeThreadChanges = nil
+            }
+            return
+        }
+        let cap = AgentManager.shared.effectiveGenerationSettings(for: Agent.defaultId)?.contextLengthCap
+        let window = AgentLoopBudget.resolveContextWindowSync(modelId: model, agentContextLengthCap: cap)
+        if let homeThread, homeThread.conversation.id == sessionId, homeThread.model == model,
+            homeThread.contextWindow == window
+        { return }
+        homeThread?.stop()
+        homeThread = sessionId.flatMap {
+            HomeThread(id: $0, model: model, contextWindow: window) { [weak self] in self?.mayFold(with: model) ?? false }
+        }
+        // A new fold, or a topic opened or closed, changes which turns show.
+        homeThreadChanges = homeThread.map { thread in
+            thread.$folds.map { _ in }
+                .merge(
+                    with: expandedBlocksStore.$expandedIds.map { $0.filter { $0.hasPrefix("topic-") } }
+                        .removeDuplicates().map { _ in })
+                .handleEvents(receiveOutput: { [weak self] in self?.cachedTranscriptTokenTotals = nil })
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in
+                    self?.rebuildVisibleBlocks()
+                    // The sidebar lists the topics.
+                    self?.windowState?.objectWillChange.send()
+                }
+        }
+        // A topic the last session was still saving. After a turn it goes on
+        // by itself.
+        if !isStreaming, homeThread?.conversation.savingFold != nil {
+            syncHomeThread()
+            homeThread?.resumeSaving()
+        }
+    }
+
+    // MARK: Start fresh
+
+    /// There is something after the last fresh start, and no reply is running.
+    var canStartFresh: Bool {
+        guard let homeThread, !isSendActiveForComposer else { return false }
+        let filed = homeThread.conversation.filed
+        return turns.contains { !filed.contains($0.id) }
+    }
+
+    /// Files everything since the last fresh start as a topic. The context is
+    /// clear when this returns; the summary follows.
+    func saveAsTopic() {
+        guard canStartFresh else { return }
+        syncHomeThread()
+        homeThread?.saveAsTopic(turns)
+    }
+
+    /// Takes everything since the last fresh start out of the chat, and what
+    /// memory, the notes, and search have of it.
+    func discardUnfiled() {
+        guard canStartFresh, let homeThread else { return }
+        syncHomeThread()
+        clearFollowUpSuggestions()
+        currentTodo = nil
+        lastCompletionSummary = nil
+        lastCompletionWasBlocked = false
+        remove(homeThread.discard(turns), from: homeThread, forgets: true, clearsTodo: true)
+    }
+
+    /// Whether a topic can be removed now, between replies.
+    var canDeleteTopics: Bool { homeThread != nil && !isSendActiveForComposer }
+
+    /// Takes a topic and its messages out of the chat and search. With
+    /// `forgets`, also what memory and the notes learned from them.
+    func delete(_ topic: TopicFold, forgets: Bool) {
+        guard canDeleteTopics, let homeThread else { return }
+        syncHomeThread()
+        let topics = homeThread.folds.filter { $0.topicID == topic.topicID }
+        remove(
+            homeThread.delete(topic), from: homeThread, forgets: forgets,
+            episodes: topics.reduce(into: []) { $0.formUnion($1.episodeSummaries) })
+    }
+
+    private func remove(
+        _ gone: Set<UUID>, from thread: HomeThread, forgets: Bool, episodes: Set<String> = [], clearsTodo: Bool = false
+    ) {
+        guard !gone.isEmpty else { return }
+        if forgets, let first = turns.firstIndex(where: { gone.contains($0.id) }) {
+            // Later messages carry what memory recalled for them.
+            for turn in turns[first...] where !gone.contains(turn.id) {
+                turn.injectedContextPrefix = turn.injectedContextPrefix.map(InjectedContextSpans.removingMemory)
+            }
+        }
+        let unrecordedUntil = thread.conversation.state.unrecordedUntil ?? .distantPast
+        let unrecorded = turns.filter {
+            gone.contains($0.id) && $0.createdAt <= unrecordedUntil && ($0.role == .user || $0.role == .assistant)
+        }
+        let memory = MemoryRemoval(
+            agentId: Agent.defaultId.uuidString, conversation: thread.conversation.id, turns: gone, forgets: forgets,
+            unrecorded: unrecorded.map { .init(role: $0.role.rawValue, content: $0.content, at: $0.createdAt) },
+            unrecordedEpisodes: episodes)
+        turns.removeAll { gone.contains($0.id) }
+        isDirty = true
+        rebuildVisibleBlocks()
+        save(isEmptied: true)
+        syncHomeThread()
+        let earlier = removal
+        let todo = expectedTodoSessionId
+        removal = Task {
+            await earlier?.value
+            if clearsTodo { await AgentTodoStore.shared.clear(for: todo) }
+            guard await !ConversationRemoval(memory: memory).run() else { return }
+            ToastManager.shared.error(
+                L("Some of it could not be removed"),
+                message: L("The messages are gone from the chat, but memory, the notes, or the configuration history may still hold parts of them."))
+        }
+    }
+
+    /// Runs after the turns have left the chat. The next message waits for it.
+    private(set) var removal: Task<Void, Never>?
+
+    private var homeThreadChanges: AnyCancellable?
+
+    /// Not on a model that only stands in for the chosen one.
+    func mayFold(with model: String) -> Bool {
+        let choice = FoldModelChoice(
+            picked: lastManualModelSelection, preferred: AgentManager.shared.effectiveModel(for: Agent.defaultId),
+            saved: restoredWindowModelSelection)
+        return choice.mayFold(with: model, isOnDevice: isLocalChatModel(model)) { id in
+            isLocalChatModel(id) || pickerItems.contains { $0.id == id && $0.source == .foundation }
+                || RemoteProviderManager.shared.connectedServices().contains { $0.handles(requestedModel: id) }
+        }
+    }
+
+    /// Prices what `withAgentMode` sends. Every other chat composes as it is.
+    private static func withCapabilityExposure<T>(for agentId: UUID, _ compose: () -> T) -> T {
+        guard AgentManager.shared.effectiveOrchestratorMode(for: agentId) == .agent else { return compose() }
+        return OrchestratorCapabilityExposure.$current.withValue(.gateway) { compose() }
+    }
+
+    /// Runs a turn as the Orchestrator's mode has it: in agent mode through
+    /// the gateway, on the conversation's folds; otherwise as it is.
+    private func withAgentMode(_ agentId: UUID, _ turn: @MainActor () async -> Void) async {
+        guard AgentManager.shared.effectiveOrchestratorMode(for: agentId) == .agent else { return await turn() }
+        updateHomeThread()
+        await removal?.value
+        let source = homeThread.flatMap { thread in
+            turns.last { $0.role == .user }.map {
+                MemorySource(conversation: thread.conversation.id, turn: $0.id, segment: thread.segment)
+            }
+        }
+        homeTurn = source
+        if source != nil { MemorySource.running = source }
+        defer { if source != nil, MemorySource.running == source { MemorySource.running = nil } }
+        await OrchestratorCapabilityExposure.$current.withValue(.gateway) {
+            await ReadFoldTool.$conversation.withValue(homeThread?.conversation) {
+                await ChatExecutionContext.$homeTurn.withValue(source) { await turn() }
+            }
+        }
+    }
+
+    /// The exchange of the last run on `homeThread`, for what memory keeps of it.
+    private var homeTurn: MemorySource?
+
+    /// Gives the thread this chat's turns, or those before `turnID`.
+    private func syncHomeThread(
+        before turnID: UUID? = nil, images: Bool = false, audio: Bool = false, video: Bool = false,
+        cache: TurnAttachmentMessageCache = TurnAttachmentMessageCache()
+    ) {
+        guard let homeThread else { return }
+        let sent = turnID.flatMap { id in turns.firstIndex { $0.id == id } }.map { Array(turns[..<$0]) } ?? turns
+        let last = turns.last?.id
+        homeThread.sync(sent, existing: Set(turns.map(\.id))) { turn in
+            guard Self.isModelVisible(turn) else { return nil }
+            switch turn.role {
+            case .assistant:
+                return Self.modelVisibleAssistantMessage(turn, isLastTurn: turn.id == last)
+            case .tool:
+                return cache.message(for: turn) {
+                    ToolResultMediaBridge.toolMessage(
+                        content: turn.content, toolCallId: turn.toolCallId, attachments: turn.attachments,
+                        supportsImages: images)
+                }
+            case .user:
+                return cache.message(for: turn) {
+                    Self.buildUserChatMessage(
+                        content: turn.content, attachments: turn.attachments, supportsImages: images,
+                        supportsAudio: audio, supportsVideo: video)
+                }
+            default:
+                return ChatMessage(role: turn.role.rawValue, content: turn.content)
+            }
+        }
+    }
+
     /// The Orchestrator's bounded context (`OrchestratorContextPolicy`): a
-    /// local Default-agent chat that is not a delegated child.
+    /// local Default-agent chat in router mode that is not a delegated child.
+    /// Agent mode compacts like a custom agent.
     var usesOrchestratorContextPolicy: Bool {
         (agentId ?? Agent.defaultId) == Agent.defaultId && !isRemoteAgentTarget && delegationBudget == nil
+            && AgentManager.shared.effectiveOrchestratorMode(for: Agent.defaultId) == .router
     }
 
     private var shouldAutoCompactBeforeSend: Bool {
         // A harness keeps (and compacts) its own context; the Orchestrator
         // drops old turns instead of summarizing them.
-        guard !isHarnessAgentActive, !usesOrchestratorContextPolicy,
+        guard !isHarnessAgentActive, !usesOrchestratorContextPolicy, homeThread == nil,
             !skipAutoCompactionForNextSend,
             compactionState == .idle,
             hasCompactableConversation,
@@ -4031,7 +4267,7 @@ final class ChatSession: ObservableObject {
         invocation: ModelJobInvocation,
         agentId: UUID
     ) async throws {
-        guard isRunActive(runId), !isHarnessAgentActive, !usesOrchestratorContextPolicy,
+        guard isRunActive(runId), !isHarnessAgentActive, !usesOrchestratorContextPolicy, homeThread == nil,
             !compactionState.isRunning,
             historyBudget > 0,
             Double(historyTokens) / Double(historyBudget)
@@ -4123,6 +4359,8 @@ final class ChatSession: ObservableObject {
     }
 
     private func beginCompaction(resumeSend: Bool, showDialogWhileRunning: Bool) {
+        // It folds into topics instead, and never does both.
+        guard !isHomeConversation else { return }
         validateConversationSummary()
         resumeSendAfterCompaction = resumeSend
         guard effectiveCompactionModelIdentifier != nil else {
@@ -4138,7 +4376,7 @@ final class ChatSession: ObservableObject {
     }
 
     private func runCompaction() {
-        guard !isStreaming, !compactionState.isRunning else { return }
+        guard !isStreaming, !compactionState.isRunning, !isHomeConversation else { return }
         compactionTask?.cancel()
         let turnsSnapshot = turns
         let existing = conversationSummary
@@ -4350,9 +4588,9 @@ final class ChatSession: ObservableObject {
     }
 
     /// Save current session state
-    func save() {
+    func save(isEmptied: Bool = false) {
         // Only save if there are turns
-        guard !turns.isEmpty else { return }
+        guard !turns.isEmpty || isEmptied else { return }
 
         // Create session ID if this is a new session
         if sessionId == nil {
@@ -4368,13 +4606,17 @@ final class ChatSession: ObservableObject {
         }
 
         // Auto-generate title from first user message if still default
-        if title == "New Chat" {
+        if title == "New Chat", isHomeConversation {
+            // It holds every topic, so it is named after the agent.
+            title = AgentManager.shared.agent(for: Agent.defaultId)?.displayName ?? Agent.default.displayName
+        } else if title == "New Chat" {
             let turnData = turns.map { ChatTurnData(from: $0) }
             title = ChatSessionData.generateTitle(from: turnData, source: runtimeSource)
         }
 
         syncStream?.commitIfSuperseded()
         var data = toSessionData()
+        data.isEmptied = isEmptied && turns.isEmpty
         if let streaming = syncStream?.streamingTurnId { data.turns.removeAll { $0.id == streaming } }
         // Persist off the main actor: serializing a long conversation and
         // running the DB transaction synchronously here (this runs on the main
@@ -4515,6 +4757,7 @@ final class ChatSession: ObservableObject {
 
         sessionState = data.sessionState
         SessionStateRegistry.shared.seed(sessionId: data.id.uuidString, state: data.sessionState)
+        updateHomeThread()
 
         Task { [weak self] in
             await self?.refreshContextEstimates()
@@ -5480,6 +5723,10 @@ final class ChatSession: ObservableObject {
             speculativeDecoding: settledInference?.speculativeDecoding)
         rebuildVisibleBlocks()
         save()
+        if hadLiveRun, let homeThread {
+            syncHomeThread()
+            homeThread.turnEnded()
+        }
         OnboardingFirstRun.shared.runEnded(in: self)
         if let sid = sessionId, let sessionState {
             // A new chat gets its id in `save()`; the next turn's
@@ -5535,6 +5782,8 @@ final class ChatSession: ObservableObject {
         sessionState = finished
         isDirty = true
         guard
+            // Only router mode sends the state to the model.
+            homeThread == nil,
             SessionStateExtraction.applies(interrupted: interrupted, lastStepEndedOn: ending),
             let model
         else { return }
@@ -6215,7 +6464,8 @@ final class ChatSession: ObservableObject {
             writesAgentTranscript: !memoryOff,
             distill: bufferForMemory
                 ? .session(context.memorySource == .delegation ? .delegated : .user)
-                : .none
+                : .none,
+            source: homeThread == nil ? nil : homeTurn
         )
         Task.detached {
             do {
@@ -8201,6 +8451,11 @@ final class ChatSession: ObservableObject {
                     let executionMode = await prepareChatExecutionMode(agentId: effectiveAgentId, folder: folder)
                     ttftTrace?.mark("prepare_exec_mode_done")
                     guard isRunActive(runId) else { return }
+                    if let homeThread = self.homeThread, let turn = turns.last(where: { $0.role == .user }) {
+                        self.syncHomeThread(before: turn.id)
+                        await homeThread.messageArrived(trimmed, turnID: turn.id)
+                        guard isRunActive(runId) else { return }
+                    }
 
                     let priorUserMessages: [ChatMessage] = turns.compactMap { t in
                         guard t.role == .user, !t.contentIsEmpty else { return nil }
@@ -8539,6 +8794,7 @@ final class ChatSession: ObservableObject {
                     var lastHandoffResult: HandoffResult?
                     let orchestratorStateBlock: String? =
                         effectiveAgentId == Agent.defaultId && !isRemoteAgentTarget
+                            && AgentManager.shared.effectiveOrchestratorMode(for: effectiveAgentId) == .router
                         ? OrchestratorTurnBlock.injectedBlock(
                             state: (sessionState ?? .empty).rendered(), dispatchedTool: dispatchedToolName)
                         : nil
@@ -8711,6 +8967,13 @@ final class ChatSession: ObservableObject {
                         let coveredIds = summary.map { Set($0.coveredTurnIds) } ?? []
                         var summaryInjected = false
                         let latestUserTurnId = turns.last(where: { $0.role == .user })?.id
+
+                        if let homeThread = self.homeThread {
+                            self.syncHomeThread(
+                                images: turnSupportsImages, audio: turnSupportsAudio, video: turnSupportsVideo,
+                                cache: attachmentMessages)
+                            return ToolResultMediaBridge.collapsingOlderImages(msgs + homeThread.conversation.messages())
+                        }
 
                         for (index, t) in turns.enumerated() {
                             if let summary, coveredIds.contains(t.id) {
@@ -10359,6 +10622,18 @@ final class ChatSession: ObservableObject {
                                 finalReq.context.remoteAgentLogModel =
                                     isRemoteAgentTarget ? remoteAgentEffectiveModel : nil
                                 finalReq.context.isAgentRequest = !toolSpecs.isEmpty || isRemoteAgentTarget
+                                // The Orchestrator in agent mode keeps the
+                                // tool schema with calls allowed: a model that
+                                // wants one more call then makes it as a call,
+                                // not as text the user would read. It is
+                                // never run.
+                                let keepsTools =
+                                    effectiveAgentId == Agent.defaultId && !isRemoteAgentTarget
+                                    && AgentManager.shared.effectiveOrchestratorMode(for: effectiveAgentId) == .agent
+                                if keepsTools {
+                                    finalReq.tools = toolSpecs
+                                    finalReq.toolChoice = .auto
+                                }
                                 turnGenerationControls.apply(to: &finalReq)
                                 finalReq.context.backgroundModelLoad = (loadIntent == .background)
                                 finalReq.context.turnId = assistantTurn.id
@@ -10385,6 +10660,11 @@ final class ChatSession: ObservableObject {
                                     selectedModel: turnModelId
                                 )
                                 assistantTurn = finalTurn
+                                if keepsTools {
+                                    finalTurn.pendingToolName = nil
+                                    finalTurn.clearPendingToolArgs()
+                                    rebuildVisibleBlocks()
+                                }
                                 // A wrap-up that streamed only thinking (or
                                 // nothing) leaves an empty bubble at the end
                                 // of a capped run (seen live: 31 inspect
@@ -10559,6 +10839,10 @@ final class ChatSession: ObservableObject {
             await ChatExecutionContext.$currentUserRequest.withValue(
                 trimmed.isEmpty ? nil : trimmed
             ) { [self] () async -> Void in
+            await ChatExecutionContext.$declinedConfigChanges.withValue(
+                AgentManager.shared.effectiveOrchestratorMode(for: turnAgentId) == .agent
+                    ? DeclinedConfigChanges() : nil
+            ) { [self] () async -> Void in
             await ChatExecutionContext.$currentModelName.withValue(
                 turnModelId
             ) { [self] () async -> Void in
@@ -10579,13 +10863,14 @@ final class ChatSession: ObservableObject {
             await ChatExecutionContext.$toolResultImagesEnabled.withValue(
                 turnSupportsImages
             ) { [self] () async -> Void in
-                await runTurn()
+                await self.withAgentMode(turnAgentId, runTurn)
             }  // ChatExecutionContext.$toolResultImagesEnabled.withValue
             }  // ChatExecutionContext.$currentKeepCacheInRAM.withValue
             }  // ChatExecutionContext.$currentSpeculativeDecoding.withValue
             }  // ChatExecutionContext.$currentReasoningEffort.withValue
             }  // ChatExecutionContext.$currentEnableThinking.withValue
             }  // ChatExecutionContext.$currentModelName.withValue
+            }  // ChatExecutionContext.$declinedConfigChanges.withValue
             }  // ChatExecutionContext.$currentUserRequest.withValue
             }  // ChatExecutionContext.$currentProjectId.withValue
             }  // ChatExecutionContext.$currentAgentId.withValue
@@ -12020,11 +12305,48 @@ struct ChatView: View {
         return trimmed.count > 120 ? String(trimmed.prefix(120)) + "…" : trimmed
     }
 
+    /// Opens a folded topic, or closes it, and scrolls to its row.
+    private func showTopic(_ topic: TopicFold, isOpen: Bool = true) {
+        guard let first = topic.coveredTurnIDs.first else { return }
+        isPinnedToBottom = false
+        let store = windowState.session.expandedBlocksStore
+        if isOpen { store.expand(FoldedTopicRows.blockId(topic)) } else { store.collapse(FoldedTopicRows.blockId(topic)) }
+        // After its turns have joined or left the transcript.
+        DispatchQueue.main.async {
+            DispatchQueue.main.async {
+                scrollToTurnId = first
+                scrollToTurnTrigger &+= 1
+            }
+        }
+    }
+
     /// The left rail (agents, then projects), with every window-level
     /// handoff it needs. Kept out of `chatModeContent` so the layout
     /// expression stays type-checkable.
     private func navigatorRail(width sidebarWidth: CGFloat) -> some View {
         ChatSessionSidebar(
+            home: ChatWindowState.homeConversationId.map { home in
+                let topics = HomeThread.topics(of: home)
+                let isShown = observedSession.sessionId == home && windowState.showsConversation
+                let expanded = isShown ? observedSession.expandedBlocksStore.expandedIds : []
+                let open = Set(topics.filter { expanded.contains(FoldedTopicRows.blockId($0)) }.map(\.id))
+                return HomeSidebar(
+                    topics: topics,
+                    openTopicIDs: open,
+                    isShown: isShown,
+                    onOpen: {
+                        windowState.startNewChat(with: Agent.defaultId)
+                        isPinnedToBottom = true
+                        scrollToBottomTrigger += 1
+                        closeCompactDrawer()
+                    },
+                    onToggle: { topic in
+                        windowState.startNewChat(with: Agent.defaultId)
+                        showTopic(topic, isOpen: !open.contains(topic.id))
+                        closeCompactDrawer()
+                    },
+                    actions: TopicActions(windowState))
+            },
             sessions: windowState.filteredSessions,
             agentId: windowState.agentId,
             width: sidebarWidth,
@@ -12420,6 +12742,7 @@ struct ChatView: View {
                                     onCompactConversation: {
                                         observedSession.requestManualCompaction()
                                     },
+                                    startFresh: StartFresh(windowState),
                                     warmupController: observedSession.warmupController,
                                     folderState: observedSession.folderState,
                                     placeholderIdeas: composerPlaceholderIdeas,
@@ -13378,18 +13701,21 @@ struct ChatView: View {
             ChatShellLayout.toolbarLeadingChromeWidth - contentLeadingX,
             ChatShellLayout.toolbarTrailingChromeWidth - trailingPaneWidth)
         return HStack(spacing: theme.space.s6) {
+            let isHome = windowState.isOnHomeConversation
             if showsTitle {
-                Text(chatHeaderTitle)
+                Text(isHome ? windowState.effectiveChatIdentity.name : chatHeaderTitle)
                     .textStyle(.label, weight: 600)
                     .foregroundStyle(theme.text.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(1)
-                Text(verbatim: windowState.effectiveChatIdentity.name)
-                    .textStyle(.label)
-                    .foregroundStyle(theme.text.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                if !isHome {
+                    Text(verbatim: windowState.effectiveChatIdentity.name)
+                        .textStyle(.label)
+                        .foregroundStyle(theme.text.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
         }
         .padding(.horizontal, sideInset)
@@ -13474,6 +13800,7 @@ struct ChatView: View {
                     windowState.showsConversation && windowState.session === session
                 },
                 onDeleteMessage: confirmDeleteAssistantMessage,
+                topicMenu: { TopicActions(windowState)?.menu(blockId: $0) },
                 editingTurnId: editingTurnId,
                 editText: $editText,
                 onConfirmEdit: confirmEditAndRegenerate,
@@ -13727,6 +14054,7 @@ private struct IsolatedThreadView: View {
     let onFollowUpTap: ((String) -> Void)?
     let suggestionTarget: SuggestionDraftTarget
     let onDeleteMessage: ((UUID) -> Void)?
+    let topicMenu: (String) -> NSMenu?
     let editingTurnId: UUID?
     let editText: Binding<String>?
     let onConfirmEdit: (() -> Void)?
@@ -13780,6 +14108,7 @@ private struct IsolatedThreadView: View {
             onFollowUpTap: onFollowUpTap,
             suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
+            topicMenu: topicMenu,
             editingTurnId: editingTurnId,
             editText: editText,
             onConfirmEdit: onConfirmEdit,

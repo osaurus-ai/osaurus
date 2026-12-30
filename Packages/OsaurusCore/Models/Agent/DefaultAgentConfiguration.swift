@@ -83,6 +83,19 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
     /// Plain-path fallback / display value for `workingFolderBookmark`.
     public var workingFolderPath: String?
 
+    /// How the Orchestrator runs: the router, or agent mode (Settings →
+    /// Orchestrator → Agent mode, a beta). A missing or unrecognized value is
+    /// `.router`. The app changes it with `AgentManager.setOrchestratorMode`.
+    public var orchestratorMode: OrchestratorMode
+
+    /// Which chats are agent mode's. Nil until it has been on once.
+    public var agentModeConversations: AgentModeConversations?
+
+    /// Agent mode: capability names promoted from the gateway to native
+    /// tools. Read only at an idle rebuild (`CapabilityIndexStore`), so an
+    /// edit never changes a running session's schema. Empty by default.
+    public var capabilityHotSet: [String]
+
     /// Effective display name: the trimmed custom name, or `nil` when
     /// the built-in default ("Osaurus") should be used.
     public var resolvedDisplayName: String? {
@@ -111,7 +124,10 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         toolSelectionMode: ToolSelectionMode? = nil,
         manualToolNames: [String]? = nil,
         workingFolderBookmark: Data? = nil,
-        workingFolderPath: String? = nil
+        workingFolderPath: String? = nil,
+        orchestratorMode: OrchestratorMode = .router,
+        agentModeConversations: AgentModeConversations? = nil,
+        capabilityHotSet: [String] = []
     ) {
         self.displayName = displayName
         self.avatar = avatar
@@ -127,6 +143,9 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         self.manualToolNames = manualToolNames
         self.workingFolderBookmark = workingFolderBookmark
         self.workingFolderPath = workingFolderPath?.isEmpty == false ? workingFolderPath : nil
+        self.orchestratorMode = orchestratorMode
+        self.agentModeConversations = agentModeConversations
+        self.capabilityHotSet = capabilityHotSet
     }
 
     public init(from decoder: Decoder) throws {
@@ -148,6 +167,9 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         workingFolderBookmark = try? c.decodeIfPresent(Data.self, forKey: .workingFolderBookmark)
         let path = try? c.decodeIfPresent(String.self, forKey: .workingFolderPath)
         workingFolderPath = path?.isEmpty == false ? path : nil
+        orchestratorMode = (try? c.decodeIfPresent(OrchestratorMode.self, forKey: .orchestratorMode)) ?? .router
+        agentModeConversations = try? c.decodeIfPresent(AgentModeConversations.self, forKey: .agentModeConversations)
+        capabilityHotSet = (try? c.decodeIfPresent([String].self, forKey: .capabilityHotSet)) ?? []
         // Legacy `manualSkillNames` keys are intentionally ignored: skills are
         // universally available to custom agents.
     }
@@ -155,4 +177,12 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
     public static var `default`: DefaultAgentConfiguration {
         DefaultAgentConfiguration()
     }
+}
+
+/// The Orchestrator's operating mode.
+public enum OrchestratorMode: String, Codable, Sendable, Equatable, CaseIterable {
+    /// Routes each turn to a configured agent or tool set (today's behavior).
+    case router
+    /// Works as an agent itself, reaching installed capabilities through a gateway.
+    case agent
 }

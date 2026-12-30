@@ -2667,6 +2667,7 @@ enum AgentToolLoop {
                         finalText: visibleText,
                         hasGroundedApply: hasGroundedConfigApply,
                         viaHandoff: ChatExecutionContext.currentAgentId == Agent.defaultId
+                            && DefaultAgentConfigurationStore.currentOrchestratorMode == .router
                     )
                 {
                     groundedClaimRetries += 1

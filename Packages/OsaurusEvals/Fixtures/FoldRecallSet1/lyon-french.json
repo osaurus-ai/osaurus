@@ -1,0 +1,1380 @@
+{
+  "id": "orchestrator_agent_folds.lyon-french",
+  "tags": [
+    "multi-topic",
+    "set1",
+    "lang:fr"
+  ],
+  "contextWindow": 32768,
+  "exchanges": [
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "We're moving to Lyon in August, my partner Joris, our son Mael and me. Which areas should we look at with a budget of 1,450 a month?"
+        },
+        {
+          "role": "assistant",
+          "content": "For three people at 1,450, look at Monplaisir, Villeurbanne near Gratte-Ciel, and the upper part of Croix-Rousse. Monplaisir is flat, calm, and has a metro. Gratte-Ciel gives you more space for the money. Croix-Rousse has the market and the views, but also the hill, which matters with shopping and a child. The Presqu'île is beautiful, loud, and too small at that price. Visit on a weekday morning, because that's when you'll notice schools and traffic."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What's new in our mailbox?"
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:36 Greta W. | Offre spéciale | Let us know which day suits you best.\n07:42 Nadim G. | Facture | Let us know which day suits you best.\n07:13 Katya N. | Déménagement | Bonne journée à vous et à toute la famille.\n08:25 Aino E. | Offre spéciale | Merci de répondre avant vendredi.\n11:18 Mme Perrachon | Travaux dans l'immeuble | L'ascenseur sera arrêté du 3 au 5 août pour révision. Bien à vous.\n08:18 Katya C. | Documents manquants | Bonne journée à vous et à toute la famille.\n09:30 Gustav L. | Déménagement | Merci de répondre avant vendredi.\n09:37 Ines T. | Offre spéciale | Merci de répondre avant vendredi.\n09:28 Bram H. | Déménagement | Let us know which day suits you best.\n10:34 Ugo S. | Déménagement | Let us know which day suits you best.\n10:21 Nerys R. | Rendez-vous confirmé | Let us know which day suits you best.\n10:35 Ivo F. | Your application | This message was sent automatically.\n11:18 Maren T. | Your application | Let us know which day suits you best.\n11:20 Bram S. | Your application | Bonne journée à vous et à toute la famille.\n11:32 Bram M. | Your application | Nous restons à votre disposition.\n12:38 Corin T. | Rendez-vous confirmé | Let us know which day suits you best.\n12:24 Nerys R. | School newsletter | Merci de répondre avant vendredi.\n12:38 Matteo R. | Your application | Nous restons à votre disposition.\n13:56 Pavel E. | Rendez-vous confirmé | Nous restons à votre disposition.\n13:58 Nerys W. | Déménagement | Merci de répondre avant vendredi.\n13:23 Tove D. | Déménagement | Let us know which day suits you best.\n14:15 Corin V. | Documents manquants | This message was sent automatically.\n14:31 Ivo E. | Facture | Merci de répondre avant vendredi.\n14:16 Wendel G. | Facture | Bonne journée à vous et à toute la famille.\n15:11 Nadim M. | Offre spéciale | Bonne journée à vous et à toute la famille.\n15:53 Nerys B. | Documents manquants | Merci de répondre avant vendredi.\n15:36 Rosa N. | Rendez-vous confirmé | Bonne journée à vous et à toute la famille.\n16:47 Dario B. | Déménagement | Please find the document attached.\n16:20 Otmar D. | Facture | Bonne journée à vous et à toute la famille.\n16:32 Corin H. | Facture | This message was sent automatically.\n17:57 Tove H. | Documents manquants | Nous restons à votre disposition.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "One that affects you: Mme Perrachon writes that the lift will be out of service from 3 to 5 August. The outside lift on the 1st isn't affected, but plan the heavy shopping before then."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Regarde les annonces que j'ai gardées, s'il te plaît : annonces.txt"
+        },
+        {
+          "role": "tool",
+          "content": "Annonces gardées\n1. Rue Garibaldi 123 : 45 m², trois pièces, 1324 € charges comprises, ascenseur, libre en août.\n2. Rue Garibaldi 140 : 52 m², studio et alcôve, 1322 € charges comprises, sans ascenseur, libre en septembre.\n3. Rue Garibaldi 172 : 41 m², deux pièces, 1416 € charges comprises, cave, libre en septembre.\n4. Grande rue de la Guillotière 55 : 43 m², deux pièces, 1200 € charges comprises, cave, libre en juillet.\n5. Avenue Lacassagne 55 : 59 m², trois pièces, 1553 € charges comprises, sans ascenseur, libre en août.\n6. Montée Saint-Sébastien 58 : 64 m², studio et alcôve, 1241 € charges comprises, ascenseur, libre en août.\n7. Rue Paul-Bert 37 : 51 m², deux pièces, 1565 € charges comprises, ascenseur, libre en août.\n8. Montée Saint-Sébastien 138 : 66 m², studio et alcôve, 1403 € charges comprises, sans ascenseur, libre en juillet.\n9. Montée Saint-Sébastien 97 : 50 m², trois pièces, 1404 € charges comprises, cave, libre en août.\n10. Rue Paul-Bert 89 : 56 m², trois pièces, 1585 € charges comprises, cave, libre en septembre.\n11. Montée Saint-Sébastien 83 : 51 m², studio et alcôve, 1277 € charges comprises, parking en option, libre en août.\n12. Rue Feuillat 64 : 67 m², trois pièces, balcon, 1 395 € charges comprises, troisième étage avec ascenseur, libre le 1er août. Visites le jeudi, code d'entrée 27B40, demander Mme Perrachon.\n13. Rue Dedieu 162 : 72 m², studio et alcôve, 1482 € charges comprises, ascenseur, libre en août.\n14. Avenue Lacassagne 10 : 61 m², studio et alcôve, 1277 € charges comprises, cave, libre en juillet.\n15. Rue Paul-Bert 169 : 50 m², deux pièces, 1645 € charges comprises, sans ascenseur, libre en juillet.\n16. Grande rue de la Guillotière 106 : 41 m², studio et alcôve, 1300 € charges comprises, parking en option, libre en août.\n17. Montée Saint-Sébastien 33 : 50 m², deux pièces, 1523 € charges comprises, sans ascenseur, libre en septembre.\n18. Avenue Lacassagne 124 : 41 m², trois pièces, 1704 € charges comprises, parking en option, libre en juillet.\n19. Rue Dedieu 128 : 40 m², deux pièces, 1677 € charges comprises, sans ascenseur, libre en septembre.\n20. Cours Émile-Zola 151 : 73 m², trois pièces, 1 310 € charges comprises, cinquième étage sans ascenseur, libre en août.\n21. Rue Dedieu 180 : 69 m², deux pièces, 1440 € charges comprises, cave, libre en juillet.\n22. Rue Paul-Bert 63 : 38 m², deux pièces, 1564 € charges comprises, parking en option, libre en juillet.\n23. Avenue Lacassagne 14 : 46 m², deux pièces, 1231 € charges comprises, sans ascenseur, libre en août.\n24. Rue Paul-Bert 179 : 49 m², studio et alcôve, 1645 € charges comprises, cave, libre en août.\n25. Rue Dedieu 52 : 67 m², trois pièces, 1658 € charges comprises, parking en option, libre en août.\n26. Rue Paul-Bert 34 : 71 m², trois pièces, 1376 € charges comprises, parking en option, libre en septembre.\n27. Grande rue de la Guillotière 151 : 48 m², deux pièces, 1301 € charges comprises, cave, libre en août.\n28. Avenue Lacassagne 65 : 62 m², trois pièces, 1389 € charges comprises, cave, libre en septembre.\n29. Rue Paul-Bert 141 : 53 m², trois pièces, 1218 € charges comprises, ascenseur, libre en juillet.\n30. Rue Dedieu 73 : 54 m², studio et alcôve, 1387 € charges comprises, cave, libre en septembre.",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"annonces.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Deux annonces sortent du lot. Celle de la rue Feuillat a trois vraies pièces, un balcon et une école à 300 mètres. Celle du cours Émile-Zola est plus grande, mais au cinquième sans ascenseur. Les autres dépassent le budget une fois les charges ajoutées, ou n'ont qu'une chambre. Je commencerais par la rue Feuillat et je demanderais le montant du chauffage de l'hiver dernier."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "On a visité la rue Feuillat et on la prend. Bail à partir du 1er août, 1 395 par mois."
+        },
+        {
+          "role": "assistant",
+          "content": "Parfait : rue Feuillat, 1 395 € charges comprises, bail à partir du 1er août. Demandez l'état des lieux écrit avec des photos, et regardez les fenêtres et la pression de l'eau ce jour-là. Pour le dossier il faut les trois derniers bulletins de salaire, le contrat de travail et une pièce d'identité. Pensez aussi à l'assurance habitation, parce que sans attestation vous n'aurez pas les clés."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Where are we with the boxes? boxes.csv"
+        },
+        {
+          "role": "tool",
+          "content": "number, room, content, size, status\n1, bedroom, tools, large, open, fragile\n2, living room, plates, large, open, fragile\n3, living room, books, medium, still empty, light\n4, Mael, tools, medium, packed, fragile\n5, living room, games, small, packed, light\n6, bedroom, books, medium, open, light\n7, bathroom, winter clothes, large, still empty, heavy\n8, Mael, games, large, still empty, light\n9, kitchen, plates, large, packed, fragile\n10, bathroom, winter clothes, small, still empty, fragile\n11, kitchen, towels, large, still empty, light\n12, bathroom, towels, medium, open, fragile\n13, bathroom, winter clothes, medium, packed, light\n14, kitchen, towels, large, packed, fragile\n15, bedroom, winter clothes, medium, packed, light\n16, kitchen, games, small, packed, fragile\n17, living room, cables, medium, packed, fragile\n18, bathroom, tools, small, still empty, fragile\n19, bedroom, cables, medium, open, light\n20, Mael, toys, medium, packed, heavy\n21, bathroom, books, large, still empty, fragile\n22, living room, winter clothes, medium, still empty, light\n23, bathroom, books, small, packed, fragile\n24, Mael, plates, medium, open, fragile\n25, living room, plates, medium, still empty, light\n26, Mael, plates, small, packed, light\n27, kitchen, cables, large, still empty, fragile\n28, bathroom, toys, small, still empty, fragile\n29, cellar, books, small, open, fragile\n30, Mael, winter clothes, medium, packed, light\n31, bedroom, cables, large, packed, fragile\n32, bedroom, books, small, packed, light\n33, kitchen, plates, small, packed, fragile\n34, living room, books, medium, open, heavy\n35, bathroom, books, small, still empty, heavy\n36, bedroom, tools, medium, packed, light\n37, living room, plates, large, packed, light\n38, bathroom, tools, small, packed, heavy\n39, bathroom, games, large, still empty, light\n40, bedroom, towels, large, open, fragile\n41, kitchen, games, medium, open, fragile\n42, bedroom, cables, small, open, light\n43, living room, books, small, packed, light\n44, cellar, plates, small, still empty, heavy\n45, living room, cables, small, still empty, light\n46, kitchen, tools, large, still empty, fragile\n47, kitchen, towels, large, packed, fragile\n48, bedroom, towels, small, open, light",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"boxes.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "About half are packed. The kitchen and the cellar are the ones that lag behind, as they always do. Start with the cellar, because you don't need any of it before August."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "My employer says I can keep my job and work from France, but only with a new contract. What should I look out for?"
+        },
+        {
+          "role": "assistant",
+          "content": "Three things decide it. Social security: if you live and work in France, you normally belong to the French system, so your employer has to register there or use a payroll provider. Tax follows where you work. And the notice period and holidays will follow French minimums whatever the contract says. Ask them which of the two routes they mean, since a provider changes who your employer is on paper. Don't sign a simple amendment."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "They use a payroll provider called Hexaport. My salary stays the same but I get 27 days of holiday instead of 30."
+        },
+        {
+          "role": "assistant",
+          "content": "Then Hexaport is your employer on paper, and your company directs the work. 27 days is above the French legal minimum of 25, but it's three fewer than you have. I'd ask for the 30 back, because the salary is the same and the change is theirs. Also ask what happens to your years of service: those should be written into the new contract, or your notice protection starts again at zero."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Les dépenses jusqu'ici ? couts.csv"
+        },
+        {
+          "role": "tool",
+          "content": "ligne, poste, montant, payé par, remarque\n1, essence, 28, carte commune, reçu gardé\n2, cartons, 33, moi, reçu gardé\n3, essence, 25, Joris, sans reçu\n4, cartons, 18, moi, reçu gardé\n5, repas, 73, moi, reçu gardé\n6, timbres, 19, moi, payé\n7, timbres, 16, Joris, à rembourser\n8, cartons, 43, Joris, sans reçu\n9, repas, 14, carte commune, sans reçu\n10, péage, 69, carte commune, reçu gardé\n11, ruban adhésif, 41, Joris, à rembourser\n12, péage, 64, carte commune, à rembourser\n13, courses, 4, moi, reçu gardé\n14, péage, 45, Joris, à rembourser\n15, repas, 36, moi, reçu gardé\n16, timbres, 32, carte commune, sans reçu\n17, peinture, 82, moi, à rembourser\n18, timbres, 56, Joris, reçu gardé\n19, ruban adhésif, 37, Joris, à rembourser\n20, peinture, 74, Joris, payé\n21, peinture, 81, carte commune, reçu gardé\n22, peinture, 29, moi, payé\n23, courses, 38, carte commune, à rembourser\n24, peinture, 63, Joris, payé\n25, timbres, 22, carte commune, reçu gardé\n26, essence, 84, carte commune, à rembourser\n27, ruban adhésif, 85, Joris, sans reçu\n28, repas, 10, carte commune, reçu gardé\n29, péage, 80, Joris, payé\n30, timbres, 29, moi, à rembourser\n31, courses, 13, Joris, reçu gardé\n32, repas, 61, carte commune, sans reçu\n33, courses, 83, carte commune, sans reçu\n34, cartons, 53, Joris, reçu gardé\n35, cartons, 95, carte commune, reçu gardé\n36, repas, 64, moi, à rembourser\n37, peinture, 90, Joris, à rembourser\n38, repas, 25, Joris, à rembourser\n39, essence, 57, carte commune, sans reçu\n40, courses, 94, moi, payé\n41, cartons, 84, Joris, à rembourser\n42, repas, 72, Joris, à rembourser\n43, repas, 74, Joris, à rembourser\n44, essence, 94, Joris, reçu gardé\n45, essence, 68, carte commune, reçu gardé\n46, repas, 87, Joris, payé\n47, repas, 20, moi, sans reçu\n48, courses, 88, Joris, payé\n49, cartons, 13, Joris, reçu gardé\n50, courses, 17, Joris, à rembourser\n51, essence, 19, Joris, payé\n52, essence, 41, carte commune, payé\n53, timbres, 58, moi, reçu gardé\n54, repas, 12, Joris, payé\n55, courses, 78, moi, sans reçu\n56, péage, 42, Joris, sans reçu\n57, essence, 83, moi, à rembourser\n58, essence, 76, moi, reçu gardé\n59, cartons, 8, moi, payé\n60, cartons, 29, moi, reçu gardé\n61, péage, 27, carte commune, payé\n62, essence, 94, Joris, reçu gardé",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"couts.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Pour l'instant ce sont surtout de petites sommes : cartons, essence, repas. Il manque quelques reçus, demandez-les à Joris tant qu'il s'en souvient."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "They agreed to 30 days, and my start date from 2019 is recognized. I'll sign."
+        },
+        {
+          "role": "assistant",
+          "content": "Good result: 30 days of holiday, and your service since 2019 is recognized. Check that both points are in the contract itself and not only in an email. Then sign, and keep the old contract too. Ask Hexaport for the first payslip as a draft, because the first one is wrong more often than you'd think."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Le chat vient avec nous. Qu'est-ce qu'il lui faut pour passer la frontière ?"
+        },
+        {
+          "role": "assistant",
+          "content": "Dans l'Union européenne il lui faut trois choses : une puce électronique, un vaccin contre la rage encore valable, et un passeport européen pour animaux. Le vaccin compte seulement 21 jours après la première injection, donc n'attendez pas juillet. Pour le trajet, habituez-le à la caisse dès maintenant : laissez-la ouverte dans le salon avec une couverture. Ne lui donnez pas de calmant sans l'avis du vétérinaire."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Any messages about the things we're selling?"
+        },
+        {
+          "role": "tool",
+          "content": "Messages\n07:15 Greta N. | Desk lamp | I'll take it if it's still there.\n07:23 Gustav S. | Children's bike | I'll take it if it's still there.\n07:37 Gustav D. | Desk lamp | I can pick it up on Sunday.\n14:33 Dagny W. | Wardrobe | I'll take it for 140, but only if I can fetch it on 18 July before noon.\n08:52 Tove V. | Children's bike | Would you take half?\n08:42 Maren R. | Wardrobe | I can pick it up on Sunday.\n09:56 Ludmila N. | Garden table | I'll take it if it's still there.\n09:58 Ines R. | Children's bike | I can pick it up on Sunday.\n09:30 Farid H. | Desk lamp | What are the exact measurements?\n10:39 Ugo N. | Garden table | I'll take it if it's still there.\n10:29 Corin V. | Desk lamp | Is it still available?\n10:37 Edda H. | Washing machine | Can you deliver?\n11:23 Bram R. | Garden table | What are the exact measurements?\n11:25 Greta L. | Washing machine | I'll take it if it's still there.\n11:28 Aino W. | Bookshelf | Is it still available?\n12:42 Edda H. | Desk lamp | Can you deliver?\n12:43 Ugo L. | Garden table | What are the exact measurements?\n12:23 Dario P. | Desk lamp | What are the exact measurements?\n13:15 Corin E. | Washing machine | Would you take half?\n13:14 Yusuf L. | Washing machine | Can you deliver?\n13:51 Maren H. | Desk lamp | What are the exact measurements?\n14:41 Petra V. | Wardrobe | What are the exact measurements?\n14:30 Maren B. | Wardrobe | What are the exact measurements?\n14:45 Nerys P. | Wardrobe | I can pick it up on Sunday.\n15:50 Nadim P. | Desk lamp | I can pick it up on Sunday.\n15:57 Gustav W. | Garden table | Can you deliver?\n15:35 Farid C. | Children's bike | I'll take it if it's still there.\n16:58 Celia R. | Children's bike | Would you take half?\n16:21 Farid C. | Desk lamp | I can pick it up on Sunday.\n16:23 Yusuf N. | Washing machine | Would you take half?\n17:13 Delia L. | Children's bike | I can pick it up on Sunday.\n17:57 Ugo R. | Washing machine | Is it still available?\n17:11 Zita G. | Washing machine | I can pick it up on Sunday.\n18:40 Farid V. | Desk lamp | Would you take half?\n18:13 Yusuf V. | Garden table | I can pick it up on Sunday.\n18:41 Ugo C. | Bookshelf | What are the exact measurements?\n19:25 Otmar L. | Desk lamp | I can pick it up on Sunday.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"marketplace messages\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "The best offer is for the wardrobe: Dagny will pay 140 if she can fetch it on 18 July before noon. The others only ask whether things are still there."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Il s'appelle Biscotte. Le rendez-vous chez le vétérinaire est le 23 juin à 16 h 15."
+        },
+        {
+          "role": "assistant",
+          "content": "Noté : Biscotte, chez le vétérinaire le 23 juin à 16 h 15. Demandez le passeport en même temps que le vaccin, car beaucoup de cabinets doivent le commander. Faites aussi vérifier que la puce se lit bien, et que son numéro est le même sur tous les papiers. Avec un vaccin le 23 juin, vous êtes tranquilles pour un départ après la mi-juillet."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Compare the moving quotes please. They're in movers.csv."
+        },
+        {
+          "role": "tool",
+          "content": "firm,volume_m3,price,packing,insurance,external_lift,note\nBoxline 1,32,2761,kitchen only,20000,extra 240,deposit 30%\nLift & Go 2,25,3592,kitchen only,15000,included,deposit 20%\nDemeco Sud 3,25,2829,no,15000,extra 240,deposit 30%\nCargo Nord 4,32,2363,no,20000,included,deposit 30%\nVerhuis Direct 5,24,2036,no,20000,extra 240,no Saturdays\nBoxline 6,28,2587,kitchen only,15000,included,deposit 20%\nMoveEasy 7,25,2206,full,20000,included,deposit 30%\nVerhuis Direct 8,25,3743,full,20000,extra 180,deposit 30%\nDemeco Sud 9,27,3735,kitchen only,20000,extra 240,no Saturdays\nTransvolt,28,2640,kitchen only,45000,included,own truck - free 29 to 31 July - deposit 15%\nBoxline 11,25,2891,kitchen only,10000,extra 180,shared truck\nLift & Go 12,30,2216,full,20000,included,no Saturdays\nDemeco Sud 13,31,2439,full,15000,extra 240,deposit 30%\nDemeco Sud 14,31,3540,kitchen only,20000,extra 180,deposit 30%\nDemeco Sud 15,30,2717,kitchen only,20000,extra 240,no Saturdays\nMoveEasy 16,26,3753,full,15000,included,deposit 20%\nBoxline 17,30,3483,no,15000,included,deposit 30%\nDemeco Sud 18,28,3206,kitchen only,20000,extra 180,no Saturdays\nLift & Go 19,32,3672,kitchen only,10000,extra 240,no Saturdays\nBoxline 20,27,3029,no,10000,included,deposit 30%\nMoveEasy 21,29,2780,no,10000,extra 180,shared truck\nBoxline 22,27,2775,full,15000,extra 180,shared truck\nVerhuis Direct 23,29,2943,full,15000,extra 180,shared truck\nMoveEasy 24,27,3251,kitchen only,15000,extra 180,deposit 20%",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"movers.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Three are worth a call. Two of the cheap ones charge extra for stairs and for a lift outside the building, so they end up in the middle. For 28 cubic metres over that distance, 2,300 to 2,900 is a fair range. I'd choose one that packs the kitchen and carries its own insurance."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Regarde nos mails, s'il te plaît."
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:41 Corin A. | School newsletter | Let us know which day suits you best.\n07:35 Tove G. | Documents manquants | Merci de répondre avant vendredi.\n07:38 Leif C. | Documents manquants | This message was sent automatically.\n08:53 Nerys S. | Documents manquants | Let us know which day suits you best.\n08:19 Wendel K. | Rendez-vous confirmé | Please find the document attached.\n08:39 Corin N. | Offre spéciale | This message was sent automatically.\n09:38 Nerys G. | Your application | Nous restons à votre disposition.\n09:14 Edda R. | Your application | This message was sent automatically.\n09:34 Otmar F. | Your application | Nous restons à votre disposition.\n10:54 Oona S. | School newsletter | Nous restons à votre disposition.\n10:59 Nadim N. | Your application | Merci de répondre avant vendredi.\n10:41 Ivo M. | Documents manquants | Nous restons à votre disposition.\n11:51 Gustav C. | Facture | Merci de répondre avant vendredi.\n11:42 Farid C. | Déménagement | This message was sent automatically.\n11:11 Ivo F. | School newsletter | This message was sent automatically.\n12:19 Celia S. | Your application | This message was sent automatically.\n12:33 Nerys K. | Rendez-vous confirmé | Merci de répondre avant vendredi.\n12:39 Gustav B. | Your application | Merci de répondre avant vendredi.\n13:46 Matteo M. | Rendez-vous confirmé | This message was sent automatically.\n13:55 Jonas E. | Offre spéciale | Bonne journée à vous et à toute la famille.\n13:18 Aino C. | Documents manquants | Merci de répondre avant vendredi.\n14:29 Aino S. | School newsletter | Bonne journée à vous et à toute la famille.\n14:34 Otmar B. | Rendez-vous confirmé | Let us know which day suits you best.\n14:57 Ugo W. | Documents manquants | Merci de répondre avant vendredi.\n15:48 Rosa H. | Your application | Nous restons à votre disposition.\n15:27 Katya B. | Déménagement | This message was sent automatically.\n15:38 Ugo C. | Déménagement | Merci de répondre avant vendredi.\n16:38 Petra L. | Documents manquants | This message was sent automatically.\n16:50 Katya D. | Offre spéciale | Please find the document attached.\n16:40 Rosa L. | Your application | Bonne journée à vous et à toute la famille.\n17:25 Katya G. | Offre spéciale | This message was sent automatically.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Rien d'urgent. Deux factures, une confirmation de rendez-vous et beaucoup de publicité."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Transvolt. Loading on 30 July, unloading on 1 August."
+        },
+        {
+          "role": "assistant",
+          "content": "Transvolt, loading on 30 July and unloading on 1 August. That fits the start of the lease, with one night between. Book a parking permit for the truck on both sides. In Lyon you apply for it at the town hall about three weeks ahead. Pack one box yourselves that travels with you: documents, chargers, bedding, a pan, the cat's things, and Mael's favourite toys."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I still have to apply for the parking permit in Lyon."
+        },
+        {
+          "role": "assistant",
+          "content": "Still open, then: apply for the parking permit in Lyon for 1 August, about three weeks ahead, so by around 10 July. You need the truck's length and number plate, and Transvolt can give you both. Ask for space for the truck and the outside lift. A photo of the front of the building helps, because the rue Feuillat has trees on one side."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Montre-moi la liste des cartons."
+        },
+        {
+          "role": "tool",
+          "content": "number, room, content, size, status\n1, living room, winter clothes, medium, open, light\n2, bedroom, plates, large, packed, heavy\n3, kitchen, towels, medium, open, light\n4, cellar, plates, medium, open, light\n5, bedroom, towels, small, open, fragile\n23, Mael, Lego and the wooden train, large, packed, do NOT load - goes in the car\n7, bathroom, plates, medium, open, fragile\n8, kitchen, winter clothes, large, still empty, heavy\n9, living room, games, large, packed, heavy\n10, cellar, plates, medium, still empty, heavy\n11, kitchen, tools, small, still empty, fragile\n12, cellar, towels, medium, still empty, light\n13, cellar, tools, large, still empty, fragile\n14, kitchen, cables, small, open, fragile\n15, bedroom, towels, large, still empty, fragile\n16, living room, games, small, packed, fragile\n17, bathroom, games, medium, still empty, heavy\n18, bathroom, cables, large, packed, heavy\n19, living room, towels, small, packed, fragile\n20, Mael, games, medium, packed, fragile\n21, kitchen, games, small, open, light\n22, living room, towels, small, packed, light\n23, living room, winter clothes, large, open, light\n24, bedroom, books, large, still empty, heavy\n25, bathroom, winter clothes, medium, open, light\n26, cellar, towels, large, still empty, fragile\n27, bedroom, tools, large, packed, light\n28, bedroom, toys, small, packed, fragile\n29, cellar, tools, medium, packed, fragile\n30, kitchen, tools, small, still empty, fragile\n31, bedroom, plates, small, still empty, light\n32, Mael, cables, small, packed, fragile\n33, bedroom, toys, medium, packed, light\n34, living room, plates, small, packed, light\n35, bedroom, plates, small, still empty, heavy\n36, kitchen, winter clothes, small, still empty, fragile\n37, bedroom, cables, small, open, heavy\n38, bathroom, cables, medium, packed, fragile\n39, cellar, tools, medium, still empty, fragile\n40, living room, cables, medium, still empty, heavy\n41, bedroom, books, small, open, heavy\n42, living room, toys, large, packed, heavy\n43, living room, cables, medium, packed, light\n44, bathroom, towels, large, still empty, light\n45, Mael, plates, medium, packed, fragile\n46, cellar, toys, medium, packed, light\n47, kitchen, plates, large, packed, fragile",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"boxes.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Two thirds are packed. One note to keep: box 23 with Mael's Lego and the wooden train goes in the car and not in the truck."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Mael a six ans, il entre au CP. Comment l'inscrire à l'école ?"
+        },
+        {
+          "role": "assistant",
+          "content": "L'inscription se fait en deux temps. D'abord à la mairie, avec un justificatif de domicile, le livret de famille ou un acte de naissance, et le carnet de vaccination. La mairie donne un certificat avec le nom de l'école. Ensuite vous prenez rendez-vous avec la direction de l'école. Comme le bail commence en août, demandez si une attestation du propriétaire suffit déjà en juin. Les écoles ferment début juillet et rouvrent fin août."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "La mairie accepte le bail signé. L'école s'appelle Jean Macé, et la directrice est Mme Vaucanson."
+        },
+        {
+          "role": "assistant",
+          "content": "Très bien : l'école Jean Macé, avec Mme Vaucanson à la direction. Écrivez-lui avant les vacances, avec une phrase sur Mael et sur les langues qu'il parle. Demandez si l'école propose un soutien en français pour les enfants qui arrivent, et si vous pouvez voir la classe fin août. Pour un enfant de six ans, connaître la cour et les toilettes avant le premier jour change tout."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What have we spent so far?"
+        },
+        {
+          "role": "tool",
+          "content": "ligne, poste, montant, payé par, remarque\n1, essence, 57, moi, sans reçu\n2, timbres, 13, Joris, à rembourser\n3, repas, 77, moi, sans reçu\n4, repas, 22, carte commune, payé\n5, timbres, 25, Joris, à rembourser\n6, péage, 55, Joris, sans reçu\n7, peinture, 88, moi, reçu gardé\n8, ruban adhésif, 29, carte commune, à rembourser\n9, timbres, 72, moi, sans reçu\n10, timbres, 26, Joris, à rembourser\n11, repas, 46, moi, reçu gardé\n12, péage, 42, moi, à rembourser\n13, ruban adhésif, 57, carte commune, sans reçu\n14, timbres, 58, carte commune, à rembourser\n15, repas, 23, Joris, payé\n16, courses, 55, carte commune, à rembourser\n17, timbres, 42, moi, à rembourser\n18, peinture, 43, carte commune, sans reçu\n19, péage, 23, carte commune, sans reçu\n20, cartons, 57, Joris, à rembourser\n21, peinture, 41, Joris, sans reçu\n22, peinture, 56, Joris, reçu gardé\n23, timbres, 45, Joris, sans reçu\n24, péage, 80, Joris, reçu gardé\n25, repas, 42, carte commune, payé\n26, repas, 57, carte commune, payé\n27, essence, 86, moi, reçu gardé\n28, péage, 17, Joris, à rembourser\n29, repas, 64, Joris, à rembourser\n30, repas, 30, Joris, sans reçu\n31, ruban adhésif, 53, moi, reçu gardé\n32, courses, 55, Joris, payé\n33, courses, 41, Joris, reçu gardé\n34, repas, 91, moi, payé\n35, péage, 87, Joris, sans reçu\n36, repas, 33, carte commune, à rembourser\n37, essence, 73, carte commune, reçu gardé\n38, essence, 83, Joris, reçu gardé\n39, cartons, 38, moi, à rembourser\n40, ruban adhésif, 23, moi, reçu gardé\n41, essence, 85, Joris, à rembourser\n42, peinture, 28, moi, reçu gardé\n43, courses, 8, carte commune, reçu gardé\n44, cartons, 52, carte commune, payé\n45, peinture, 95, Joris, sans reçu\n46, peinture, 35, Joris, reçu gardé\n47, repas, 82, Joris, à rembourser\n48, péage, 84, carte commune, sans reçu\n49, timbres, 30, moi, sans reçu\n50, peinture, 9, Joris, à rembourser\n51, courses, 32, Joris, à rembourser\n52, cartons, 91, Joris, sans reçu\n53, essence, 95, Joris, sans reçu\n54, péage, 36, moi, payé\n55, ruban adhésif, 78, carte commune, payé\n56, cartons, 17, Joris, payé\n57, courses, 26, Joris, à rembourser\n58, péage, 64, moi, payé\n59, courses, 32, Joris, payé\n60, cartons, 60, carte commune, sans reçu\n61, repas, 27, Joris, à rembourser",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"couts.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "The sum is still small. Tape and boxes are done, and food on the packing days is the part that grows."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "He only reads in Dutch so far. How do we get him ready in two months?"
+        },
+        {
+          "role": "assistant",
+          "content": "Don't teach him to read in French this summer. The first year does that from zero for everyone. What helps is hearing it: a story every evening, songs in the car, and one afternoon a week with a French-speaking child or sitter. Teach him ten sentences he needs at school, such as asking for the toilet, saying he doesn't understand, and asking to play. Keep Dutch at home. It won't hold him back."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Good idea about the sitter. Her name is Odile and she comes on Wednesdays, 14 euros an hour."
+        },
+        {
+          "role": "assistant",
+          "content": "Odile on Wednesdays at 14 an hour is a good start. Ask her to speak only French, and to do things with him and not lessons: cooking, the park, a board game. Two or three hours is enough for a six-year-old. After four weeks, ask her which sentences he uses by himself. That's a better measure than any test."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Des réponses pour les annonces ?"
+        },
+        {
+          "role": "tool",
+          "content": "Messages\n07:27 Vera W. | Desk lamp | Is it still available?\n07:59 Otmar B. | Garden table | I can pick it up on Sunday.\n07:12 Edda F. | Garden table | Is it still available?\n08:10 Oona M. | Children's bike | What are the exact measurements?\n08:39 Zita R. | Wardrobe | What are the exact measurements?\n08:11 Delia C. | Bookshelf | Can you deliver?\n09:34 Matteo M. | Bookshelf | I'll take it if it's still there.\n09:47 Ivo T. | Bookshelf | Would you take half?\n09:55 Greta D. | Bookshelf | Is it still available?\n10:28 Maren H. | Desk lamp | Can you deliver?\n10:38 Corin K. | Bookshelf | What are the exact measurements?\n10:19 Oona H. | Bookshelf | Would you take half?\n11:10 Otmar W. | Children's bike | Would you take half?\n11:13 Delia E. | Washing machine | Can you deliver?\n11:48 Delia C. | Wardrobe | Can you deliver?\n12:37 Fiona R. | Garden table | Can you deliver?\n12:43 Rosa W. | Bookshelf | Would you take half?\n12:45 Jonas E. | Washing machine | I'll take it if it's still there.\n13:58 Bram S. | Desk lamp | Can you deliver?\n13:16 Sefa S. | Washing machine | I'll take it if it's still there.\n13:34 Vera D. | Garden table | I can pick it up on Sunday.\n14:57 Farid G. | Desk lamp | Is it still available?\n14:42 Wendel E. | Children's bike | Is it still available?\n14:55 Aino K. | Bookshelf | What are the exact measurements?\n15:27 Pavel K. | Children's bike | Can you deliver?\n15:31 Matteo N. | Desk lamp | Would you take half?\n15:21 Katya H. | Wardrobe | I can pick it up on Sunday.\n16:54 Rosa C. | Bookshelf | I'll take it if it's still there.\n16:11 Rosa R. | Bookshelf | I can pick it up on Sunday.\n16:21 Sefa L. | Bookshelf | Is it still available?\n17:44 Farid C. | Wardrobe | I'll take it if it's still there.\n17:37 Ivo C. | Wardrobe | What are the exact measurements?\n17:25 Fiona R. | Children's bike | Is it still available?\n18:43 Dario F. | Washing machine | I'll take it if it's still there.\n18:52 Fiona W. | Bookshelf | Can you deliver?\n18:33 Maren M. | Bookshelf | Would you take half?\n19:32 Anselm G. | Garden table | Is it still available?\n19:57 Nadim B. | Children's bike | I can pick it up on Sunday.\n19:30 Farid B. | Desk lamp | I'll take it if it's still there.\n20:45 Anselm P. | Desk lamp | Can you deliver?",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"marketplace messages\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Beaucoup de questions, peu d'offres sérieuses. Deux personnes peuvent venir dimanche. Répondez d'abord à celles qui donnent un jour."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Do we need a French bank account?"
+        },
+        {
+          "role": "tool",
+          "content": "Comptes pour nouveaux arrivants\n1. La Fluviale forum thread (2023): ouverture en ligne; agence à Part-Dieu. Updated 19 November.\n2. NeoCompte checklist (2024): agence à Part-Dieu; virement gratuit. Updated 25 September.\n3. Crédit des Alpes price list (2023): virement gratuit; carte à 4,90 € par mois. Updated 15 March.\n4. Banque Colline FAQ (2024): ouverture en ligne; justificatif de domicile exigé. Updated 21 November.\n5. Caisse Rhodanienne checklist (2022): carte à 4,90 € par mois; conseiller anglophone. Updated 2 June.\n6. NeoCompte price list (2023): carte à 4,90 € par mois; virement gratuit. Updated 12 November.\n7. La Fluviale review (2026): virement gratuit; carte à 4,90 € par mois. Updated 4 January.\n8. Banque Colline FAQ (2023): carte à 4,90 € par mois; justificatif de domicile exigé. Updated 11 March.\n9. Caisse Rhodanienne guide (2026): conseiller anglophone; ouverture en ligne. Updated 14 January.\n10. NeoCompte comparison (2023): carte à 4,90 € par mois; virement gratuit. Updated 3 June.\n11. Crédit des Alpes FAQ (2025): agence à Part-Dieu; ouverture en ligne. Updated 1 January.\n12. Banque Colline guide (2025): virement gratuit; agence à Part-Dieu. Updated 14 September.\n13. NeoCompte checklist (2022): carte à 4,90 € par mois; virement gratuit. Updated 15 April.\n14. Banque Séquoia: joint account opened with a signed lease, no fees for the first 18 months, then 6 a month. English and Dutch in the app. Branch on the avenue des Frères-Lumière.\n15. Banque Colline review (2022): virement gratuit; carte à 4,90 € par mois. Updated 24 November.\n16. Crédit des Alpes FAQ (2023): agence à Part-Dieu; virement gratuit. Updated 23 November.\n17. Crédit des Alpes checklist (2026): agence à Part-Dieu; conseiller anglophone. Updated 28 January.\n18. Banque Colline review (2025): justificatif de domicile exigé; virement gratuit. Updated 15 November.\n19. La Fluviale price list (2025): carte à 4,90 € par mois; virement gratuit. Updated 9 September.\n20. Banque Colline FAQ (2023): justificatif de domicile exigé; agence à Part-Dieu. Updated 23 April.",
+          "tool": "web_search",
+          "arguments": "{\"query\": \"compte bancaire nouveaux arrivants Lyon\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "It isn't required, since a European account has to be accepted for rent and salary. In practice it saves trouble: some landlords, energy suppliers, and the health insurance system handle a French account number with less delay. Look for low fees and an English or Dutch app."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Joint account at Séquoia then. Joris books the appointment."
+        },
+        {
+          "role": "assistant",
+          "content": "A joint account at Banque Séquoia, and Joris books the appointment. Take both passports, the signed lease, and the last tax notice each. Open it in July, so that the rent for August can already go out from there. Put a reminder in your calendar for when the free period ends, and keep the old account for at least six months, since refunds and small contracts turn up late."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Check the mail again please."
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:33 Katya V. | School newsletter | Nous restons à votre disposition.\n07:29 Fiona D. | School newsletter | Nous restons à votre disposition.\n07:52 Leif H. | Offre spéciale | This message was sent automatically.\n09:47 Hexaport Onboarding | Documents manquants | Il nous manque l'acte de naissance de Mael, traduit en français, avant le 26 juin.\n08:31 Dario E. | Your application | Bonne journée à vous et à toute la famille.\n08:56 Fiona M. | School newsletter | Merci de répondre avant vendredi.\n09:25 Nadim K. | Documents manquants | Bonne journée à vous et à toute la famille.\n09:39 Sefa N. | Déménagement | Bonne journée à vous et à toute la famille.\n09:46 Jonas E. | Facture | This message was sent automatically.\n10:54 Rosa H. | Your application | Let us know which day suits you best.\n10:38 Anselm B. | Offre spéciale | Let us know which day suits you best.\n10:14 Yusuf V. | Rendez-vous confirmé | Nous restons à votre disposition.\n11:12 Otmar G. | School newsletter | Nous restons à votre disposition.\n11:24 Sefa B. | Your application | This message was sent automatically.\n11:34 Oona R. | Your application | Nous restons à votre disposition.\n12:54 Celia A. | Rendez-vous confirmé | Let us know which day suits you best.\n12:18 Rosa N. | Your application | This message was sent automatically.\n12:50 Edda D. | School newsletter | Bonne journée à vous et à toute la famille.\n13:48 Tove F. | School newsletter | Bonne journée à vous et à toute la famille.\n13:37 Gustav D. | Your application | Bonne journée à vous et à toute la famille.\n13:24 Celia V. | Offre spéciale | Merci de répondre avant vendredi.\n14:10 Maren B. | Déménagement | Merci de répondre avant vendredi.\n14:30 Pavel G. | Your application | Nous restons à votre disposition.\n14:16 Katya A. | Rendez-vous confirmé | Please find the document attached.\n15:28 Anselm C. | Documents manquants | Bonne journée à vous et à toute la famille.\n15:53 Petra F. | Documents manquants | Merci de répondre avant vendredi.\n15:33 Fiona E. | Facture | Merci de répondre avant vendredi.\n16:23 Anselm S. | Offre spéciale | Bonne journée à vous et à toute la famille.\n16:28 Greta F. | Facture | Nous restons à votre disposition.\n16:11 Dario L. | Rendez-vous confirmé | Please find the document attached.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Un message compte : Hexaport a besoin de l'acte de naissance de Mael, traduit en français, avant le 26 juin. Prenez un traducteur assermenté, comptez une semaine."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How does health insurance work when we arrive?"
+        },
+        {
+          "role": "assistant",
+          "content": "Through your work. Hexaport registers you, and you get a temporary number, then a permanent one, then the green card. That takes from two to six months. Keep every receipt until then, since you'll be paid back later. Joris and Mael can be linked to your file, or Joris to his own once he works. Most people add a top-up insurance, and your employer has to offer one and pay at least half."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Box list again?"
+        },
+        {
+          "role": "tool",
+          "content": "number, room, content, size, status\n1, Mael, plates, small, still empty, heavy\n2, Mael, toys, medium, open, light\n3, Mael, towels, small, packed, light\n4, Mael, tools, small, packed, fragile\n5, living room, cables, small, open, heavy\n6, Mael, cables, large, packed, light\n7, Mael, tools, small, open, light\n8, cellar, towels, small, packed, fragile\n9, living room, tools, small, open, light\n10, living room, tools, small, packed, light\n11, bathroom, toys, large, packed, light\n12, bathroom, cables, small, still empty, light\n13, living room, games, large, still empty, fragile\n14, cellar, cables, large, open, fragile\n15, bedroom, winter clothes, small, still empty, fragile\n16, living room, plates, small, open, heavy\n17, bathroom, toys, small, packed, heavy\n18, bedroom, plates, large, packed, heavy\n19, bedroom, cables, small, still empty, heavy\n20, living room, plates, medium, still empty, heavy\n21, living room, tools, small, packed, fragile\n22, kitchen, books, large, still empty, light\n23, bedroom, winter clothes, large, packed, light\n24, cellar, towels, small, open, light\n25, kitchen, games, medium, packed, light\n26, bedroom, games, small, packed, light\n27, bedroom, books, large, packed, fragile\n28, bedroom, cables, small, packed, light\n29, living room, tools, small, open, light\n30, cellar, plates, small, packed, fragile\n31, bathroom, winter clothes, medium, still empty, heavy\n32, living room, cables, small, open, heavy\n33, Mael, books, medium, open, fragile\n34, living room, cables, small, packed, light\n35, bedroom, cables, small, packed, fragile\n36, bedroom, games, large, still empty, heavy\n37, kitchen, books, large, open, light\n38, bathroom, winter clothes, small, packed, light\n39, kitchen, towels, medium, still empty, light\n40, living room, cables, large, packed, heavy\n41, living room, toys, large, still empty, fragile\n42, Mael, towels, medium, still empty, heavy\n43, Mael, winter clothes, medium, packed, light\n44, kitchen, winter clothes, medium, open, light\n45, cellar, plates, medium, packed, fragile\n46, bathroom, winter clothes, medium, packed, heavy\n47, cellar, toys, large, packed, light\n48, Mael, plates, medium, open, light\n49, Mael, toys, large, still empty, fragile",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"boxes.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Il reste onze cartons vides et quatre ouverts. À ce rythme vous finissez dix jours avant le camion."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Joris has asthma and takes Relvar. Can he get it there?"
+        },
+        {
+          "role": "assistant",
+          "content": "Yes, it's available in France under the same name with a prescription. Have his doctor write a letter in English or French with the substance and the dose, and take three months of supply with you. That bridges the time until he has a doctor there. Look for a family doctor early, as many in Lyon take no new patients. The pharmacy in your street usually knows who does."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "We have to end our lease here. Three months' notice. When do I send it?"
+        },
+        {
+          "role": "assistant",
+          "content": "If the flat should be free at the end of July, the landlord must have the letter before the end of April. Send it by registered post, and use the date it arrives and not the date you post it. Name the last day in the letter and ask for a date for the final inspection. Offer to show the flat to new tenants, because that often makes a landlord more relaxed about small damage."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Mets à jour les dépenses, s'il te plaît."
+        },
+        {
+          "role": "tool",
+          "content": "ligne, poste, montant, payé par, remarque\n1, timbres, 79, carte commune, à rembourser\n2, repas, 63, Joris, sans reçu\n3, repas, 13, Joris, à rembourser\n4, courses, 41, Joris, sans reçu\n5, repas, 49, carte commune, à rembourser\n6, péage, 87, Joris, à rembourser\n17, réparation du vélo de Joris, 84, carte commune, pas pour le déménagement - à enlever\n8, repas, 80, carte commune, sans reçu\n9, cartons, 19, carte commune, à rembourser\n10, cartons, 83, moi, payé\n11, ruban adhésif, 34, Joris, à rembourser\n12, peinture, 11, carte commune, sans reçu\n13, cartons, 33, moi, payé\n14, repas, 57, moi, sans reçu\n15, timbres, 44, Joris, à rembourser\n16, cartons, 59, carte commune, à rembourser\n17, ruban adhésif, 89, moi, payé\n18, péage, 84, Joris, à rembourser\n19, peinture, 40, moi, reçu gardé\n20, timbres, 75, carte commune, à rembourser\n21, essence, 63, carte commune, payé\n22, repas, 96, Joris, reçu gardé\n23, ruban adhésif, 42, moi, reçu gardé\n24, repas, 64, moi, sans reçu\n25, ruban adhésif, 27, moi, payé\n26, ruban adhésif, 21, Joris, payé\n27, essence, 6, Joris, à rembourser\n28, courses, 77, Joris, payé\n29, ruban adhésif, 82, moi, à rembourser\n30, essence, 28, moi, à rembourser\n31, courses, 28, moi, reçu gardé\n32, essence, 42, Joris, sans reçu\n33, péage, 64, Joris, reçu gardé\n34, essence, 36, moi, à rembourser\n35, essence, 9, moi, reçu gardé\n36, repas, 27, moi, à rembourser\n37, cartons, 53, moi, reçu gardé\n38, courses, 36, carte commune, payé\n39, ruban adhésif, 46, Joris, payé\n40, essence, 31, Joris, à rembourser\n41, courses, 51, moi, sans reçu\n42, essence, 51, carte commune, sans reçu\n43, péage, 41, moi, reçu gardé\n44, peinture, 17, Joris, payé\n45, péage, 14, moi, payé\n46, péage, 28, Joris, payé\n47, péage, 70, Joris, payé\n48, repas, 12, moi, payé\n49, peinture, 67, carte commune, sans reçu\n50, ruban adhésif, 78, moi, payé\n51, timbres, 35, carte commune, à rembourser\n52, essence, 35, Joris, payé\n53, peinture, 51, moi, payé\n54, ruban adhésif, 7, Joris, sans reçu\n55, péage, 20, moi, à rembourser\n56, essence, 81, Joris, payé\n57, essence, 63, Joris, reçu gardé\n58, timbres, 55, carte commune, reçu gardé\n59, essence, 23, Joris, sans reçu\n60, cartons, 11, carte commune, reçu gardé\n61, timbres, 31, moi, à rembourser",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"couts.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Une ligne n'a rien à faire là : la réparation du vélo de Joris, 84 €. Je la laisserais en dehors du budget du déménagement."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Sent. He confirmed the end on 31 July. The deposit is 2,175 and he wants to keep something for the scratched floor."
+        },
+        {
+          "role": "assistant",
+          "content": "The lease ends on 31 July, and the deposit is 2,175. For the floor, normal wear is his cost. A deep scratch can be yours, but only at its present value, and a ten-year-old floor has little left. Take photos now, with a coin beside the scratch. Ask for his amount in writing, with an estimate. Don't agree to anything at the door."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "He still hasn't sent me the estimate for the floor."
+        },
+        {
+          "role": "assistant",
+          "content": "Then that's still open: the landlord owes you a written estimate for the scratched floor. Give him a friendly date, such as two weeks from now, and say that you'll otherwise expect the full deposit back. Keep it in writing. If he names a sum, ask for the age of the floor in the same message."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Who wrote about the ads?"
+        },
+        {
+          "role": "tool",
+          "content": "Messages\n07:36 Ugo M. | Children's bike | Can you deliver?\n07:15 Ines A. | Children's bike | Would you take half?\n07:34 Ivo T. | Desk lamp | I'll take it if it's still there.\n08:29 Corin N. | Wardrobe | Can you deliver?\n08:38 Maren N. | Wardrobe | Is it still available?\n08:14 Vera S. | Garden table | I can pick it up on Sunday.\n09:23 Tove F. | Bookshelf | Can you deliver?\n09:36 Ludmila V. | Garden table | What are the exact measurements?\n09:19 Tove N. | Washing machine | Would you take half?\n10:14 Nerys R. | Wardrobe | Would you take half?\n10:51 Maren R. | Washing machine | Would you take half?\n10:21 Aino N. | Wardrobe | I'll take it if it's still there.\n11:58 Yusuf C. | Washing machine | Is it still available?\n11:21 Celia T. | Garden table | Would you take half?\n11:49 Nadim F. | Garden table | Would you take half?\n12:50 Corin F. | Garden table | Can you deliver?\n12:24 Anselm V. | Desk lamp | I can pick it up on Sunday.\n12:49 Aino N. | Wardrobe | I can pick it up on Sunday.\n13:36 Leif G. | Washing machine | Can you deliver?\n13:53 Katya F. | Desk lamp | Is it still available?\n13:29 Jonas V. | Bookshelf | Is it still available?\n14:32 Ludmila H. | Bookshelf | Is it still available?\n14:35 Wendel B. | Garden table | Would you take half?\n14:31 Tove L. | Wardrobe | Is it still available?\n15:52 Edda B. | Desk lamp | I'll take it if it's still there.\n15:14 Anselm K. | Wardrobe | Would you take half?\n15:18 Oona F. | Wardrobe | I'll take it if it's still there.\n16:26 Aino T. | Children's bike | Would you take half?\n16:49 Bram F. | Children's bike | Is it still available?\n16:30 Ugo T. | Desk lamp | Can you deliver?\n17:31 Rosa K. | Desk lamp | What are the exact measurements?\n17:37 Ivo F. | Desk lamp | I can pick it up on Sunday.\n17:42 Edda W. | Garden table | Can you deliver?\n18:45 Otmar V. | Desk lamp | Is it still available?\n18:18 Ivo D. | Desk lamp | Can you deliver?\n18:36 Zita D. | Wardrobe | I'll take it if it's still there.\n19:53 Farid R. | Desk lamp | I'll take it if it's still there.\n19:10 Ines S. | Desk lamp | I'll take it if it's still there.\n19:49 Vera H. | Bookshelf | I'll take it if it's still there.\n20:36 Petra K. | Bookshelf | I can pick it up on Sunday.\n20:50 Tove R. | Desk lamp | Would you take half?",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"marketplace messages\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Someone wants the garden table for half the price. I'd wait another week, since it's the right season for it."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Le canapé ne passe pas dans l'escalier là-bas ? Il fait 2 m 34 de long."
+        },
+        {
+          "role": "assistant",
+          "content": "Avec l'ascenseur extérieur, la longueur compte moins que la fenêtre. Mesurez la hauteur du canapé posé debout sur le côté, et comparez avec l'ouverture de la porte-fenêtre du balcon. En général il faut 5 cm de marge. Demandez à Mme Perrachon les dimensions exactes, cela évite un voyage. Si ça ne passe pas, vendez-le ici plutôt que là-bas, car vous connaissez déjà le quartier."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "It fits. We sell the washing machine and the big wardrobe, and take everything else."
+        },
+        {
+          "role": "assistant",
+          "content": "Good: the washing machine and the big wardrobe get sold, and the rest comes. That takes about 3 cubic metres off the load, so tell Transvolt. Put both online in early July with the pickup date in the title, and price them to go. An empty washing machine needs its transport bolts, so look for them now. If you can't find them, the buyer has to know."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What's new in our mailbox?"
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:11 Edda P. | Documents manquants | This message was sent automatically.\n07:34 Tove T. | Rendez-vous confirmé | Bonne journée à vous et à toute la famille.\n07:21 Fiona M. | Déménagement | Nous restons à votre disposition.\n08:44 Fiona H. | Documents manquants | Please find the document attached.\n08:50 Nerys G. | School newsletter | Nous restons à votre disposition.\n08:32 Sefa A. | Documents manquants | Merci de répondre avant vendredi.\n09:52 Dario A. | Offre spéciale | Bonne journée à vous et à toute la famille.\n09:17 Bram L. | Rendez-vous confirmé | Please find the document attached.\n09:18 Celia N. | Rendez-vous confirmé | Nous restons à votre disposition.\n10:49 Farid G. | Offre spéciale | Bonne journée à vous et à toute la famille.\n10:29 Bram P. | Your application | Let us know which day suits you best.\n10:17 Nadim S. | Facture | Bonne journée à vous et à toute la famille.\n11:15 Jonas E. | Your application | Merci de répondre avant vendredi.\n11:20 Bram M. | Rendez-vous confirmé | Please find the document attached.\n11:23 Petra W. | Offre spéciale | Please find the document attached.\n12:19 Tove P. | Your application | Let us know which day suits you best.\n12:34 Anselm D. | Facture | Merci de répondre avant vendredi.\n12:26 Yusuf A. | Your application | Bonne journée à vous et à toute la famille.\n13:36 Otmar D. | Déménagement | Let us know which day suits you best.\n13:11 Tove C. | Your application | Let us know which day suits you best.\n13:34 Nadim H. | Facture | Merci de répondre avant vendredi.\n14:44 Katya N. | Documents manquants | Merci de répondre avant vendredi.\n14:38 Petra N. | Documents manquants | Let us know which day suits you best.\n14:17 Vera N. | Rendez-vous confirmé | Let us know which day suits you best.\n15:39 Matteo N. | Documents manquants | Please find the document attached.\n15:33 Katya F. | Your application | This message was sent automatically.\n15:55 Katya M. | Facture | Please find the document attached.\n16:19 Edda G. | Your application | Bonne journée à vous et à toute la famille.\n16:50 Zita R. | School newsletter | Nous restons à votre disposition.\n16:50 Aino K. | Documents manquants | Please find the document attached.\n17:44 Rosa P. | Offre spéciale | Let us know which day suits you best.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Mostly automatic messages. The school newsletter has the dates for the autumn, which are worth saving."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "On fait comment pour le trajet, train ou voiture ? Il y a le chat."
+        },
+        {
+          "role": "assistant",
+          "content": "En voiture. Avec un chat, un enfant et une nuit entre le chargement et la livraison, vous gardez la main sur les pauses. Comptez neuf à dix heures avec les arrêts. Coupez le trajet en deux, avec un hôtel qui accepte les animaux près de Dijon ou de Beaune. En train c'est plus rapide, mais il y a deux changements, et la caisse sur les genoux."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "D'accord, la voiture. On dort à Beaune, à l'hôtel Le Cep Doré, il prend le chat pour 12 euros."
+        },
+        {
+          "role": "assistant",
+          "content": "La voiture, avec une nuit à Beaune au Cep Doré, et 12 € pour le chat. Arrivez avant 19 heures pour que Mael mange tôt. Demandez une chambre au rez-de-chaussée ou au calme, et posez la litière dans la salle de bains avant d'ouvrir la caisse. Le lendemain il reste environ deux heures de route, donc vous êtes là avant le camion."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Where are we with the boxes? boxes.csv"
+        },
+        {
+          "role": "tool",
+          "content": "number, room, content, size, status\n1, living room, toys, medium, open, heavy\n2, cellar, games, medium, open, light\n3, bathroom, winter clothes, medium, open, light\n4, bathroom, books, large, open, light\n5, living room, plates, small, packed, heavy\n6, living room, books, large, packed, light\n7, bathroom, winter clothes, medium, still empty, light\n8, cellar, cables, medium, open, light\n9, kitchen, games, small, packed, light\n10, kitchen, tools, large, packed, light\n11, kitchen, cables, large, packed, light\n12, living room, games, small, packed, fragile\n13, living room, plates, large, open, heavy\n14, bathroom, towels, large, still empty, light\n15, bedroom, games, small, packed, fragile\n16, bathroom, books, large, still empty, fragile\n17, Mael, tools, medium, packed, heavy\n18, bathroom, winter clothes, small, packed, fragile\n19, Mael, plates, large, packed, heavy\n20, bedroom, towels, small, packed, light\n21, kitchen, winter clothes, small, open, light\n22, kitchen, tools, small, still empty, light\n23, kitchen, tools, medium, packed, light\n24, Mael, winter clothes, large, packed, fragile\n25, Mael, towels, small, packed, heavy\n26, bathroom, winter clothes, medium, packed, fragile\n27, bathroom, cables, large, packed, light\n28, bedroom, books, medium, packed, light\n29, living room, tools, small, packed, heavy\n30, bathroom, cables, small, packed, fragile\n31, living room, toys, large, still empty, heavy\n32, kitchen, cables, small, packed, fragile\n33, bedroom, towels, large, open, fragile\n34, kitchen, cables, small, packed, heavy\n35, bedroom, plates, medium, still empty, heavy\n36, Mael, games, medium, packed, heavy\n37, living room, towels, small, still empty, light\n38, cellar, plates, small, packed, light\n39, bedroom, winter clothes, small, packed, fragile\n40, bathroom, winter clothes, small, packed, fragile\n41, bedroom, books, large, packed, heavy\n42, kitchen, toys, large, packed, light\n43, living room, toys, medium, still empty, heavy\n44, living room, books, medium, open, heavy\n45, bathroom, towels, small, open, heavy\n46, living room, books, large, packed, heavy\n47, bedroom, tools, large, open, light\n48, Mael, toys, small, packed, heavy\n49, bathroom, plates, small, open, fragile",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"boxes.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Nearly done: only the bathroom and the last kitchen boxes are open. Leave those until the day before."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I want a small goodbye party here. 25 people, in the garden. When?"
+        },
+        {
+          "role": "assistant",
+          "content": "Saturday 11 July. It's far enough from the loading day that you can still enjoy it, and before most people go on holiday. For 25 people in a garden, ask everyone to bring one dish and provide drinks, bread, and the grill yourselves. Give away what you're not taking: a table with books, plants, and kitchen things empties fast at a goodbye party."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "11 July is good. Mael wants a treasure hunt with his friends."
+        },
+        {
+          "role": "assistant",
+          "content": "Party on 11 July, with a treasure hunt for Mael. Eight clues are enough for six-year-olds. Hide each at a place that means something: the tree he fell out of, the neighbour's gate, the letterbox. Pictures work better than words at that age. End with a box of stamped, addressed postcards, one for each child, so they can write to him in Lyon."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Les dépenses jusqu'ici ? couts.csv"
+        },
+        {
+          "role": "tool",
+          "content": "ligne, poste, montant, payé par, remarque\n1, courses, 79, Joris, payé\n2, peinture, 42, Joris, reçu gardé\n3, cartons, 4, moi, à rembourser\n4, peinture, 17, carte commune, sans reçu\n5, repas, 17, moi, payé\n6, peinture, 36, moi, reçu gardé\n7, péage, 58, Joris, à rembourser\n8, timbres, 64, carte commune, sans reçu\n9, ruban adhésif, 95, Joris, sans reçu\n10, cartons, 44, carte commune, reçu gardé\n11, repas, 73, Joris, reçu gardé\n12, peinture, 6, Joris, à rembourser\n13, ruban adhésif, 32, moi, payé\n14, péage, 35, Joris, payé\n15, timbres, 60, carte commune, payé\n16, essence, 5, carte commune, reçu gardé\n17, timbres, 26, moi, payé\n18, essence, 75, Joris, à rembourser\n19, ruban adhésif, 16, carte commune, sans reçu\n20, repas, 74, carte commune, reçu gardé\n21, péage, 60, moi, payé\n22, essence, 5, Joris, à rembourser\n23, péage, 86, moi, payé\n24, ruban adhésif, 70, moi, reçu gardé\n25, courses, 58, Joris, payé\n26, peinture, 78, moi, payé\n27, repas, 81, carte commune, payé\n28, cartons, 65, moi, payé\n29, courses, 71, Joris, reçu gardé\n30, timbres, 35, carte commune, reçu gardé\n31, ruban adhésif, 46, Joris, à rembourser\n32, timbres, 71, carte commune, payé\n33, essence, 27, Joris, sans reçu\n34, péage, 70, moi, à rembourser\n35, repas, 51, moi, reçu gardé\n36, peinture, 38, Joris, reçu gardé\n37, essence, 72, moi, payé\n38, timbres, 69, carte commune, reçu gardé\n39, cartons, 9, Joris, reçu gardé\n40, courses, 90, carte commune, sans reçu\n41, péage, 55, Joris, à rembourser\n42, courses, 77, Joris, reçu gardé\n43, péage, 31, Joris, payé\n44, repas, 32, carte commune, reçu gardé\n45, essence, 59, carte commune, reçu gardé\n46, péage, 31, carte commune, reçu gardé\n47, peinture, 30, moi, à rembourser\n48, ruban adhésif, 59, moi, reçu gardé\n49, timbres, 66, moi, payé\n50, repas, 38, moi, sans reçu\n51, timbres, 4, carte commune, sans reçu\n52, essence, 55, carte commune, sans reçu\n53, peinture, 82, Joris, payé\n54, essence, 17, carte commune, reçu gardé\n55, courses, 61, Joris, sans reçu\n56, repas, 49, Joris, payé\n57, essence, 54, Joris, sans reçu\n58, timbres, 58, carte commune, à rembourser\n59, repas, 79, moi, sans reçu\n60, ruban adhésif, 94, carte commune, sans reçu\n61, péage, 36, moi, reçu gardé\n62, timbres, 54, moi, payé",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"couts.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Tout est à jour, et vous êtes encore bien en dessous du budget. Les grosses factures arrivent fin juillet."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Quel fournisseur internet pour la rue Feuillat ? Je travaille à la maison."
+        },
+        {
+          "role": "tool",
+          "content": "Éligibilité et offres\nTélécime offre 1 : 1000 Mb/s en réception, 500 en envoi, 28 € par mois, sans engagement, box 5 € par mois.\nRéseau Sud offre 2 : 300 Mb/s en réception, 100 en envoi, 26 € par mois, 12 mois, box 5 € par mois.\nTélécime offre 3 : 1000 Mb/s en réception, 500 en envoi, 39 € par mois, 24 mois, box 5 € par mois.\nTélécime offre 4 : 500 Mb/s en réception, 100 en envoi, 23 € par mois, sans engagement, installation 49 €.\nFiléo offre 5 : 1000 Mb/s en réception, 100 en envoi, 41 € par mois, 24 mois, installation 49 €.\nRéseau Sud offre 6 : 2000 Mb/s en réception, 100 en envoi, 35 € par mois, 12 mois, box 5 € par mois.\nFiléo offre 7 : 2000 Mb/s en réception, 500 en envoi, 19 € par mois, 12 mois, installation offerte.\nOrbe offre 8 : 1000 Mb/s en réception, 100 en envoi, 34 € par mois, 12 mois, box 5 € par mois.\nImmeuble rue Feuillat 64 : raccordé à la fibre depuis 2021. Logement au troisième, prise existante numéro FB-0917-LY, à donner à l'opérateur lors de la commande.\nOrbe offre 10 : 2000 Mb/s en réception, 300 en envoi, 22 € par mois, 24 mois, installation 49 €.\nFiléo offre 11 : 1000 Mb/s en réception, 100 en envoi, 27 € par mois, sans engagement, installation offerte.\nFiléo offre 12 : 500 Mb/s en réception, 500 en envoi, 40 € par mois, 12 mois, installation offerte.\nRéseau Sud offre 13 : 500 Mb/s en réception, 500 en envoi, 22 € par mois, 24 mois, box 5 € par mois.\nRéseau Sud offre 14 : 1000 Mb/s en réception, 100 en envoi, 20 € par mois, 12 mois, installation 49 €.\nTélécime offre 15 : 1000 Mb/s en réception, 900 en envoi, 39 € par mois, sans engagement, box 5 € par mois.\nFiléo offre 16 : 1000 Mb/s en réception, 500 en envoi, 21 € par mois, 24 mois, box 5 € par mois.\nTélécime offre 17 : 300 Mb/s en réception, 300 en envoi, 31 € par mois, 12 mois, box 5 € par mois.\nTélécime offre 18 : 500 Mb/s en réception, 300 en envoi, 27 € par mois, sans engagement, box 5 € par mois.\nOrbe offre 19 : 500 Mb/s en réception, 100 en envoi, 45 € par mois, 24 mois, installation offerte.\nRéseau Sud offre 20 : 1000 Mb/s en réception, 100 en envoi, 24 € par mois, 12 mois, installation 49 €.\nRéseau Sud offre 21 : 1000 Mb/s en réception, 900 en envoi, 34 € par mois, sans engagement, box 5 € par mois.\nOrbe offre 22 : 500 Mb/s en réception, 300 en envoi, 36 € par mois, 12 mois, box 5 € par mois.",
+          "tool": "search_and_extract",
+          "arguments": "{\"query\": \"fibre rue Feuillat Lyon éligibilité\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Prenez la fibre, et vérifiez d'abord que l'immeuble est raccordé. Pour le télétravail, le débit en envoi compte autant que le reste. Évitez un engagement de 24 mois la première année. Et commandez trois semaines avant, car le technicien est rarement libre début août."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Filéo, 500 méga, sans engagement. Je le commande le 8 juillet."
+        },
+        {
+          "role": "assistant",
+          "content": "Filéo, 500 Mb/s sans engagement, à commander le 8 juillet. Donnez le numéro de la prise, cela évite souvent la visite du technicien. Demandez une activation le 3 août et non le 1er, puisque le camion arrive ce jour-là. Gardez un forfait mobile avec beaucoup de données pour la première semaine, au cas où."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Any messages about the things we're selling?"
+        },
+        {
+          "role": "tool",
+          "content": "Messages\n07:34 Maren S. | Washing machine | Can you deliver?\n07:39 Oona G. | Desk lamp | What are the exact measurements?\n07:49 Corin K. | Desk lamp | Can you deliver?\n08:10 Nadim N. | Garden table | What are the exact measurements?\n08:29 Nadim S. | Washing machine | Can you deliver?\n08:55 Petra B. | Washing machine | What are the exact measurements?\n09:32 Pavel T. | Desk lamp | Can you deliver?\n09:23 Leif P. | Bookshelf | What are the exact measurements?\n09:35 Greta A. | Children's bike | Is it still available?\n10:47 Delia M. | Desk lamp | Is it still available?\n10:14 Delia N. | Washing machine | I can pick it up on Sunday.\n10:40 Gustav F. | Wardrobe | I'll take it if it's still there.\n11:30 Rosa W. | Desk lamp | Would you take half?\n11:38 Petra F. | Desk lamp | What are the exact measurements?\n11:16 Leif H. | Wardrobe | I'll take it if it's still there.\n12:45 Ludmila L. | Wardrobe | Would you take half?\n12:21 Nadim B. | Desk lamp | Would you take half?\n12:27 Bram K. | Desk lamp | What are the exact measurements?\n13:55 Sefa V. | Children's bike | Can you deliver?\n13:54 Celia G. | Garden table | I can pick it up on Sunday.\n13:31 Aino D. | Desk lamp | Would you take half?\n16:10 Benoît C. | Washing machine | Deal at 95. My brother will come on 29 July with a trolley, he has the cash.\n14:37 Katya K. | Desk lamp | I'll take it if it's still there.\n14:53 Fiona P. | Garden table | Is it still available?\n15:20 Zita E. | Wardrobe | I'll take it if it's still there.\n15:26 Rosa T. | Garden table | What are the exact measurements?\n15:20 Katya P. | Bookshelf | I can pick it up on Sunday.\n16:33 Ivo P. | Bookshelf | Is it still available?\n16:41 Vera P. | Bookshelf | I can pick it up on Sunday.\n16:17 Rosa F. | Bookshelf | I'll take it if it's still there.\n17:11 Wendel W. | Garden table | Is it still available?\n17:34 Dario T. | Wardrobe | What are the exact measurements?\n17:42 Matteo A. | Garden table | I'll take it if it's still there.\n18:33 Pavel R. | Wardrobe | I'll take it if it's still there.\n18:11 Nadim R. | Children's bike | What are the exact measurements?\n18:54 Dario E. | Washing machine | Is it still available?\n19:21 Delia T. | Washing machine | Would you take half?\n19:36 Katya R. | Wardrobe | Is it still available?",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"marketplace messages\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "The washing machine is sold: 95, and Benoît's brother comes on 29 July with a trolley. That's the evening before the truck, so do your last wash on the 28th."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What about my desk? I need a quiet corner with three rooms for three people."
+        },
+        {
+          "role": "assistant",
+          "content": "Put it in your bedroom, by the window, with your back to the bed. The living room looks bigger, but you'd clear it every evening. A desk of 120 by 60 is enough with one screen on an arm. For calls, a curtain behind you does more than you'd think, both for the picture and for the sound. From September on, Mael is at school until half past four, so your loud hours are short."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Fais-moi une liste des dépenses du déménagement."
+        },
+        {
+          "role": "assistant",
+          "content": "Voici l'essentiel : Transvolt 2 640 €, dépôt de garantie un mois hors charges, premier loyer 1 395 €, hôtel à Beaune environ 130 € avec le chat, carburant et péages 190 €, vétérinaire et passeport 110 €, assurance habitation 25 € par mois, et une réserve de 600 €. Gardez l'argent de l'ancien dépôt en dehors du calcul, car il arrive souvent un ou deux mois plus tard."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Regarde nos mails, s'il te plaît."
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:25 Maren N. | School newsletter | Please find the document attached.\n07:45 Greta M. | Offre spéciale | This message was sent automatically.\n07:18 Otmar L. | Documents manquants | This message was sent automatically.\n08:14 Gustav E. | Déménagement | Bonne journée à vous et à toute la famille.\n08:48 Celia N. | Offre spéciale | Nous restons à votre disposition.\n08:45 Vera S. | Your application | Bonne journée à vous et à toute la famille.\n09:40 Anselm R. | Facture | Bonne journée à vous et à toute la famille.\n09:38 Otmar N. | Déménagement | This message was sent automatically.\n09:52 Edda P. | Documents manquants | Nous restons à votre disposition.\n10:39 Ugo H. | School newsletter | Merci de répondre avant vendredi.\n10:25 Leif K. | Documents manquants | This message was sent automatically.\n10:47 Matteo D. | Offre spéciale | Nous restons à votre disposition.\n11:48 Ines P. | Offre spéciale | Nous restons à votre disposition.\n11:13 Sefa C. | Documents manquants | Nous restons à votre disposition.\n11:37 Rosa A. | Documents manquants | Please find the document attached.\n12:27 Edda B. | Déménagement | Nous restons à votre disposition.\n12:21 Wendel C. | School newsletter | This message was sent automatically.\n12:50 Maren P. | Facture | Please find the document attached.\n13:22 Vera A. | Offre spéciale | Bonne journée à vous et à toute la famille.\n13:29 Gustav E. | Facture | This message was sent automatically.\n13:32 Bram E. | Offre spéciale | Please find the document attached.\n14:19 Tove S. | Offre spéciale | Nous restons à votre disposition.\n14:12 Nadim B. | School newsletter | Nous restons à votre disposition.\n14:39 Farid V. | Facture | Nous restons à votre disposition.\n15:30 Edda C. | Facture | Please find the document attached.\n15:16 Nerys T. | Facture | Bonne journée à vous et à toute la famille.\n15:11 Fiona E. | Your application | Bonne journée à vous et à toute la famille.\n16:25 Sefa P. | Offre spéciale | Please find the document attached.\n16:37 Celia B. | Facture | Bonne journée à vous et à toute la famille.\n16:39 Katya G. | Your application | Let us know which day suits you best.\n17:46 Otmar L. | School newsletter | This message was sent automatically.\n17:59 Yusuf C. | School newsletter | Please find the document attached.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Une seule réponse à donner : la mairie confirme la réception du dossier. Le reste peut attendre."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "On met 7 000 de côté pour tout ça. Pas plus."
+        },
+        {
+          "role": "assistant",
+          "content": "7 000 € pour tout le déménagement, et pas plus. Avec la liste, vous êtes à environ 6 300 €, donc il reste une marge pour deux ou trois achats sur place. Les surprises habituelles sont les luminaires, les rideaux et la machine à laver, puisque vous vendez la vôtre. Je compterai chaque nouvelle dépense contre ces 7 000 €."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How do people greet new neighbours there? I don't want to get it wrong."
+        },
+        {
+          "role": "assistant",
+          "content": "A note in the entrance hall with your names, the floor, and the day of the move is normal and well liked. Say hello to everybody on the stairs, always, with 'bonjour' first and the question after. In September many buildings have drinks in the courtyard. If you want to do more, ring at the doors on your floor in the first week and say who you are. Bring nothing, or something small from home, such as stroopwafels."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What have we spent so far?"
+        },
+        {
+          "role": "tool",
+          "content": "ligne, poste, montant, payé par, remarque\n1, courses, 79, Joris, reçu gardé\n2, ruban adhésif, 42, carte commune, sans reçu\n3, péage, 11, moi, reçu gardé\n4, courses, 13, Joris, sans reçu\n5, cartons, 53, Joris, payé\n6, cartons, 67, carte commune, reçu gardé\n7, ruban adhésif, 65, Joris, à rembourser\n8, essence, 64, moi, payé\n9, timbres, 4, carte commune, reçu gardé\n10, courses, 25, Joris, à rembourser\n11, péage, 41, carte commune, reçu gardé\n12, peinture, 63, Joris, payé\n13, repas, 15, moi, payé\n14, péage, 41, Joris, sans reçu\n15, courses, 7, Joris, à rembourser\n16, cartons, 19, carte commune, sans reçu\n17, cartons, 53, Joris, reçu gardé\n18, courses, 81, carte commune, sans reçu\n19, ruban adhésif, 37, Joris, à rembourser\n20, repas, 82, Joris, reçu gardé\n21, ruban adhésif, 93, carte commune, à rembourser\n22, peinture, 80, moi, sans reçu\n23, peinture, 13, Joris, payé\n24, courses, 9, moi, sans reçu\n25, courses, 9, carte commune, payé\n26, ruban adhésif, 92, Joris, sans reçu\n27, timbres, 18, Joris, sans reçu\n28, timbres, 34, Joris, sans reçu\n29, peinture, 30, moi, payé\n30, essence, 26, moi, à rembourser\n31, courses, 71, moi, à rembourser\n32, repas, 85, carte commune, reçu gardé\n33, ruban adhésif, 81, Joris, reçu gardé\n34, péage, 31, moi, reçu gardé\n35, courses, 76, carte commune, reçu gardé\n36, cartons, 31, carte commune, à rembourser\n37, ruban adhésif, 25, moi, reçu gardé\n38, ruban adhésif, 33, Joris, payé\n39, cartons, 12, Joris, sans reçu\n40, peinture, 22, Joris, sans reçu\n41, péage, 78, carte commune, reçu gardé\n42, essence, 92, moi, payé\n43, ruban adhésif, 16, moi, reçu gardé\n44, essence, 65, moi, reçu gardé\n45, peinture, 64, moi, payé\n46, peinture, 59, Joris, à rembourser\n47, essence, 69, moi, sans reçu\n48, peinture, 68, Joris, à rembourser\n49, peinture, 75, moi, sans reçu\n50, peinture, 45, Joris, sans reçu\n51, péage, 15, Joris, reçu gardé\n52, ruban adhésif, 44, Joris, payé\n53, repas, 81, carte commune, à rembourser\n54, courses, 93, moi, reçu gardé\n55, courses, 35, Joris, sans reçu\n56, ruban adhésif, 9, Joris, sans reçu\n57, repas, 19, Joris, à rembourser\n58, peinture, 31, carte commune, payé\n59, ruban adhésif, 61, moi, payé\n60, essence, 65, Joris, reçu gardé\n61, repas, 7, moi, reçu gardé",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"couts.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "The hotel in Beaune and the vet are in now. Nothing looks wrong."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Biscotte vomit parfois en voiture. Une idée ?"
+        },
+        {
+          "role": "assistant",
+          "content": "Rien à manger pendant les six heures avant le départ, mais de l'eau. Posez la caisse au sol derrière un siège, là où ça bouge le moins, et couvrez-la à moitié. Faites trois petits trajets d'essai en juillet, de dix minutes puis vingt. Il existe un médicament contre le mal des transports pour les chats : parlez-en au rendez-vous de juin. Prenez deux couvertures de rechange."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Which box do I open first when we arrive?"
+        },
+        {
+          "role": "assistant",
+          "content": "The one you packed yourselves. After that: beds, then the bathroom, then the kitchen. Everything else can wait for a week. Put Mael's room together first if you can, even before yours, because a child who has his own corner sleeps on the first night. Number the boxes and write the room on two sides. Books go in small boxes, and nobody ever regrets that."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Montre-moi la liste des cartons."
+        },
+        {
+          "role": "tool",
+          "content": "number, room, content, size, status\n1, bedroom, towels, medium, packed, heavy\n2, kitchen, toys, small, open, light\n3, bedroom, tools, medium, packed, heavy\n4, kitchen, games, large, still empty, light\n5, Mael, towels, medium, still empty, heavy\n6, Mael, towels, large, still empty, heavy\n7, bathroom, towels, medium, open, heavy\n8, bathroom, plates, medium, still empty, light\n9, cellar, games, small, still empty, fragile\n10, kitchen, tools, small, still empty, fragile\n11, bedroom, plates, medium, still empty, light\n12, bathroom, winter clothes, large, open, heavy\n13, kitchen, toys, small, still empty, fragile\n14, Mael, books, medium, still empty, heavy\n15, cellar, books, medium, open, fragile\n16, living room, games, medium, packed, light\n17, bathroom, books, medium, open, light\n18, kitchen, plates, small, still empty, heavy\n19, cellar, cables, large, still empty, heavy\n20, Mael, tools, large, open, heavy\n21, bathroom, toys, large, open, fragile\n22, kitchen, plates, large, open, heavy\n23, kitchen, winter clothes, small, still empty, light\n24, bathroom, plates, small, packed, heavy\n25, Mael, games, small, packed, light\n26, cellar, winter clothes, small, open, heavy\n27, bedroom, games, medium, open, light\n28, Mael, towels, large, still empty, heavy\n29, kitchen, games, small, packed, fragile\n30, cellar, winter clothes, medium, open, heavy\n31, Mael, winter clothes, large, still empty, light\n32, living room, tools, large, packed, light\n33, Mael, winter clothes, large, open, fragile\n34, living room, winter clothes, medium, still empty, heavy\n35, cellar, cables, small, packed, fragile\n36, bedroom, towels, medium, still empty, light\n37, cellar, books, medium, packed, light\n38, Mael, towels, large, open, heavy\n39, bedroom, toys, small, packed, light\n40, kitchen, games, medium, still empty, heavy\n41, kitchen, books, medium, still empty, heavy\n42, kitchen, towels, small, still empty, heavy\n43, bathroom, toys, large, packed, fragile\n44, bedroom, tools, large, open, light\n45, bathroom, games, medium, packed, fragile\n46, living room, games, large, packed, fragile\n47, bedroom, plates, medium, packed, fragile\n48, living room, cables, medium, open, fragile\n49, bathroom, tools, small, packed, heavy",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"boxes.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Every box has a number and a room on it. Take a photo of the list before the truck leaves."
+        }
+      ],
+      "idleAfter": false
+    }
+  ],
+  "facts": [
+    {
+      "id": "inbox.detail.1.0",
+      "kind": "detail",
+      "exchange": 1,
+      "text": "The lift is out of service 3 to 5 August",
+      "literals": [
+        [
+          "3 to 5",
+          "3 au 5",
+          "3–5",
+          "3-5",
+          "3 and 5",
+          "3rd",
+          "3 August",
+          "August 3",
+          "3 août"
+        ]
+      ]
+    },
+    {
+      "id": "flat.detail.2.1",
+      "kind": "detail",
+      "exchange": 2,
+      "text": "Le code d'entrée de la rue Feuillat est 27B40",
+      "literals": [
+        [
+          "27B40"
+        ]
+      ]
+    },
+    {
+      "id": "flat.decision.3.2",
+      "kind": "decision",
+      "exchange": 3,
+      "text": "Appartement rue Feuillat à 1 395 € dès le 1er août",
+      "literals": [
+        [
+          "Feuillat"
+        ],
+        [
+          "1 395",
+          "1395",
+          "1,395",
+          "1.395",
+          "1 395"
+        ]
+      ]
+    },
+    {
+      "id": "work.decision.8.3",
+      "kind": "decision",
+      "exchange": 8,
+      "text": "Contract with Hexaport, 30 days of holiday, service since 2019",
+      "literals": [
+        [
+          "30"
+        ],
+        [
+          "2019"
+        ]
+      ]
+    },
+    {
+      "id": "cat.detail.9.4",
+      "kind": "detail",
+      "exchange": 9,
+      "text": "Le vaccin compte 21 jours après la première injection",
+      "literals": [
+        [
+          "21"
+        ]
+      ]
+    },
+    {
+      "id": "selling.detail.10.5",
+      "kind": "detail",
+      "exchange": 10,
+      "text": "Dagny pays 140 for the wardrobe",
+      "literals": [
+        [
+          "140"
+        ]
+      ]
+    },
+    {
+      "id": "cat.detail.11.6",
+      "kind": "detail",
+      "exchange": 11,
+      "text": "Rendez-vous du chat le 23 juin à 16 h 15",
+      "literals": [
+        [
+          "23"
+        ],
+        [
+          "16 h 15",
+          "16:15",
+          "16h15",
+          "4:15"
+        ]
+      ]
+    },
+    {
+      "id": "movers.detail.12.7",
+      "kind": "detail",
+      "exchange": 12,
+      "text": "Transvolt insures up to 45,000",
+      "literals": [
+        [
+          "45,000",
+          "45000",
+          "45.000",
+          "45 000"
+        ]
+      ]
+    },
+    {
+      "id": "movers.decision.14.8",
+      "kind": "decision",
+      "exchange": 14,
+      "text": "Transvolt moves us, loading 30 July",
+      "literals": [
+        [
+          "Transvolt"
+        ],
+        [
+          "30 July",
+          "July 30",
+          "30 juillet"
+        ]
+      ]
+    },
+    {
+      "id": "movers.open.15.9",
+      "kind": "open",
+      "exchange": 15,
+      "text": "Apply for the parking permit in Lyon",
+      "literals": [
+        [
+          "permit",
+          "autorisation",
+          "permis"
+        ]
+      ]
+    },
+    {
+      "id": "boxes.detail.16.10",
+      "kind": "detail",
+      "exchange": 16,
+      "text": "Box 23 with Mael's Lego goes in the car",
+      "literals": [
+        [
+          "23"
+        ]
+      ]
+    },
+    {
+      "id": "school.decision.18.11",
+      "kind": "decision",
+      "exchange": 18,
+      "text": "Mael va à l'école Jean Macé",
+      "literals": [
+        [
+          "Jean Mac"
+        ]
+      ]
+    },
+    {
+      "id": "school.detail.18.12",
+      "kind": "detail",
+      "exchange": 18,
+      "text": "La directrice est Mme Vaucanson",
+      "literals": [
+        [
+          "Vaucanson"
+        ]
+      ]
+    },
+    {
+      "id": "school.detail.21.13",
+      "kind": "detail",
+      "exchange": 21,
+      "text": "Odile costs 14 an hour",
+      "literals": [
+        [
+          "14"
+        ]
+      ]
+    },
+    {
+      "id": "bank.detail.23.14",
+      "kind": "detail",
+      "exchange": 23,
+      "text": "Banque Séquoia waives fees for the first 18 months",
+      "literals": [
+        [
+          "18"
+        ]
+      ]
+    },
+    {
+      "id": "bank.decision.24.15",
+      "kind": "decision",
+      "exchange": 24,
+      "text": "Joint account at Banque Séquoia",
+      "literals": [
+        [
+          "quoia"
+        ]
+      ]
+    },
+    {
+      "id": "inbox.open.25.16",
+      "kind": "open",
+      "exchange": 25,
+      "text": "Hexaport needs Mael's birth certificate translated into French",
+      "literals": [
+        [
+          "birth certificate",
+          "acte de naissance"
+        ]
+      ]
+    },
+    {
+      "id": "health.detail.28.17",
+      "kind": "detail",
+      "exchange": 28,
+      "text": "Joris takes Relvar",
+      "literals": [
+        [
+          "Relvar"
+        ]
+      ]
+    },
+    {
+      "id": "house.detail.31.18",
+      "kind": "detail",
+      "exchange": 31,
+      "text": "The old flat's deposit is 2,175",
+      "literals": [
+        [
+          "2,175",
+          "2175",
+          "2.175",
+          "2 175"
+        ]
+      ]
+    },
+    {
+      "id": "house.open.32.19",
+      "kind": "open",
+      "exchange": 32,
+      "text": "The landlord owes an estimate for the scratched floor",
+      "literals": [
+        [
+          "estimate",
+          "devis"
+        ],
+        [
+          "floor",
+          "parquet",
+          "sol"
+        ]
+      ]
+    },
+    {
+      "id": "furniture.detail.34.20",
+      "kind": "detail",
+      "exchange": 34,
+      "text": "Le canapé fait 2 m 34",
+      "literals": [
+        [
+          "2 m 34",
+          "2,34",
+          "2.34",
+          "2m34",
+          "234"
+        ]
+      ]
+    },
+    {
+      "id": "furniture.decision.35.21",
+      "kind": "decision",
+      "exchange": 35,
+      "text": "Sell the washing machine and the big wardrobe",
+      "literals": [
+        [
+          "washing machine",
+          "machine à laver",
+          "lave-linge"
+        ],
+        [
+          "wardrobe",
+          "armoire"
+        ]
+      ]
+    },
+    {
+      "id": "trip.decision.38.22",
+      "kind": "decision",
+      "exchange": 38,
+      "text": "En voiture, avec une nuit à Beaune",
+      "literals": [
+        [
+          "Beaune"
+        ]
+      ]
+    },
+    {
+      "id": "goodbye.decision.41.23",
+      "kind": "decision",
+      "exchange": 41,
+      "text": "Goodbye party on 11 July",
+      "literals": [
+        [
+          "11 July",
+          "July 11",
+          "11 juillet"
+        ]
+      ]
+    },
+    {
+      "id": "internet.detail.43.24",
+      "kind": "detail",
+      "exchange": 43,
+      "text": "La prise fibre porte le numéro FB-0917-LY",
+      "literals": [
+        [
+          "FB-0917"
+        ]
+      ]
+    },
+    {
+      "id": "internet.decision.44.25",
+      "kind": "decision",
+      "exchange": 44,
+      "text": "Internet chez Filéo, sans engagement",
+      "literals": [
+        [
+          "Fil"
+        ]
+      ]
+    },
+    {
+      "id": "selling.detail.45.26",
+      "kind": "detail",
+      "exchange": 45,
+      "text": "The washing machine goes on 29 July",
+      "literals": [
+        [
+          "29"
+        ]
+      ]
+    },
+    {
+      "id": "money.decision.49.27",
+      "kind": "decision",
+      "exchange": 49,
+      "text": "Budget de 7 000 € pour le déménagement",
+      "literals": [
+        [
+          "7 000",
+          "7000",
+          "7,000",
+          "7.000",
+          "7 000"
+        ]
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "kind": "decision",
+      "query": "Which flat in Lyon did we take, and what is the rent?",
+      "fact": "flat.decision.3.2"
+    },
+    {
+      "kind": "decision",
+      "query": "What did my employer agree to on holidays and years of service?",
+      "fact": "work.decision.8.3"
+    },
+    {
+      "kind": "decision",
+      "query": "Which movers did we book, and on what day do they load?",
+      "fact": "movers.decision.14.8"
+    },
+    {
+      "kind": "decision",
+      "query": "Which school is our son going to?",
+      "fact": "school.decision.18.11"
+    },
+    {
+      "kind": "decision",
+      "query": "Which bank did we choose for the joint account?",
+      "fact": "bank.decision.24.15"
+    },
+    {
+      "kind": "decision",
+      "query": "What furniture did we decide to sell before the move?",
+      "fact": "furniture.decision.35.21"
+    },
+    {
+      "kind": "decision",
+      "query": "Where do we stop for the night on the way to Lyon?",
+      "fact": "trip.decision.38.22"
+    },
+    {
+      "kind": "decision",
+      "query": "On what date is our goodbye party?",
+      "fact": "goodbye.decision.41.23"
+    },
+    {
+      "kind": "decision",
+      "query": "Which internet provider did we pick for the new flat?",
+      "fact": "internet.decision.44.25"
+    },
+    {
+      "kind": "decision",
+      "query": "What is our total budget for the move?",
+      "fact": "money.decision.49.27"
+    },
+    {
+      "kind": "detail",
+      "query": "When will the lift in the new building be out of service?",
+      "fact": "inbox.detail.1.0"
+    },
+    {
+      "kind": "detail",
+      "query": "Quel est le code d'entrée de l'immeuble rue Feuillat ?",
+      "fact": "flat.detail.2.1"
+    },
+    {
+      "kind": "detail",
+      "query": "Combien de jours après la première injection le vaccin du chat est-il valable ?",
+      "fact": "cat.detail.9.4"
+    },
+    {
+      "kind": "detail",
+      "query": "How much did Dagny offer for the wardrobe?",
+      "fact": "selling.detail.10.5"
+    },
+    {
+      "kind": "detail",
+      "query": "When exactly is the cat's vet appointment in June?",
+      "fact": "cat.detail.11.6"
+    },
+    {
+      "kind": "detail",
+      "query": "Up to what amount does Transvolt insure our things?",
+      "fact": "movers.detail.12.7"
+    },
+    {
+      "kind": "detail",
+      "query": "Which box number has to go in the car with us?",
+      "fact": "boxes.detail.16.10"
+    },
+    {
+      "kind": "detail",
+      "query": "What is the name of the head of our son's new school?",
+      "fact": "school.detail.18.12"
+    },
+    {
+      "kind": "detail",
+      "query": "How many months are free of fees at Banque Séquoia?",
+      "fact": "bank.detail.23.14"
+    },
+    {
+      "kind": "detail",
+      "query": "How much does Odile charge per hour?",
+      "fact": "school.detail.21.13"
+    },
+    {
+      "kind": "detail",
+      "query": "Which medicine does Joris take for his asthma?",
+      "fact": "health.detail.28.17"
+    },
+    {
+      "kind": "detail",
+      "query": "How high is the deposit on our old flat?",
+      "fact": "house.detail.31.18"
+    },
+    {
+      "kind": "detail",
+      "query": "How long is our sofa?",
+      "fact": "furniture.detail.34.20"
+    },
+    {
+      "kind": "detail",
+      "query": "Quel est le numéro de la prise fibre de l'appartement ?",
+      "fact": "internet.detail.43.24"
+    },
+    {
+      "kind": "detail",
+      "query": "On what day in July will the washing machine be picked up?",
+      "fact": "selling.detail.45.26"
+    },
+    {
+      "kind": "open",
+      "query": "Que reste-t-il à demander à la mairie pour le camion ?",
+      "fact": "movers.open.15.9"
+    },
+    {
+      "kind": "open",
+      "query": "Which document does the payroll provider still need from us?",
+      "fact": "inbox.open.25.16"
+    },
+    {
+      "kind": "open",
+      "query": "What is our old landlord still supposed to send us?",
+      "fact": "house.open.32.19"
+    },
+    {
+      "kind": "absent",
+      "query": "Quel est le numéro de téléphone de Mme Perrachon ?"
+    }
+  ]
+}

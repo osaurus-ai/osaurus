@@ -619,7 +619,8 @@ private final class HostAPIBridgeHandler: ChannelInboundHandler, RemovableChanne
                     content: content,
                     salience: 0.7,
                     tags: ["source:sandbox:\(identity.linuxName)"],
-                    key: parsed["key"] as? String
+                    key: parsed["key"] as? String,
+                    source: identity.agentId == Agent.defaultId ? MemorySource.running : nil
                 )
             )
             switch result {

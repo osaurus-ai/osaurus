@@ -72,6 +72,11 @@ final class OsaurusImportTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
         }
         if let installed = Self.alreadyInstalledResult(review) { return installed }
 
+        let change = DeclinedConfigChanges.Change(review.plan)
+        if ChatExecutionContext.declinedConfigChanges?.contains(change) == true {
+            return DeclinedConfigChanges.refusal(tool: name)
+        }
+
         let approvalId = UUID()
         let outcome: ConfigApprovalOutcome
         var choices = review.defaultChoices
@@ -95,6 +100,7 @@ final class OsaurusImportTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
         switch outcome {
         case .approved: break
         case .denied, .cancelled:
+            if outcome == .denied { ChatExecutionContext.declinedConfigChanges?.record(change) }
             return ToolEnvelope.failure(
                 kind: .userDenied, message: "The user didn't install it. Nothing was installed.", tool: name,
                 retryable: false)

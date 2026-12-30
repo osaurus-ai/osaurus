@@ -88,7 +88,7 @@ extension EvalRunner {
         // Empty temp workspace (host-folder compose needs a real root);
         // optional temp eval agent so capability toggles gate exactly as
         // production would.
-        let workspace = FileManager.default.temporaryDirectory
+        let workspace = EvalStrictIsolation.temporaryDirectory
             .appendingPathComponent("osaurus-promptsurface-\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)

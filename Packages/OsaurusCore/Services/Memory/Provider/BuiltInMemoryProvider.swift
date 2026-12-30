@@ -174,7 +174,14 @@ public struct BuiltInMemoryProvider: MemoryProvider {
         }
 
         if let transcriptId = turn.transcriptConversationId {
-            if turn.writesAgentTranscript {
+            if turn.writesAgentTranscript, let source = turn.source {
+                do {
+                    try await record(rows, of: turn, in: transcriptId, source: source)
+                } catch {
+                    MemoryLogger.database.warning("Failed to insert transcript turns: \(error)")
+                    firstError = error
+                }
+            } else if turn.writesAgentTranscript {
                 for row in rows {
                     do {
                         try MemoryDatabase.shared.insertTranscriptTurn(
@@ -235,7 +242,8 @@ public struct BuiltInMemoryProvider: MemoryProvider {
                     conversationId: turn.conversationId,
                     sessionDate: turn.sessionDate,
                     projectId: turn.projectId,
-                    provenance: provenance
+                    provenance: provenance,
+                    source: turn.source
                 )
             case .delegated:
                 await MemoryService.shared.bufferDelegatedTurn(
@@ -248,6 +256,29 @@ public struct BuiltInMemoryProvider: MemoryProvider {
             }
         }
         if let firstError { throw firstError }
+    }
+
+    /// The agent transcript lane of the agent-mode conversation, with sources.
+    private func record(
+        _ rows: [(role: String, content: String, chunk: Int, tokens: Int)], of turn: MemoryTurnRecord, in transcriptId: String,
+        source: MemorySource
+    ) async throws {
+        guard let chunk = rows.first?.chunk else { return }
+        let inserted = try MemoryDatabase.shared.insertTranscript(
+            rows.map { ($0.role, $0.content, $0.tokens) }, from: chunk, agentId: turn.agentId, conversationId: transcriptId,
+            title: turn.title, createdAt: turn.transcriptDate, source: source)
+        guard let first = inserted else { return }
+        for (offset, row) in rows.enumerated() {
+            await MemorySearchService.shared.indexTranscriptTurn(
+                TranscriptTurn(
+                    conversationId: transcriptId, chunkIndex: first + offset, role: row.role, content: row.content,
+                    tokenCount: row.tokens, agentId: turn.agentId))
+        }
+        // Removed while its rows were being indexed.
+        if try !MemoryDatabase.shared.removedTurns(of: [source.turn], forgotten: false).isEmpty {
+            await MemorySearchService.shared.removeVectors(
+                RemovedMemory(chunks: rows.indices.map { first + $0 }), conversation: transcriptId, agentId: turn.agentId)
+        }
     }
 
     public func sessionEnded(namespace: String, conversationId: String) async {
@@ -309,7 +340,8 @@ public struct BuiltInMemoryProvider: MemoryProvider {
             salience: request.salience,
             tags: request.tags,
             statedAt: request.statedAt,
-            key: request.key
+            key: request.key,
+            support: .source(request.source, agentId: request.agentId)
         )
         switch outcome {
         case .stored(let id): return .stored(id: id)

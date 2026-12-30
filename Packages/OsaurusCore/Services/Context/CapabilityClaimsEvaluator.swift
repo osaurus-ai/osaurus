@@ -225,8 +225,90 @@ public final class OrchestratorEvalConversation {
     public let sessionId = UUID().uuidString
     public internal(set) var state: SessionState = .empty
     var priorMessages: [ChatMessage] = []
+    /// Set for an agent-mode home conversation, which then holds the turns
+    /// instead of `priorMessages`.
+    let home: OrchestratorEvalHome?
 
-    public init() {}
+    public init() { home = nil }
+
+    public init(home: OrchestratorEvalHome) { self.home = home }
+
+    /// Capabilities whose contract the model can still see here.
+    public var describedCapabilities: Set<String> { CapabilityDescribedLog.names(sessionId: sessionId) }
+
+    /// Starts the conversation from scripted earlier turns (`user` and
+    /// `assistant` text), as if they had been sent before.
+    public init(priorTurns: [(role: String, content: String)]) {
+        home = nil
+        priorMessages = priorTurns.map { ChatMessage(role: $0.role, content: $0.content) }
+    }
+}
+
+/// One model request of an evaluator run, reported as it completes.
+public struct EvaluatorStepRecord: Sendable {
+    /// The request rendered one JSON line per part: the tool schema, then
+    /// each input message. A request that only appends messages starts
+    /// with the previous request's bytes.
+    public let renderedRequest: Data
+    /// Runtime prompt-token count; nil when the engine reported none.
+    public let promptTokens: Int?
+    /// Prompt tokens served from the prefix cache; nil when not reported.
+    public let cachedTokens: Int?
+    public let completionTokens: Int?
+    public let latencyMs: Double
+    public let toolCalls: [String]
+
+    static func render(_ request: ResponsesInferenceRequest) -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var data = (try? encoder.encode(request.tools ?? [])) ?? Data()
+        for message in request.input {
+            data.append(0x0A)
+            data.append((try? encoder.encode(message)) ?? Data())
+        }
+        return data
+    }
+}
+
+public enum EvaluatorStepObserver {
+    /// Called after every model request of a `CapabilityClaimsEvaluator`
+    /// run bound under it. Observing changes nothing about the run.
+    @TaskLocal public static var current: (@Sendable (EvaluatorStepRecord) -> Void)?
+}
+
+public enum EvaluatorToolStubs {
+    /// Tool names that a `CapabilityClaimsEvaluator` run bound under it
+    /// records on the transcript but never executes; each call gets a
+    /// `done` result instead.
+    @TaskLocal public static var names: Set<String> = []
+    /// Answers a stubbed call with this text, given the tool name and its
+    /// arguments, instead of `done`.
+    @TaskLocal public static var respond: (@Sendable (String, String) -> String?)?
+
+    /// How a stubbed tool or a catalog stub ends, given its name and
+    /// arguments; nil leaves its usual result.
+    @TaskLocal public static var outcome: (@Sendable (String, String) -> Outcome?)?
+
+    public enum Outcome: Sendable, Codable, Equatable {
+        case text(String)
+        /// `kind` is a `ToolEnvelope.Kind` raw value.
+        case failure(kind: String, message: String)
+
+        func envelope(tool: String) -> String {
+            switch self {
+            case .text(let text): ToolEnvelope.success(tool: tool, text: text)
+            case .failure(let kind, let message):
+                ToolEnvelope.failure(kind: .init(rawValue: kind) ?? .executionError, message: message, tool: tool)
+            }
+        }
+    }
+
+    /// The result of a stubbed tool; nil when `tool` isn't stubbed.
+    static func envelope(for tool: String, argumentsJSON: String) -> String? {
+        guard names.contains(tool) else { return nil }
+        if let outcome = outcome?(tool, argumentsJSON) { return outcome.envelope(tool: tool) }
+        return ToolEnvelope.success(tool: tool, text: respond?(tool, argumentsJSON) ?? "done")
+    }
 }
 
 // MARK: - Evaluator
@@ -236,6 +318,20 @@ public final class OrchestratorEvalConversation {
 /// agent lookups it drives are all main-actor-isolated.
 @MainActor
 public enum CapabilityClaimsEvaluator {
+
+    private static func reportStep(
+        _ request: ResponsesInferenceRequest, _ response: ResponsesGenerationResult, started: Date
+    ) {
+        guard let observer = EvaluatorStepObserver.current else { return }
+        observer(
+            EvaluatorStepRecord(
+                renderedRequest: EvaluatorStepRecord.render(request),
+                promptTokens: response.completion.inputTokenCount ?? response.inputTokenCount,
+                cachedTokens: response.completion.cachedInputTokenCount,
+                completionTokens: response.completion.tokenCount,
+                latencyMs: Date().timeIntervalSince(started) * 1000,
+                toolCalls: response.completion.functionCalls.map(\.name)))
+    }
 
     /// Run the multi-turn agent loop for `query` against the live
     /// registry/agent state and return the transcript. The loop mirrors
@@ -300,12 +396,21 @@ public enum CapabilityClaimsEvaluator {
             model
             ?? ChatConfigurationStore.load().coreModelIdentifier
             ?? "foundation"
-        let priorMessages = conversation?.priorMessages ?? []
+        // A home conversation folds between turns only, and what the host
+        // attaches to this turn is decided once, before it is sent.
+        let home = conversation?.home
+        let unpacked = await home?.prepareTurn(query)
+        let priorMessages = home?.conversation.messages() ?? conversation?.priorMessages ?? []
         let agentCap = await MainActor.run {
             AgentLoopBudget.storedAgentContextLengthCap(for: resolvedAgentId)
         }
+        // The router Orchestrator's bounded context and turn block; agent
+        // mode keeps the whole conversation like a custom agent.
+        let isRouterOrchestrator =
+            resolvedAgentId == Agent.defaultId
+            && AgentManager.shared.effectiveOrchestratorMode(for: resolvedAgentId) == .router
         let contextWindow: Int? =
-            conversation == nil
+            conversation == nil || !isRouterOrchestrator
             ? nil
             : await AgentLoopBudget.resolveContextWindow(
                 modelId: resolvedModel, agentContextLengthCap: agentCap)
@@ -326,7 +431,7 @@ public enum CapabilityClaimsEvaluator {
                 screenContext: nil,
                 timeContext: SystemPromptTemplates.timeContext(now: Date(), timeZone: .current)
             ) ?? ""
-        let sentUserTurn = timePrefix + query
+        let sentUserTurn = HomeConversation.userContent(query, prefix: timePrefix, unpacked: unpacked)
         var history: [ChatMessage] = [ChatMessage(role: "user", content: sentUserTurn)]
         var pendingBatch = ResponsesToolBatchHistory()
         var toolCalls: [CapabilityClaimsTranscript.ToolInvocation] = []
@@ -426,6 +531,10 @@ public enum CapabilityClaimsEvaluator {
                   isOrchestrator ? runSessionId : ChatExecutionContext.currentSessionId
               ) {
               try await ChatExecutionContext.$currentChatSessionBox.withValue(launchingSessionBox) {
+              try await ChatExecutionContext.$declinedConfigChanges.withValue(
+                  isOrchestrator && !isRouterOrchestrator ? DeclinedConfigChanges() : nil
+              ) {
+              try await ReadFoldTool.$conversation.withValue(home?.conversation) {
                 // Compose ONCE; prompt + tool schema stay frozen for the
                 // whole run (deferred-schema policy, same as production).
                 let composed = await SystemPromptComposer.composeChatContext(
@@ -451,7 +560,7 @@ public enum CapabilityClaimsEvaluator {
 
                 // Production parity (`ChatSession.send`): the Orchestrator's
                 // latest user turn carries the session-state block.
-                if isOrchestrator {
+                if isRouterOrchestrator {
                     let block = OrchestratorTurnBlock.injectedBlock(
                         state: (conversation?.state ?? .empty).rendered(), dispatchedTool: nil)
                     history = [ChatMessage(role: "user", content: timePrefix + block + "\n\n" + query)]
@@ -493,10 +602,14 @@ public enum CapabilityClaimsEvaluator {
                         // Same transient-notice contract as the production
                         // loop: the nudge rides once and is not persisted
                         // into `history`, so the transcript stays clean.
-                        requestMessages = AgentLoopBudget.appendingTransientNotices(
+                        let withNotices = AgentLoopBudget.appendingTransientNotices(
                             notices,
                             to: requestMessages
                         )
+                        // A home conversation keeps the notice: the next
+                        // request must extend this one.
+                        if home != nil { history += withNotices.dropFirst(requestMessages.count) }
+                        requestMessages = withNotices
                     }
 
                     let stepTools = frozenTools
@@ -514,12 +627,14 @@ public enum CapabilityClaimsEvaluator {
                     peakContextTokens = max(peakContextTokens, stepInputTokens)
                     modelStepCount += 1
                     let response: ResponsesGenerationResult
+                    let stepStarted = Date()
                     do {
                         response = try await ResponsesEvaluationStep.collect(engine: engine, request: request)
                     } catch {
                         completionUsageComplete = false
                         throw error
                     }
+                    Self.reportStep(request, response, started: stepStarted)
                     if let count = response.completion.tokenCount {
                         completionTokensTotal += count
                         if count > 0, let rate = response.completion.tokensPerSecond, rate > 0 {
@@ -557,7 +672,7 @@ public enum CapabilityClaimsEvaluator {
                             let notice = GroundedConfigClaimCheck.notice(
                                 finalText: visible,
                                 hasGroundedApply: hasGroundedApply,
-                                viaHandoff: resolvedAgentId == Agent.defaultId
+                                viaHandoff: isRouterOrchestrator
                             )
                         {
                             // The ungrounded final never entered `history`
@@ -616,16 +731,26 @@ public enum CapabilityClaimsEvaluator {
                         // claims, and must NOT execute state-mutating configure/
                         // agent writes mid-eval). Production surfaces keep both
                         // `false` and present the real prompt.
+                        // A home conversation tracks which result holds a
+                        // capability's contract, by call.
+                        let callId = conversation?.home == nil ? ChatExecutionContext.currentToolCallId : call.id
+                        #if DEBUG
+                            let answeredByScript = ScriptedConfigApprovals.answers(call.function.name)
+                        #else
+                            let answeredByScript = false
+                        #endif
                         let toolResult = await ChatExecutionContext.$autoApproveToolPrompts
-                            .withValue(autoApproveToolPrompts) {
+                            .withValue(autoApproveToolPrompts && !answeredByScript) {
                                 await ChatExecutionContext.$denyUnapprovedToolPrompts
                                     .withValue(denyUnapprovedToolPrompts) {
-                                        await executeTool(
-                                            name: call.function.name,
-                                            argumentsJSON: call.function.arguments,
-                                            timeout: harnessTimeout(
-                                                for: call.function.name, default: toolExecutionTimeout)
-                                        )
+                                        await ChatExecutionContext.$currentToolCallId.withValue(callId) {
+                                            await executeTool(
+                                                name: call.function.name,
+                                                argumentsJSON: call.function.arguments,
+                                                timeout: harnessTimeout(
+                                                    for: call.function.name, default: toolExecutionTimeout)
+                                            )
+                                        }
                                     }
                             }
                         toolCalls[toolCalls.count - 1] = .init(
@@ -697,13 +822,30 @@ public enum CapabilityClaimsEvaluator {
                 if iterations >= maxIterations { hitCap = true }
                 if hitCap {
                     // Production parity (ChatView): a cap-hit run gets ONE
-                    // final tool-free request so the user still sees a
-                    // wrap-up answer. Score what production shows, not the
-                    // empty string the loop was cut off with.
-                    var wrapUpRequest = ResponsesInferenceRequest(
-                        model: resolvedModel,
-                        input: withPriorTurns(ChatMessage(role: "system", content: firstTurnPrompt), history)
-                    )
+                    // final request so the user still sees a wrap-up answer.
+                    // Score what production shows, not the empty string the
+                    // loop was cut off with.
+                    //
+                    // Agent mode gets the app's notice. A home conversation
+                    // also keeps the tool schema and leaves calls allowed:
+                    // without either, a model that wants one more call writes
+                    // it out as text; with them it arrives as a call, which
+                    // is dropped. Outside a home conversation the request
+                    // stays schema-free (`GatewayRequestBytesTests`).
+                    let keepsTools = home != nil
+                    var wrapUpMessages = withPriorTurns(
+                        ChatMessage(role: "system", content: firstTurnPrompt), history)
+                    if isOrchestrator, !isRouterOrchestrator {
+                        let withNotice = AgentLoopBudget.appendingTransientNotices(
+                            [AgentToolLoop.iterationCapWrapUpNotice], to: wrapUpMessages)
+                        if home != nil { history += withNotice.dropFirst(wrapUpMessages.count) }
+                        wrapUpMessages = withNotice
+                    }
+                    var wrapUpRequest = ResponsesInferenceRequest(model: resolvedModel, input: wrapUpMessages)
+                    if keepsTools {
+                        wrapUpRequest.tools = frozenTools
+                        wrapUpRequest.toolChoice = .auto
+                    }
                     wrapUpRequest.sessionID = runSessionId
                     wrapUpRequest.context.samplingParametersAreImplicit = true
                     let wrapUpInputTokens = ContextBudgetManager.estimateTokens(
@@ -716,7 +858,9 @@ public enum CapabilityClaimsEvaluator {
                     // cancelled or failed wrap-up stays an error with the real
                     // visible output retained; it is not a successful answer.
                     do {
+                        let stepStarted = Date()
                         let response = try await ResponsesEvaluationStep.collect(engine: engine, request: wrapUpRequest)
+                        Self.reportStep(wrapUpRequest, response, started: stepStarted)
                         if let count = response.completion.tokenCount {
                             completionTokensTotal += count
                             if count > 0, let rate = response.completion.tokensPerSecond, rate > 0 {
@@ -725,7 +869,15 @@ public enum CapabilityClaimsEvaluator {
                             }
                         } else { completionUsageComplete = false }
                         finalText = response.text
-                        try ResponsesEvaluationStep.requireNaturalFinal(response)
+                        let blank = finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if keepsTools, response.completion.status == .completed,
+                            blank || !response.completion.functionCalls.isEmpty
+                        {
+                            // What the app shows when only a call came back.
+                            if blank { finalText = AgentToolLoop.iterationCapEmptyWrapUpText }
+                        } else {
+                            try ResponsesEvaluationStep.requireNaturalFinal(response)
+                        }
                     } catch {
                         completionUsageComplete = false
                         return (finalText, toolCalls, loadedToolNames, iterations, hitCap, firstTurnPrompt,
@@ -734,9 +886,9 @@ public enum CapabilityClaimsEvaluator {
                 }
                 // Production parity (`ChatSession.finishOrchestratorTurn`).
                 var committed =
-                    isOrchestrator
+                    isRouterOrchestrator
                     ? SessionStateRegistry.shared.finishTurn(sessionId: runSessionId, inFlight: []) : .empty
-                if isOrchestrator,
+                if isRouterOrchestrator,
                     SessionStateExtraction.applies(interrupted: Task.isCancelled, lastStepEndedOn: lastTurnEnding)
                 {
                     var lines = [SessionStateExtraction.Line(speaker: "User", text: query)]
@@ -756,7 +908,11 @@ public enum CapabilityClaimsEvaluator {
                         }
                     }
                 }
-                if let conversation {
+                if let home {
+                    home.finishTurn(
+                        query, prefix: timePrefix, unpacked: unpacked, rest: Array(history.dropFirst()),
+                        finalText: finalText)
+                } else if let conversation {
                     var turnMessages = history
                     turnMessages[0] = ChatMessage(role: "user", content: sentUserTurn)
                     if !finalText.isEmpty {
@@ -770,11 +926,15 @@ public enum CapabilityClaimsEvaluator {
               }
               }
               }
+              }
+              }
             }
         } catch {
             if let commit = pendingBatch.finish(runExit: "errored") {
                 history.append(contentsOf: commit.messages)
             }
+            home?.finishTurn(
+                query, prefix: timePrefix, unpacked: unpacked, rest: Array(history.dropFirst()), finalText: "")
             return CapabilityClaimsTranscript(
                 toolCalls: toolCalls,
                 finalText: finalText,
@@ -848,6 +1008,7 @@ public enum CapabilityClaimsEvaluator {
         argumentsJSON: String,
         timeout: TimeInterval?
     ) async -> String {
+        if let stub = EvaluatorToolStubs.envelope(for: name, argumentsJSON: argumentsJSON) { return stub }
         func runOnce() async -> String {
             do {
                 return try await ToolRegistry.shared.execute(

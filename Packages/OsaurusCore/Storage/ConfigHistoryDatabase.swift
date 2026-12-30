@@ -37,7 +37,7 @@ public enum ConfigHistoryDatabaseError: Error, LocalizedError, Equatable {
 public final class ConfigHistoryDatabase: @unchecked Sendable {
     public static let shared = ConfigHistoryDatabase()
 
-    private static let latestSchemaVersion = 1
+    private static let latestSchemaVersion = 2
     /// Newest unlabeled snapshots kept; labeled rows and sequence 0 are
     /// kept on top of these.
     public static let retainedUnlabeled = 200
@@ -175,6 +175,18 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
                 throw ConfigHistoryDatabaseError.migrationFailed("v1: \(error.localizedDescription)")
             }
         }
+        if version < 2 {
+            try executeRaw("BEGIN TRANSACTION")
+            do {
+                try executeRaw("ALTER TABLE config_snapshots ADD COLUMN asked_by_kind TEXT")
+                try executeRaw("ALTER TABLE config_snapshots ADD COLUMN asked_by_detail TEXT")
+                try executeRaw("PRAGMA user_version = 2")
+                try executeRaw("COMMIT")
+            } catch {
+                try? executeRaw("ROLLBACK")
+                throw ConfigHistoryDatabaseError.migrationFailed("v2: \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: - Writes
@@ -184,7 +196,7 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
     @discardableResult
     public func append(
         yaml: String, caller: ConfigChangeCaller, approvalId: UUID? = nil, requestText: String? = nil,
-        takenAt: Date = Date()
+        takenAt: Date = Date(), askedBy: ConfigChangeCaller? = nil, source: MemorySource? = nil
     ) throws -> ConfigSnapshot? {
         dispatchPrecondition(condition: .notOnQueue(queue))
         ensureOpen()
@@ -194,8 +206,9 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
             let snapshot = ConfigSnapshot(
                 sequence: (latest?.sequence ?? -1) + 1, takenAt: takenAt, yaml: yaml,
                 sectionsChanged: ConfigSnapshot.sectionsChanged(from: latest?.yaml, to: yaml),
-                caller: caller, approvalId: approvalId, requestText: requestText)
+                caller: caller, approvalId: approvalId, requestText: requestText, askedBy: askedBy)
             try insertLocked(snapshot)
+            if let source { try recordTurnLocked(source, of: snapshot) }
             try pruneLocked()
             return snapshot
         }
@@ -330,8 +343,8 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
         try statementLocked(
             """
             INSERT INTO config_snapshots (id, sequence, taken_at, document, document_hash, sections_changed,
-                caller_kind, caller_detail, approval_id, request_text, label)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                caller_kind, caller_detail, approval_id, request_text, label, asked_by_kind, asked_by_detail)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
             """,
             bind: { stmt in
                 Self.bindText(stmt, 1, snapshot.id.uuidString)
@@ -346,12 +359,109 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
                 Self.bindOptionalText(stmt, 9, snapshot.approvalId?.uuidString)
                 Self.bindOptionalText(stmt, 10, snapshot.requestText)
                 Self.bindOptionalText(stmt, 11, snapshot.label)
+                Self.bindOptionalText(stmt, 12, snapshot.askedBy?.kind)
+                Self.bindOptionalText(stmt, 13, snapshot.askedBy?.detail)
             },
             process: { stmt in
                 guard sqlite3_step(stmt) == SQLITE_DONE else {
                     throw ConfigHistoryDatabaseError.failedToExecute("insert snapshot")
                 }
             })
+    }
+
+    /// Which exchange of the agent-mode conversation asked for a change. A
+    /// side table that only agent mode creates: the schema stays readable for
+    /// older builds, and with agent mode off the file stays as it was.
+    private func recordTurnLocked(_ source: MemorySource, of snapshot: ConfigSnapshot) throws {
+        try executeRaw(
+            """
+            CREATE TABLE IF NOT EXISTS config_snapshot_turns (
+                snapshot_id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL,
+                turn_id TEXT NOT NULL,
+                is_removed INTEGER NOT NULL DEFAULT 0
+            )
+            """)
+        try executeRaw("DELETE FROM config_snapshot_turns WHERE snapshot_id NOT IN (SELECT id FROM config_snapshots)")
+        try statementLocked(
+            "INSERT OR REPLACE INTO config_snapshot_turns (snapshot_id, conversation_id, turn_id) VALUES (?1, ?2, ?3)",
+            bind: { stmt in
+                Self.bindText(stmt, 1, snapshot.id.uuidString)
+                Self.bindText(stmt, 2, source.conversation.uuidString)
+                Self.bindText(stmt, 3, source.turn.uuidString)
+            },
+            process: { stmt in
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw ConfigHistoryDatabaseError.failedToExecute("record turn")
+                }
+            })
+    }
+
+    /// The exchange behind each snapshot that has one.
+    func turns() throws -> [UUID: UUID] {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        ensureOpen()
+        return try queue.sync {
+            guard try hasTurnsLocked() else { return [:] }
+            var found: [UUID: UUID] = [:]
+            try statementLocked(
+                "SELECT snapshot_id, turn_id FROM config_snapshot_turns", bind: { _ in },
+                process: { stmt in
+                    while sqlite3_step(stmt) == SQLITE_ROW {
+                        guard let id = Self.text(stmt, 0).flatMap(UUID.init(uuidString:)),
+                            let turn = Self.text(stmt, 1).flatMap(UUID.init(uuidString:))
+                        else { continue }
+                        found[id] = turn
+                    }
+                })
+            return found
+        }
+    }
+
+    /// Drops the quoted requests of exchanges the user removed. The changes
+    /// they made stay, and so do their rows.
+    func removeRequests(of turns: Set<UUID>) throws {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        ensureOpen()
+        try queue.sync {
+            guard try hasTurnsLocked() else { return }
+            for turn in turns {
+                for sql in [
+                    """
+                    UPDATE config_snapshots SET request_text = NULL
+                    WHERE id IN (SELECT snapshot_id FROM config_snapshot_turns WHERE turn_id = ?1)
+                    """,
+                    "UPDATE config_snapshot_turns SET is_removed = 1 WHERE turn_id = ?1",
+                ] {
+                    try statementLocked(sql, bind: { Self.bindText($0, 1, turn.uuidString) }) { stmt in
+                        guard sqlite3_step(stmt) == SQLITE_DONE else {
+                            throw ConfigHistoryDatabaseError.failedToExecute("remove request")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func removedLocked() throws -> Set<UUID> {
+        guard try hasTurnsLocked() else { return [] }
+        var removed: Set<UUID> = []
+        try statementLocked(
+            "SELECT snapshot_id FROM config_snapshot_turns WHERE is_removed = 1", bind: { _ in },
+            process: { stmt in
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    if let id = Self.text(stmt, 0).flatMap(UUID.init(uuidString:)) { removed.insert(id) }
+                }
+            })
+        return removed
+    }
+
+    private func hasTurnsLocked() throws -> Bool {
+        var found = false
+        try statementLocked(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'config_snapshot_turns'", bind: { _ in },
+            process: { found = sqlite3_step($0) == SQLITE_ROW })
+        return found
     }
 
     private func pruneLocked() throws {
@@ -374,7 +484,7 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
         try statementLocked(
             """
             SELECT id, sequence, taken_at, document, sections_changed, caller_kind, caller_detail,
-                approval_id, request_text, label
+                approval_id, request_text, label, asked_by_kind, asked_by_detail
             FROM config_snapshots WHERE \(clause) ORDER BY \(order)\(limitClause)
             """,
             bind: bind,
@@ -383,6 +493,8 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
                     if let row = Self.row(stmt) { rows.append(row) }
                 }
             })
+        let removed = try removedLocked()
+        for index in rows.indices where removed.contains(rows[index].id) { rows[index].isConversationRemoved = true }
         return rows
     }
 
@@ -405,7 +517,8 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
             caller: ConfigChangeCaller(kind: text(stmt, 5) ?? "other", detail: text(stmt, 6)),
             approvalId: text(stmt, 7).flatMap(UUID.init(uuidString:)),
             requestText: text(stmt, 8),
-            label: text(stmt, 9))
+            label: text(stmt, 9),
+            askedBy: text(stmt, 10).map { ConfigChangeCaller(kind: $0, detail: text(stmt, 11)) })
     }
 
     private static func text(_ stmt: OpaquePointer, _ index: Int32) -> String? {

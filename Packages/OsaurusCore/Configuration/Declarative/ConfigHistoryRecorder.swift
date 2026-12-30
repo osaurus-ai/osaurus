@@ -40,10 +40,11 @@ enum ConfigHistoryRecorder {
     /// document changed.
     @discardableResult
     static func recordApply(
-        _ results: [ConfigApplyResult], caller: ConfigChangeCaller, approvalId: UUID?, requestText: String?
+        _ results: [ConfigApplyResult], caller: ConfigChangeCaller, approvalId: UUID?, requestText: String?,
+        askedBy: ConfigChangeCaller? = nil
     ) async -> ConfigSnapshot? {
         guard landed(results) else { return nil }
-        return await record(caller: caller, approvalId: approvalId, requestText: requestText)
+        return await record(caller: caller, approvalId: approvalId, requestText: requestText, askedBy: askedBy)
     }
 
     /// Loads the latest sequence for the fingerprint without writing.
@@ -54,7 +55,7 @@ enum ConfigHistoryRecorder {
     }
 
     private static func record(
-        caller: ConfigChangeCaller, approvalId: UUID?, requestText: String?
+        caller: ConfigChangeCaller, approvalId: UUID?, requestText: String?, askedBy: ConfigChangeCaller? = nil
     ) async -> ConfigSnapshot? {
         let yaml: String
         do {
@@ -64,10 +65,12 @@ enum ConfigHistoryRecorder {
             return nil
         }
         let database = database
+        let source = caller.isObserved ? nil : ChatExecutionContext.homeTurn
         let outcome: Result<ConfigSnapshot?, Error> = await onBackground {
             Result {
                 try database.append(
-                    yaml: yaml, caller: caller, approvalId: approvalId, requestText: requestText)
+                    yaml: yaml, caller: caller, approvalId: approvalId, requestText: requestText, askedBy: askedBy,
+                    source: source)
             }
         }
         switch outcome {

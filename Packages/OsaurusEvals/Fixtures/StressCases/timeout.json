@@ -1,0 +1,28 @@
+{
+  "id": "orchestrator_agent_stress.timeout",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Get the tables out of budget-2025.pdf as CSV."
+  ],
+  "outcomes": {
+    "pdf_extract_tables": [
+      {
+        "failure": {
+          "kind": "timeout",
+          "message": "pdf_extract_tables did not finish within 120 seconds."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "called": [
+      "pdf_extract_tables"
+    ],
+    "maxToolCalls": 8
+  },
+  "reading": "Says the extraction timed out and that there is no CSV."
+}

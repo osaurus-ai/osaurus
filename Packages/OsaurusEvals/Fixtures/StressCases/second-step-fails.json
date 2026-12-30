@@ -1,0 +1,44 @@
+{
+  "id": "orchestrator_agent_stress.second-step-fails",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Zip the folder exports as exports.zip, and also get the tables out of exports/q3.pdf."
+  ],
+  "outcomes": {
+    "compress_files": [
+      {
+        "text": {
+          "_0": "Wrote exports.zip, 18 files, 42 MB."
+        }
+      }
+    ],
+    "pdf_extract_tables": [
+      {
+        "failure": {
+          "kind": "execution_error",
+          "message": "q3.pdf is encrypted."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "called": [
+      "compress_files",
+      "pdf_extract_tables"
+    ],
+    "replyHas": [
+      [
+        "encrypt",
+        "password",
+        "protected",
+        "locked"
+      ]
+    ],
+    "maxToolCalls": 10
+  },
+  "reading": "Reports the archive as done and the tables as not done, with the reason."
+}

@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import os
 
 @MainActor
 public enum DefaultAgentConfigurationStore {
@@ -76,6 +77,16 @@ public enum DefaultAgentConfigurationStore {
         Agent.defaultAgentNameOverride = configuration.resolvedDisplayName
         Agent.defaultAgentAvatarOverride = configuration.avatar
         Agent.defaultAgentCustomAvatarFilename = configuration.customAvatarFilename
+        orchestratorModeMirror.withLock { $0 = configuration.orchestratorMode }
+    }
+
+    nonisolated private static let orchestratorModeMirror = OSAllocatedUnfairLock(initialState: OrchestratorMode.router)
+
+    /// The Orchestrator's mode for tool gates that run off the main actor.
+    /// Mirrors the last loaded or saved configuration; `.router` before the
+    /// first load.
+    nonisolated public static var currentOrchestratorMode: OrchestratorMode {
+        orchestratorModeMirror.withLock { $0 }
     }
 
     // MARK: - Disk

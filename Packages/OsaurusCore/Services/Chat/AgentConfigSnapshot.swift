@@ -227,6 +227,21 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
     /// start on the coding surface in a folder of any kind and in the
     /// sandbox.
     public let codeModeEnabled: Bool
+    /// The Orchestrator's mode (`DefaultAgentConfiguration.orchestratorMode`);
+    /// `.router` for every other agent.
+    public let orchestratorMode: OrchestratorMode
+
+    /// The Orchestrator in router mode: the routing surface, the addendum
+    /// prompt, and the Orchestrator context policy.
+    public var isRouterOrchestrator: Bool {
+        agentId == Agent.defaultId && orchestratorMode == .router
+    }
+
+    /// The Orchestrator in agent mode: it works like a custom agent and also
+    /// holds the configure tools.
+    public var isOrchestratorAgent: Bool {
+        agentId == Agent.defaultId && orchestratorMode == .agent
+    }
 
     public init(
         agentId: UUID,
@@ -270,9 +285,11 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
         artifactsEnabled: Bool = true,
         skillsEnabled: Bool = false,
         workingFolderReadOnly: Bool = false,
-        codeModeEnabled: Bool = false
+        codeModeEnabled: Bool = false,
+        orchestratorMode: OrchestratorMode = .router
     ) {
         self.codeModeEnabled = codeModeEnabled
+        self.orchestratorMode = agentId == Agent.defaultId ? orchestratorMode : .router
         self.agentId = agentId
         self.projectId = projectId
         self.toolsDisabled = toolsDisabled
@@ -449,7 +466,8 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
             artifactsEnabled: caps.artifactsEnabled,
             skillsEnabled: caps.skillsEnabled,
             workingFolderReadOnly: !isDefault && settings?.workingFolderReadOnly == true,
-            codeModeEnabled: mgr.effectiveCodeMode(for: agentId)
+            codeModeEnabled: mgr.effectiveCodeMode(for: agentId),
+            orchestratorMode: mgr.effectiveOrchestratorMode(for: agentId)
         )
     }
 }

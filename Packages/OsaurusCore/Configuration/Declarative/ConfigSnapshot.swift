@@ -24,6 +24,8 @@ public enum ConfigChangeCaller: Sendable, Equatable {
 
     /// The Configurator, from a chat (`osaurus_config` apply or revert).
     case configurator(sessionId: String)
+    /// The Orchestrator itself, in agent mode.
+    case orchestrator(sessionId: String)
     /// The document no longer matched the latest snapshot: edited in
     /// Settings (or on disk) since. Never carries request text.
     case observed(noticedAt: NoticedAt)
@@ -39,6 +41,7 @@ public enum ConfigChangeCaller: Sendable, Equatable {
     public var kind: String {
         switch self {
         case .configurator: return "configurator"
+        case .orchestrator: return "orchestrator"
         case .observed: return "observed"
         case .templateInstall: return "template_install"
         case .fileImport: return "file_import"
@@ -50,7 +53,7 @@ public enum ConfigChangeCaller: Sendable, Equatable {
 
     public var detail: String? {
         switch self {
-        case .configurator(let sessionId): return sessionId
+        case .configurator(let sessionId), .orchestrator(let sessionId): return sessionId
         case .observed(let noticedAt): return noticedAt.rawValue
         case .templateInstall(let templateId): return templateId
         case .pairedPhone(let deviceKey): return deviceKey
@@ -62,6 +65,7 @@ public enum ConfigChangeCaller: Sendable, Equatable {
     public init(kind: String, detail: String?) {
         switch kind {
         case "configurator": self = .configurator(sessionId: detail ?? "")
+        case "orchestrator": self = .orchestrator(sessionId: detail ?? "")
         case "observed": self = .observed(noticedAt: detail.flatMap(NoticedAt.init(rawValue:)) ?? .launch)
         case "template_install": self = .templateInstall(templateId: detail ?? "")
         case "file_import": self = .fileImport
@@ -88,16 +92,21 @@ public struct ConfigSnapshot: Sendable, Identifiable, Equatable {
     public let documentHash: String
     public let sectionsChanged: [ConfigSectionID]
     public let caller: ConfigChangeCaller
+    /// Who asked, when `caller` names what the change came from instead: the
+    /// Orchestrator and its thread behind a template it installed.
+    public let askedBy: ConfigChangeCaller?
     /// The approval card that gated the change, when one did.
     public let approvalId: UUID?
     /// The user's verbatim message when a chat asked; nil on observed rows.
     public let requestText: String?
     public var label: String?
+    /// The user has removed the messages that asked for it. The change stays.
+    public var isConversationRemoved = false
 
     public init(
         id: UUID = UUID(), sequence: Int, takenAt: Date = Date(), yaml: String,
         sectionsChanged: [ConfigSectionID], caller: ConfigChangeCaller, approvalId: UUID? = nil,
-        requestText: String? = nil, label: String? = nil
+        requestText: String? = nil, label: String? = nil, askedBy: ConfigChangeCaller? = nil
     ) {
         self.id = id
         self.sequence = sequence
@@ -106,6 +115,7 @@ public struct ConfigSnapshot: Sendable, Identifiable, Equatable {
         self.documentHash = Self.hash(yaml)
         self.sectionsChanged = sectionsChanged
         self.caller = caller
+        self.askedBy = askedBy
         self.approvalId = approvalId
         self.requestText = caller.isObserved ? nil : requestText
         self.label = label

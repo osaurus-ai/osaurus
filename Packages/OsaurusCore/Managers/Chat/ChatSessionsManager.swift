@@ -65,6 +65,7 @@ final class ChatSessionsManager: ObservableObject {
         } else {
             sessions = ChatSessionStore.loadAll()
         }
+        sessions = Self.inCurrentMode(sessions)
 
         // Production-only launch-race recovery: if the initial load raced a
         // key rotation, `ChatSessionStore` deferred the DB open rather than
@@ -140,9 +141,21 @@ final class ChatSessionsManager: ObservableObject {
 
     // MARK: - Public API
 
+    /// Agent mode and router mode list only their own chats.
+    private static func inCurrentMode(_ rows: [ChatSessionData]) -> [ChatSessionData] {
+        let configuration = DefaultAgentConfigurationStore.load()
+        guard configuration.agentModeConversations != nil else { return rows }
+        let me = SyncService.shared.core?.deviceKey()
+        return rows.filter { row in
+            configuration.lists(
+                id: row.id, createdAt: row.createdAt,
+                isElsewhere: row.hostDevice.map { $0 != me } == true || row.servedElsewhere(me: me) != nil)
+        }
+    }
+
     /// Full reload from disk — prefer `save()`/`delete()` for single-session mutations.
     func refresh() {
-        sessions = ChatSessionStore.loadAll()
+        sessions = Self.inCurrentMode(ChatSessionStore.loadAll())
     }
 
     /// `refresh()` with the read off the main actor, for notification-driven
@@ -168,7 +181,7 @@ final class ChatSessionsManager: ObservableObject {
             let revision = sessionsRevision
             let loaded = await ChatSessionStore.loadAllAsync()
             if sessionsRevision == revision {
-                sessions = loaded
+                sessions = Self.inCurrentMode(loaded)
                 return
             }
         }
@@ -255,6 +268,7 @@ final class ChatSessionsManager: ObservableObject {
         }
         sessions.removeAll { $0.id == id }
         AttentionProducers.conversationDeleted(id)
+        ChatWindowState.conversationsDeleted([id])
         // Drop the session's file history and collect its now-unreferenced
         // snapshot blobs.
         Task { await FileChangeJournal.shared.purgeSession(id.uuidString) }
@@ -292,6 +306,7 @@ final class ChatSessionsManager: ObservableObject {
             currentSessionId = nil
         }
         sessions.removeAll { idSet.contains($0.id) }
+        ChatWindowState.conversationsDeleted(idSet)
         for id in ids {
             AttentionProducers.conversationDeleted(id)
             Task { await FileChangeJournal.shared.purgeSession(id.uuidString) }
@@ -509,6 +524,11 @@ final class ChatSessionsManager: ObservableObject {
         var updated = sessions
         if let index = updated.firstIndex(where: { $0.id == session.id }) {
             updated.remove(at: index)
+        }
+        // A chat of the other mode still saves; it just isn't listed here.
+        guard !Self.inCurrentMode([session]).isEmpty else {
+            if updated.count != sessions.count { sessions = updated }
+            return
         }
         // Insert at the correct position to maintain updatedAt descending order
         let insertIndex = updated.firstIndex(where: { $0.updatedAt < session.updatedAt }) ?? updated.endIndex

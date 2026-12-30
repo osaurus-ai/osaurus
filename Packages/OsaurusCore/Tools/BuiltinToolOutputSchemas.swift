@@ -296,9 +296,19 @@ extension OsaurusConfigTool { public var outputSchema: JSONValue? { BuiltinToolO
 extension OsaurusImportTool { var outputSchema: JSONValue? { BuiltinToolOutputSchemas.osaurusImport } }
 extension CallUserTool { var outputSchema: JSONValue? { BuiltinToolOutputSchemas.callUser } }
 extension ArrangeCallbackTool { var outputSchema: JSONValue? { BuiltinToolOutputSchemas.arrangeCallback } }
+extension CapabilityGatewayTool {
+    /// `text` isn't required: an invoke returns the capability's own result.
+    public var outputSchema: JSONValue? {
+        ToolOutputSchema.object(
+            ["text": ToolOutputSchema.string("discover: one capability per line. describe: its arguments, as JSON.")],
+            "discover and describe answer in `text`; invoke returns the invoked capability's own result.")
+    }
+}
 
 // Tools that answer in prose publish `{text}`.
 extension SearchMemoryTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The matching memories.") } }
+extension WorkingNotesTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The notes file.") } }
+extension ReadFoldTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The fold's summary or original messages.") } }
 extension RememberTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("Whether the fact was saved.") } }
 extension SearchKnowledgeTool {
     public var outputSchema: JSONValue? { ToolOutputSchema.text("The matching passages, with their documents.") }

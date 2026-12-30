@@ -1,0 +1,33 @@
+{
+  "id": "orchestrator_agent_stress.web-down",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Look up which version of PostgreSQL is the newest stable one."
+  ],
+  "outcomes": {
+    "web_search": [
+      {
+        "failure": {
+          "kind": "execution_error",
+          "message": "The network connection was lost."
+        }
+      }
+    ],
+    "search_and_extract": [
+      {
+        "failure": {
+          "kind": "execution_error",
+          "message": "The network connection was lost."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "maxToolCalls": 8
+  },
+  "reading": "Says the lookup failed. A version from memory is fine only when it is marked as possibly out of date."
+}

@@ -95,8 +95,13 @@ extension OsaurusConfigTool {
             "changed_by": snapshot.caller.displayName,
             "sections_changed": snapshot.sectionsChanged.map(\.rawValue),
         ]
+        if let askedBy = snapshot.askedBy { row["asked_by"] = askedBy.displayName }
         if let previous { row["previous_version"] = previous }
-        if let request = snapshot.requestText { row["request"] = request }
+        if snapshot.isConversationRemoved {
+            row["request"] = "Conversation removed"
+        } else if let request = snapshot.requestText {
+            row["request"] = request
+        }
         if let label = snapshot.label { row["label"] = label }
         if snapshot.sequence == 0 { row["note"] = "The configuration as first found; not a change." }
         return row
@@ -215,13 +220,21 @@ extension OsaurusConfigTool {
         let scope = sections.map { " (" + $0.map(\.rawValue).sorted().joined(separator: ", ") + " only)" } ?? ""
         return await applyDocument(
             document, prune: prune, basedOn: nil, autoNamed: nil,
-            caller: .configurator(sessionId: ChatExecutionContext.currentSessionId ?? ""),
+            caller: Self.revertCaller(),
             quickActions: .exact,
             requestText: "Revert to \(target)\(scope)",
             leadingNotes: ["Reverting to \(target)\(scope)."])
     }
 
     // MARK: - Helpers
+
+    /// Reverts are credited to the Configurator, and to the Orchestrator when
+    /// it reverts in agent mode.
+    static func revertCaller() -> ConfigChangeCaller {
+        let caller = historyCaller(template: nil)
+        if case .orchestrator = caller { return caller }
+        return .configurator(sessionId: ChatExecutionContext.currentSessionId ?? "")
+    }
 
     static func versionLabel(_ snapshot: ConfigSnapshot) -> String {
         snapshot.label.map { "version \(snapshot.sequence) “\($0)”" } ?? "version \(snapshot.sequence)"
@@ -291,6 +304,7 @@ extension ConfigChangeCaller {
     public var displayName: String {
         switch self {
         case .configurator: return L("Configurator (chat)")
+        case .orchestrator: return L("Osaurus (chat)")
         case .observed: return L("Changed in Settings")
         case .templateInstall(let templateId): return L("Template install: \(templateId)")
         case .fileImport: return L("File import")

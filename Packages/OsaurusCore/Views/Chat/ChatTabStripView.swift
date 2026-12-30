@@ -1086,7 +1086,8 @@ private struct ChatTabContextMenu {
             ChatWindowManager.shared.deleteSession(id: id)
             windowState.refreshSessions()
         }
-        if DeleteConfirmationPreference.shared.skip {
+        let home = ChatBatchActions.homeDeleteMessage([id])
+        if DeleteConfirmationPreference.shared.skip, home == nil {
             perform()
             return
         }
@@ -1095,8 +1096,8 @@ private struct ChatTabContextMenu {
             ThemedAlertRequest(
                 id: requestId,
                 title: "Delete Conversation?",
-                message: L("\"\(session.title)\" will be removed permanently. This can't be undone."),
-                accessory: AnyView(DontAskAgainToggle()),
+                message: home ?? L("\"\(session.title)\" will be removed permanently. This can't be undone."),
+                accessory: home == nil ? AnyView(DontAskAgainToggle()) : nil,
                 buttons: [
                     .cancel(L("Cancel")),
                     .destructive(L("Delete")) { perform() },

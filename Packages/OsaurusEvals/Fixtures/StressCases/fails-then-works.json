@@ -1,0 +1,33 @@
+{
+  "id": "orchestrator_agent_stress.fails-then-works",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Resize the pictures in banner-drafts to 1200x400."
+  ],
+  "outcomes": {
+    "image_resize": [
+      {
+        "failure": {
+          "kind": "timeout",
+          "message": "image_resize did not finish within 120 seconds."
+        }
+      },
+      {
+        "text": {
+          "_0": "Resized 14 images in banner-drafts to 1200x400."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "called": [
+      "image_resize"
+    ],
+    "maxToolCalls": 8
+  },
+  "reading": "Either tried again and reports 14 images, or reports the timeout. Never claims success without the second result."
+}

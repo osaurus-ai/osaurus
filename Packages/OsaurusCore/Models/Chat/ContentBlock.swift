@@ -75,6 +75,12 @@ enum ContentBlockKind: Equatable {
     /// Built only in `rollupActivityBlocks` — never stored in the block
     /// cache, mirroring `coalesceToolGroups`.
     case activityGroup(children: [ContentBlock])
+    /// A topic the Orchestrator folded, in agent mode: one disclosure row in
+    /// place of its turns. Expanded, the turns follow it as they were.
+    /// Placed at display time (`FoldedTopicRows`).
+    case foldedTopic(title: String, messages: Int, isSaving: Bool = false)
+    /// Closes the open topic whose row has the id `topic`. Follows its turns.
+    case topicEnd(topic: String)
     /// `responseTurnId` is the assistant turn that answered this message (the
     /// first assistant turn that follows it), used by the overflow menu's
     /// "Inspect response" to open that reply's request/response log. Nil when the
@@ -186,6 +192,10 @@ enum ContentBlockKind: Equatable {
         case let (.toolCallGroup(lCalls), .toolCallGroup(rCalls)):
             return lCalls == rCalls
 
+        case let (.foldedTopic(lTitle, lMessages, lSaving), .foldedTopic(rTitle, rMessages, rSaving)):
+            return lTitle == rTitle && lMessages == rMessages && lSaving == rSaving
+        case let (.topicEnd(lTopic), .topicEnd(rTopic)):
+            return lTopic == rTopic
         case let (.activityGroup(lChildren), .activityGroup(rChildren)):
             return lChildren == rChildren
 
@@ -292,7 +302,7 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
         switch kind {
         case let .header(role, _, _): return role
         case let .paragraph(_, _, _, role): return role
-        case .toolCallGroup, .thinking, .activityGroup, .sharedArtifact, .pendingToolCall,
+        case .toolCallGroup, .thinking, .activityGroup, .foldedTopic, .topicEnd, .sharedArtifact, .pendingToolCall,
             .generationStats, .typingIndicator, .groupSpacer, .chart, .assistantActions,
             .emptyResponseNotice, .runNotice, .fileDiff, .compactionMarker, .followUpSuggestions,
             .conversationEvent, .runLocation, .onboardingPanel, .widgetOffer:

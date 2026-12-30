@@ -49,6 +49,9 @@ public enum ConfigurationToolBase {
             return nil
         case Agent.defaultId:
             if harnessAgentId == Agent.defaultId { return nil }
+            // Agent mode holds the configure tools itself; writes still go
+            // through the approval card.
+            if DefaultAgentConfigurationStore.currentOrchestratorMode == .agent { return nil }
             return ToolEnvelope.failure(
                 kind: .unavailable,
                 message:

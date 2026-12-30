@@ -1079,6 +1079,14 @@ public enum SettingsSearchIndex {
 
         // MARK: Chat (sidebar "Chat"; ManagementTab.chat)
         .init(
+            id: "settings.orchestrator.agentMode",
+            tab: .orchestrator,
+            section: "Mode",
+            title: "Agent Mode",
+            keywords: ["agent mode", "router mode", "beta", "one conversation", "topics", "orchestrator mode"],
+            disambiguation: "Whether the Orchestrator works as an agent in one conversation or routes to agents. Once it has been turned on here, the mode menu beside the composer's model picker switches it too."
+        ),
+        .init(
             id: "settings.orchestrator.systemPrompt",
             tab: .orchestrator,
             section: "Instructions",

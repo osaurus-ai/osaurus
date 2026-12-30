@@ -227,6 +227,15 @@ public enum ChatExecutionContext {
     /// calls that do not publish a request retain their explicit tool argument.
     @TaskLocal public static var currentUserRequest: String?
 
+    /// The configuration changes declined so far in this turn. Bound once per
+    /// turn of the agent-mode Orchestrator; nil everywhere else.
+    @TaskLocal public static var declinedConfigChanges: DeclinedConfigChanges?
+
+    /// The exchange of the agent-mode conversation this turn is, recorded with
+    /// what it writes to memory, the notes, and the configuration history. Nil
+    /// everywhere else.
+    @TaskLocal public static var homeTurn: MemorySource?
+
     /// Assistant turn dispatching the current tool call. Used by `speak`
     /// to bind TTS playback to the right message bubble
     @TaskLocal public static var currentAssistantTurnId: UUID?

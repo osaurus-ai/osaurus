@@ -308,6 +308,34 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
         )
     }
 
+    /// Probability probe on the request `streamWithTools` would send, against
+    /// the same selected model. The model must already be resident.
+    func probe(
+        messages: [ChatMessage],
+        parameters: GenerationParameters,
+        tools: [Tool],
+        requestedModel: String?,
+        request: MLXBatchAdapter.ProbeRequest
+    ) async throws -> MLXBatchAdapter.ProbeRun {
+        let model = try selectModel(requestedName: requestedModel)
+        try Self.validateRuntimePolicy(
+            modelName: model.name,
+            modelId: model.modelId,
+            messages: messages,
+            parameters: parameters,
+            tools: tools,
+            runtime: ServerRuntimeSettingsStore.snapshot()
+        )
+        return try await ModelRuntime.shared.probe(
+            messages: messages,
+            tools: tools,
+            parameters: parameters,
+            modelId: model.modelId,
+            modelName: model.name,
+            request: request
+        )
+    }
+
     func streamResponses(
         messages: [ChatMessage],
         parameters: GenerationParameters,

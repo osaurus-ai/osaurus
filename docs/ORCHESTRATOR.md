@@ -9,6 +9,8 @@ The built-in Osaurus agent (`Agent.default`) is the default Orchestrator. Unspec
 - `state` — rewrites the chat's session state once per turn.
 - `clarify` — one clarifying question, only when the route is unclear.
 
+An optional beta, off by default, lets the Orchestrator do the work itself in one conversation: see [Orchestrator agent mode](ORCHESTRATOR_AGENT_MODE.md).
+
 It does no hands-on work itself: no file reading or writing, no shell, no sandbox, no web search, no browser or computer use, no media tools, and no Apple app tools. Those belong to custom agents and the built-in helpers.
 
 **Filesystem work.** Pick a folder with the Folder chip on an Orchestrator chat, or in Settings… (⌘,) → Agents → Orchestrator → Working Folder. The Orchestrator never reads or writes it and has no `prompt_working_folder` tool. The folder is what delegated agents inherit: an agent with no working folder of its own works inside it (read and write), so "write the report into the folder" works out of the box. For direct filesystem work:

@@ -91,8 +91,12 @@ final class NativeActivityGroupView: NSView {
 
     // MARK: Configure
 
+    /// `title` replaces the "Worked for" text, for a row whose content the
+    /// table shows below it instead of in here.
     func configure(
         children: [ContentBlock],
+        title: String? = nil,
+        isSaving: Bool = false,
         expandedIds: Set<String>,
         width: CGFloat,
         theme: any ThemeProtocol,
@@ -133,18 +137,22 @@ final class NativeActivityGroupView: NSView {
             }
         }
 
+        if title != nil {
+            iconView.image = SymbolImageCache.image(
+                isSaving ? "tray.and.arrow.down" : "tray.full", accessibilityDescription: nil)
+        }
         iconNode.apply(
-            color: live ? NSColor(theme.status.info.foreground) : NSColor(theme.text.secondary),
+            color: live || isSaving ? NSColor(theme.status.info.foreground) : NSColor(theme.text.secondary),
             backing: NSColor(theme.surface.raised))
         let wasLive = configuredBlockId == blockId && iconNode.isRunning
-        iconNode.setRunning(live)
-        if wasLive, !live { iconNode.playSettle() }
+        iconNode.setRunning(live || isSaving, orbits: !isSaving)
+        if wasLive, !live, !isSaving { iconNode.playSettle() }
 
-        if live {
+        if live || isSaving {
             let titleTracking = theme.assignedTracking(ActivityInspectionStyle.key + "heading")
             let titleLineHeight: CGFloat? = theme.assignedLineHeight(ActivityInspectionStyle.key + "heading", fallback: titleFont.pointSize)
             shimmerLabel.configure(
-                text: L("Working"),
+                text: title ?? L("Working"),
                 font: titleFont,
                 baseColor: NSColor(theme.text.tertiary),
                 highlightColor: tint,
@@ -159,9 +167,9 @@ final class NativeActivityGroupView: NSView {
             shimmerLabel.isHidden = true
             let total = Self.totalDuration(of: children)
             titleLabel.stringValue =
-                total > 0
+                title ?? (total > 0
                 ? "\(L("Worked for")) \(Self.formatDuration(total))"
-                : L("Worked")
+                : L("Worked"))
             titleLabel.isHidden = false
         }
 
@@ -191,7 +199,7 @@ final class NativeActivityGroupView: NSView {
         configuredBlockId = blockId
 
         // A collapse in motion keeps the children drawn until it finishes.
-        let showsContent = expanded || toggled || heightAnimation.isRunning
+        let showsContent = !children.isEmpty && (expanded || toggled || heightAnimation.isRunning)
         contentContainer.isHidden = !showsContent
         separatorView.isHidden = !showsContent
 
@@ -665,6 +673,7 @@ final class NativeActivityGroupView: NSView {
 
             shimmerLabel.leadingAnchor.constraint(equalTo: iconNode.trailingAnchor, constant: 10),
             shimmerLabel.centerYAnchor.constraint(equalTo: iconNode.centerYAnchor),
+            shimmerLabel.trailingAnchor.constraint(lessThanOrEqualTo: chevronView.leadingAnchor, constant: -8),
 
             chevronView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             chevronView.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),

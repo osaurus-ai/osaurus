@@ -50,6 +50,8 @@ struct CellRenderingContext {
     /// to also delete the prompting user message. Distinct from `onDelete`,
     /// which truncates a user turn and everything after it.
     var onDeleteMessage: ((UUID) -> Void)? = nil
+    /// The right-click menu of a folded topic's row, by block id.
+    var topicMenu: ((String) -> NSMenu?)? = nil
     /// Read at menu-open time so late generation statistics do not leave a
     /// recycled action row showing a stale response's metrics.
     var responseStatsForTurn: ((UUID) -> String?)? = nil
@@ -2236,6 +2238,7 @@ final class NativeMessageCellView: NSTableCellView {
     private var nativeCompactionMarkerView: NativeCompactionMarkerView?
     private var nativeToolCallGroupView: NativeToolCallGroupView?
     private var nativeActivityGroupView: NativeActivityGroupView?
+    private var nativeTopicEndView: NativeTopicEndView?
     private var userMessageContainer: NSView?
     private var userTextView: NativeMarkdownView?
     private var userInlineEditView: UserMessageInlineEditView?
@@ -2442,6 +2445,14 @@ final class NativeMessageCellView: NSTableCellView {
 
         case let .activityGroup(children):
             configureAsActivityGroup(block: block, children: children, context: context, sameKind: sameKind)
+
+        case let .foldedTopic(title, messages, isSaving):
+            configureAsActivityGroup(
+                block: block, children: [], title: FoldedTopicRows.label(title: title, messages: messages, isSaving: isSaving),
+                isSaving: isSaving, context: context, sameKind: sameKind)
+
+        case let .topicEnd(topic):
+            configureAsTopicEnd(topic: topic, context: context, sameKind: sameKind)
 
         case let .userMessage(text, attachments, timestamp, responseTurnId, envelope, author):
             configureAsUserMessage(
@@ -3120,6 +3131,8 @@ final class NativeMessageCellView: NSTableCellView {
     private func configureAsActivityGroup(
         block: ContentBlock,
         children: [ContentBlock],
+        title: String? = nil,
+        isSaving: Bool = false,
         context: CellRenderingContext,
         sameKind: Bool
     ) {
@@ -3136,8 +3149,11 @@ final class NativeMessageCellView: NSTableCellView {
             nativeActivityGroupView = av
         }
         let av = nativeActivityGroupView!
+        av.menu = title == nil ? nil : context.topicMenu?(block.id)
         av.configure(
             children: children,
+            title: title,
+            isSaving: isSaving,
             expandedIds: context.expandedIds,
             width: context.width - 2 * context.rowHorizontalInset,
             theme: context.theme,
@@ -3152,6 +3168,22 @@ final class NativeMessageCellView: NSTableCellView {
                 context.onHeightMeasured?(h, id)
             }
         )
+    }
+
+    private func configureAsTopicEnd(topic: String, context: CellRenderingContext, sameKind: Bool) {
+        if !sameKind || nativeTopicEndView == nil {
+            removeAllContentViews()
+            let view = NativeTopicEndView()
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo: leadingAnchor, constant: context.rowHorizontalInset),
+                view.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -context.rowHorizontalInset),
+                view.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            ])
+            nativeTopicEndView = view
+        }
+        nativeTopicEndView?.configure(theme: context.theme) { context.onToggleExpand(topic) }
     }
 
     // MARK: - User Message (native text + image thumbnails)
@@ -4036,6 +4068,7 @@ final class NativeMessageCellView: NSTableCellView {
         // cell would render empty until the next reconfigure.
         detachIfStillParented(nativeToolCallGroupView); nativeToolCallGroupView = nil
         nativeActivityGroupView?.removeFromSuperview(); nativeActivityGroupView = nil
+        nativeTopicEndView?.removeFromSuperview(); nativeTopicEndView = nil
         nativePendingView?.removeFromSuperview(); nativePendingView = nil
         nativeTypingView?.removeFromSuperview(); nativeTypingView = nil
         nativeArtifactView?.removeFromSuperview(); nativeArtifactView = nil
@@ -4398,7 +4431,7 @@ private func cgColorsEqual(_ lhs: CGColor?, _ rhs: CGColor?) -> Bool {
 
 /// Lightweight discriminator used to detect kind changes without comparing full associated values.
 enum ContentBlockKindTag: Equatable {
-    case header, paragraph, toolCallGroup, thinking, activityGroup, userMessage, pendingToolCall
+    case header, paragraph, toolCallGroup, thinking, activityGroup, foldedTopic, topicEnd, userMessage, pendingToolCall
     case generationStats, typingIndicator, groupSpacer, sharedArtifact, chart
     case assistantActions, emptyResponseNotice, fileDiff, compactionMarker, followUpSuggestions, conversationEvent
     case runLocation, onboardingPanel, runNotice, widgetOffer
@@ -4413,6 +4446,8 @@ extension ContentBlockKind {
         case .toolCallGroup: return .toolCallGroup
         case .thinking: return .thinking
         case .activityGroup: return .activityGroup
+        case .foldedTopic: return .foldedTopic
+        case .topicEnd: return .topicEnd
         case .userMessage: return .userMessage
         case .pendingToolCall: return .pendingToolCall
         case .generationStats: return .generationStats
@@ -4579,6 +4614,13 @@ enum NativeCellHeightEstimator {
         case let .toolCallGroup(calls):
             // each row self-sizes at the node header height + 1pt reserved gap
             return CGFloat(calls.count) * (ActivityInspectionStyle.headerHeight(theme) + ActivityInspectionStyle.metric("borderWidth", 1, theme)) + 8
+
+        case .foldedTopic:
+            return ActivityInspectionStyle.headerHeight(theme, fallback: 44, property: "heading")
+                + ActivityInspectionStyle.metric("padding", theme.space.s4, theme) + 8
+
+        case .topicEnd:
+            return NativeTopicEndView.height + 8
 
         case let .activityGroup(children):
             // collapsed: 44pt header + 4pt inset + 8pt cell gap (matches thinking)

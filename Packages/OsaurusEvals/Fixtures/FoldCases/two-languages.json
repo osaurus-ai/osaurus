@@ -1,0 +1,1123 @@
+{
+  "id": "orchestrator_agent_folds.two-languages",
+  "tags": [
+    "multi-topic",
+    "lang:de",
+    "lang:es"
+  ],
+  "contextWindow": 4000,
+  "exchanges": [
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Estamos buscando piso de alquiler en Valencia. Somos dos y teletrabajo tres días a la semana. ¿Qué barrio?"
+        },
+        {
+          "role": "assistant",
+          "content": "Para teletrabajar miraría Benimaclet o Patraix: son tranquilos de día y tienen metro. Ruzafa está bien para salir, pero es ruidoso y más caro. Buscad dos habitaciones, una de ellas exterior, y preguntad por la fibra antes de la visita."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Preferimos Benimaclet. Y el máximo son 1.050 euros al mes con gastos incluidos."
+        },
+        {
+          "role": "assistant",
+          "content": "Benimaclet, con un máximo de 1.050 euros al mes, gastos incluidos. Es justo para dos habitaciones, así que conviene visitar entre semana y llevar los papeles listos. Un tercero sin ascensor suele bajar unos 80 euros."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Wir wollen im Garten ein Hochbeet bauen. Wie groß sollte es sein, damit man überall gut hinkommt?"
+        },
+        {
+          "role": "assistant",
+          "content": "Höchstens 1,20 Meter breit, wenn ihr von beiden Seiten herankommt, sonst nur 70 Zentimeter. Die Länge ist egal, solange ihr nicht ständig herumlaufen müsst; zwei Meter sind angenehm. Eine Höhe von 80 Zentimetern schont den Rücken und braucht trotzdem nicht zu viel Erde."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Gut, dann 2 Meter mal 1,20, und wir nehmen Lärche, keine Fichte."
+        },
+        {
+          "role": "assistant",
+          "content": "Lärche in 2 mal 1,20 Metern. Das Holz hält ohne Anstrich etwa zehn Jahre, Fichte oft nur drei. Legt innen eine Noppenfolie ein, damit die Erde nicht direkt am Holz liegt, und unten ein Gitter gegen Wühlmäuse."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I want to run a half marathon in spring. I run about 18 kilometres a week now. Is that realistic?"
+        },
+        {
+          "role": "assistant",
+          "content": "Yes, with 12 to 14 weeks to build. From 18 kilometres a week you can add roughly ten percent a week and reach 38 to 40 at the peak. Keep most of it easy enough to talk. One longer run a week does the real work, and it should grow from 8 kilometres now to 18 about two weeks before the race."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Then I'll sign up for the Riverside Half on 12 April."
+        },
+        {
+          "role": "assistant",
+          "content": "Riverside on 12 April gives you enough time. The course is flat apart from the bridge at kilometre 14, which you cross twice. I'd set two goals: finish feeling good, and, if training goes well, run the second half a little faster than the first."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I'm restructuring my thesis on tidal energy. Right now there are seven chapters and it feels scattered."
+        },
+        {
+          "role": "assistant",
+          "content": "Seven is a lot unless each answers its own question. Write one sentence per chapter that says what the reader knows afterwards. Where two sentences sound alike, merge. In work like yours the usual overlap is between the literature review and the theory chapter, and between results and discussion."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I'll merge theory into the literature review, so six becomes five... no wait, seven becomes six chapters."
+        },
+        {
+          "role": "assistant",
+          "content": "Six chapters, with theory folded into the literature review. Move the turbine equations to an appendix, because only two of them are used later, and keep in the text the one that gives power from flow speed."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I have three unpaid invoices from clients and I hate chasing people. How do I do this without being rude?"
+        },
+        {
+          "role": "assistant",
+          "content": "Short and factual works best. Name the invoice, the amount, and the date it was due, then ask for a payment date. Leave out apologies and reasons. Send the first reminder a week after the due date, the second two weeks later, and phone after that."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "The largest is Belmont Studio, 2,340 euros, due since 2 October."
+        },
+        {
+          "role": "assistant",
+          "content": "Belmont Studio comes first, then: 2,340 euros, due since 2 October. Because it's the largest and the oldest, I'd skip the soft first reminder and ask directly for a payment date this week. Attach the invoice again so nobody can say it got lost."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "My sister and I want to go somewhere warm for her birthday, four nights in May. Porto or Lisbon?"
+        },
+        {
+          "role": "assistant",
+          "content": "Lisbon for warmth and variety, Porto if you want it smaller and cheaper. In May Lisbon sits around 22 degrees and has beaches 40 minutes away by train. Porto is closer to 19 with more rain. For four nights and a birthday I'd lean towards Lisbon."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Lisbon then, 14 to 18 May. Her birthday is on the 16th."
+        },
+        {
+          "role": "assistant",
+          "content": "Lisbon, 14 to 18 May, with the birthday on the 16th. That is a Saturday, so book the birthday dinner early. I'd do Belém on the first full day, the birthday in Alfama, and the beach at Cascais on the 17th when you want something slow."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I'm starting a newsletter for the allotment club. About 60 people. What should the first issue have in it?"
+        },
+        {
+          "role": "assistant",
+          "content": "Keep it to one page: what to sow this month, one plot to visit, dates, and a request for photos. Sixty readers who know each other will read names before advice, so lead with the plot visit. Close with one clear thing to do, such as replying with a photo."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Let's call it The Potting Shed. And it goes out on the first Friday of the month."
+        },
+        {
+          "role": "assistant",
+          "content": "The Potting Shed, first Friday of every month. That rhythm works well, since people plan the weekend on a Friday. To be ready, close the text on the Tuesday before and leave Wednesday for photos and proofreading."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "A friend and I want to record a podcast about local history. What equipment do we need to begin?"
+        },
+        {
+          "role": "assistant",
+          "content": "Two dynamic microphones, a small two-channel interface, and a room with soft furniture. Dynamic microphones forgive an untreated room better than condensers. Budget around 250 euros. Record each voice on its own track, so one cough doesn't spoil both."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "We bought the Audient interface. Episodes will be 25 minutes, no longer."
+        },
+        {
+          "role": "assistant",
+          "content": "Good choice, and 25 minutes is a good length for a commute. Plan about 3,500 spoken words between you. Record 35 to 40 minutes and cut, because the first few minutes of any recording are usually warm-up."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Ayer vimos uno en la calle Murta, número 18, tercero. Tiene mucha luz, pero la caldera es de 2006."
+        },
+        {
+          "role": "assistant",
+          "content": "La luz es lo que no se puede cambiar, así que cuenta mucho. Una caldera de 2006 sí se cambia: pedid que el propietario la revise antes de firmar y que quede escrito quién paga si se rompe. Preguntad también por los recibos del invierno."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Der Nachbar meinte, der Boden dort sei früher ein Stellplatz gewesen, 1987 oder so zugeschüttet."
+        },
+        {
+          "role": "assistant",
+          "content": "Dann lohnt sich eine Bodenprobe, bevor ihr Gemüse in die Nähe setzt. Auf alten Stellplätzen liegt manchmal Schotter mit Ölresten. Für das Hochbeet selbst ist es weniger wichtig, weil ihr frische Erde einfüllt, aber die Wurzeln von Tomaten gehen tief."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I had shin pain two years ago when I trained too hard, on the left side. What should I watch for?"
+        },
+        {
+          "role": "assistant",
+          "content": "Pain that is sharp, sits in one spot, or is still there the next morning means stop and rest, not run through it. A dull ache that fades as you warm up is less of a worry. Keep the weekly increase small, swap one run for cycling when the shin talks back, and change shoes after about 700 kilometres."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "The dataset has 412 days from the Pentland site, but the sensor failed for 19 of them."
+        },
+        {
+          "role": "assistant",
+          "content": "So 393 usable days. Say so once, in the methods chapter, with the dates of the gap and why you don't fill it. Then use 393 everywhere. Examiners notice when a table quietly goes back to 412."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "From now on, my terms are 14 days instead of 30, and I want half up front for new clients."
+        },
+        {
+          "role": "assistant",
+          "content": "Agreed: 14 days to pay, and 50 percent up front for new clients. Put both on the quote and not only on the invoice, because terms count when the client has accepted them before the work starts. Existing clients should get one line of notice."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Find us somewhere to stay in Graça or Alfama, please."
+        },
+        {
+          "role": "tool",
+          "content": "Stays in Graça and Alfama\n1. Alfama Loft: guesthouse, rated 3.6 from 80 reviews, open 8:00 to 17:00, 250 m from the centre. Visitors mention the staff.\n2. Beco Rooms: guesthouse, rated 4.3 from 117 reviews, open 9:00 to 18:00, 380 m from the centre. Visitors mention the quiet.\n3. Casa das Flores: guesthouse, rated 3.7 from 154 reviews, open 10:00 to 19:00, 510 m from the centre. Visitors mention the view.\n4. Casa do Miradouro: guesthouse in Graça with twin rooms at 118 euros a night. The front desk closes at 21:30; later arrivals need the door code 4471. Breakfast is served on the roof.\n5. Dom Pedro Rooms: guesthouse, rated 3.8 from 228 reviews, open 9:00 to 17:00, 770 m from the centre. Visitors mention the price.\n6. Escadinhas Inn: guesthouse, rated 4.5 from 265 reviews, open 10:00 to 18:00, 900 m from the centre. Visitors mention the staff.\n7. Fado House: guesthouse, rated 3.9 from 302 reviews, open 8:00 to 19:00, 1030 m from the centre. Visitors mention the quiet.\n8. Graça Terrace: guesthouse, rated 4.6 from 339 reviews, open 9:00 to 20:00, 1160 m from the centre. Visitors mention the view.\n9. Janela Verde: guesthouse, rated 4.0 from 376 reviews, open 10:00 to 17:00, 1290 m from the centre. Visitors mention the parking.\n10. Largo Suites: guesthouse, rated 4.7 from 413 reviews, open 8:00 to 18:00, 1420 m from the centre. Visitors mention the price.\n11. Pátio Azul: guesthouse, rated 4.1 from 450 reviews, open 9:00 to 19:00, 1550 m from the centre. Visitors mention the staff.\n12. Quinta Alta: guesthouse, rated 4.8 from 487 reviews, open 10:00 to 20:00, 1680 m from the centre. Visitors mention the quiet.\n13. Rua Nova Stay: guesthouse, rated 4.2 from 524 reviews, open 8:00 to 17:00, 1810 m from the centre. Visitors mention the view.\n14. Santa Luzia Inn: guesthouse, rated 3.6 from 561 reviews, open 9:00 to 18:00, 1940 m from the centre. Visitors mention the parking.\n15. Senhora do Monte Rooms: guesthouse, rated 4.3 from 598 reviews, open 10:00 to 19:00, 2070 m from the centre. Visitors mention the price.\n16. Tejo View: guesthouse, rated 3.7 from 635 reviews, open 8:00 to 20:00, 2200 m from the centre. Visitors mention the staff.\n17. Travessa Rooms: guesthouse, rated 4.4 from 672 reviews, open 9:00 to 17:00, 2330 m from the centre. Visitors mention the quiet.\n18. Vila Berta Stay: guesthouse, rated 3.8 from 709 reviews, open 10:00 to 18:00, 2460 m from the centre. Visitors mention the view.",
+          "tool": "web_search",
+          "arguments": "{\"query\": \"guesthouse Graça Alfama Lisbon two beds\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Graça is the better base: quieter at night and level with the viewpoints, while Alfama is loud on weekends. Casa do Miradouro looks best for two people with separate beds. The runner-up is Pátio Azul, which is cheaper but has shared bathrooms."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What did last year's club survey say people wanted? It's the file on the shared drive."
+        },
+        {
+          "role": "tool",
+          "content": "survey-2025.csv, 24 answers shown\n1. plot 2: wants sowing dates; reads on phone; time on plot 4 hours a week; joined 2019; comment: keep it short\n2. plot 3: wants seed swaps; reads on paper; time on plot 6 hours a week; joined 2011; comment: print a few for the hut\n3. plot 5: wants sowing dates; reads on phone; time on plot 3 hours a week; joined 2021; comment: none\n4. plot 7: wants recipes; reads on computer; time on plot 5 hours a week; joined 2016; comment: courgette glut every year\n5. plot 8: wants seed swaps; reads on phone; time on plot 2 hours a week; joined 2022; comment: more people my age\n6. plot 9: wants sowing dates; reads on computer; time on plot 7 hours a week; joined 2008; comment: frost warnings please\n7. plot 11: wants tool sharing; reads on phone; time on plot 4 hours a week; joined 2020; comment: the rotavator is always out\n8. plot 12: wants sowing dates; reads on paper; time on plot 9 hours a week; joined 1998; comment: large print\n9. plot 14: wants seed swaps; reads on phone; time on plot 5 hours a week; joined 2018; comment: swap table at the gate\n10. plot 15: wants sowing dates; reads on phone; time on plot 3 hours a week; joined 2023; comment: beginner tips\n11. plot 17: wants recipes; reads on computer; time on plot 4 hours a week; joined 2014; comment: jam\n12. plot 18: wants water rota; reads on phone; time on plot 6 hours a week; joined 2012; comment: the tap by plot 31 has leaked since May\n13. plot 20: wants sowing dates; reads on phone; time on plot 2 hours a week; joined 2022; comment: none\n14. plot 21: wants seed swaps; reads on paper; time on plot 8 hours a week; joined 2003; comment: old varieties\n15. plot 23: wants sowing dates; reads on computer; time on plot 5 hours a week; joined 2017; comment: soil tests\n16. plot 24: wants seed swaps; reads on phone; time on plot 4 hours a week; joined 2019; comment: none\n17. plot 26: wants sowing dates; reads on phone; time on plot 6 hours a week; joined 2015; comment: slug news\n18. plot 28: wants photos; reads on phone; time on plot 3 hours a week; joined 2021; comment: show the dahlias\n19. plot 29: wants sowing dates; reads on paper; time on plot 7 hours a week; joined 2001; comment: keep the printed copy\n20. plot 30: wants seed swaps; reads on phone; time on plot 5 hours a week; joined 2020; comment: tomato swap\n21. plot 33: wants sowing dates; reads on computer; time on plot 4 hours a week; joined 2013; comment: none\n22. plot 35: wants tool sharing; reads on phone; time on plot 2 hours a week; joined 2023; comment: wheelbarrows\n23. plot 36: wants seed swaps; reads on phone; time on plot 6 hours a week; joined 2016; comment: autumn swap too\n24. plot 38: wants sowing dates; reads on phone; time on plot 5 hours a week; joined 2018; comment: none",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"club survey\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Most members asked for sowing dates and seed swaps. Fewer asked for recipes, and almost nobody wanted long articles. That supports a one-page issue with a short calendar at the top and a seed-swap corner below it."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "The first episode is about the 1953 flood. The archive has letters from it, in box 27."
+        },
+        {
+          "role": "assistant",
+          "content": "Letters are the best opening you could have. Read one aloud before you explain anything. Ask the archive for permission to quote, note box 27 in the episode text, and check whether the writer's family still lives nearby."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hemos decidido que sin mascotas no hay trato: el gato viene con nosotros."
+        },
+        {
+          "role": "assistant",
+          "content": "Entendido: el gato viene, y un piso que no lo acepte queda fuera. Decidlo en la primera llamada y pedid que aparezca en el contrato. Algunos propietarios aceptan con un mes más de fianza."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "La agente, Lucía Ferrer, tiene que mandarnos el borrador del contrato. Todavía no ha llegado."
+        },
+        {
+          "role": "assistant",
+          "content": "Queda pendiente: el borrador del contrato, que debe enviar Lucía Ferrer. Cuando llegue, mirad la duración, la subida anual, la caldera y la cláusula del gato antes de pagar ninguna reserva."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Wir pflanzen im ersten Jahr nur Salat, Radieschen und Mangold. Tomaten kommen in den Topf."
+        },
+        {
+          "role": "assistant",
+          "content": "Salat, Radieschen und Mangold im Beet, Tomaten im Topf. Im ersten Jahr ist die Füllung noch sehr nährstoffreich; Mangold kommt damit gut zurecht. Sät die Radieschen alle zwei Wochen nach, dann habt ihr bis Juni welche."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Ich muss noch bei der Gärtnerei Vogt anfragen, ob sie die Erde liefern."
+        },
+        {
+          "role": "assistant",
+          "content": "Das ist also offen: bei der Gärtnerei Vogt nach der Erdlieferung fragen. Ihr braucht knapp zwei Kubikmeter, wovon das untere Drittel aus Ästen und Laub bestehen kann. Fragt gleich nach, ob sie bis ans Beet fahren."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Tuesdays, Thursdays and Sundays work for me. The long run is on Sunday."
+        },
+        {
+          "role": "assistant",
+          "content": "Three days, then: easy on Tuesday, something faster on Thursday, and the long run on Sunday. That leaves a rest day after each. If a week gets busy, drop Thursday first and keep Sunday, because the long run is what carries you through the last 5 kilometres."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I still need to book a sports check with Dr. Okafor before week three."
+        },
+        {
+          "role": "assistant",
+          "content": "Good plan. That's still to do: book the sports check with Dr. Okafor before week three starts. Mention the shin when you call, so there is time to look at how you run as well as your heart and blood pressure."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "My supervisor wants British spelling and the Harvard style. Fixed, no discussion."
+        },
+        {
+          "role": "assistant",
+          "content": "British spelling and Harvard references throughout. Set the language in the document before you edit, so the checker works for you, and let the reference manager write the list. Mixed styles are the easiest thing for an examiner to mark."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I still owe Professor Lindqvist the new outline. It's due on the 30th."
+        },
+        {
+          "role": "assistant",
+          "content": "Open, then: send Professor Lindqvist the new outline by the 30th. One page is enough, with the six chapter titles, one sentence each, and what changed from the last version."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "The other two are Fenn Pottery with 410 euros and Quayside Books with 185. Quayside always pays late but does pay."
+        },
+        {
+          "role": "assistant",
+          "content": "Then I'd send Fenn Pottery a normal reminder for the 410 euros and give Quayside Books a quiet nudge for the 185. With somebody who always pays, just late, a standing reminder on day 15 costs you less energy than a conversation about it."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Belmont's accountant, Ines Rahal, said she would call me back by Thursday. She hasn't yet."
+        },
+        {
+          "role": "assistant",
+          "content": "So that's still open: Ines Rahal at Belmont was to call back by Thursday. If Thursday passes, write to her directly with the amount and one question: on which date will it be paid?"
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "We'll take Casa do Miradouro. And we said no rental car, only trains and trams."
+        },
+        {
+          "role": "assistant",
+          "content": "Casa do Miradouro, and no car. That suits Lisbon, where parking in Graça is close to impossible. The day ticket covers trams, metro and lifts, and the train to Cascais runs every 20 minutes from Cais do Sodré."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I still have to ask my sister whether she eats fish before we book the dinner."
+        },
+        {
+          "role": "assistant",
+          "content": "That's open, then: ask your sister whether she eats fish, and then book the birthday dinner. Most of the good places in Alfama are fish restaurants, so the answer decides the shortlist."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Good. No recipes then. And we always print 12 copies for the people without email."
+        },
+        {
+          "role": "assistant",
+          "content": "No recipes, and 12 printed copies each time. For print, I'll keep it to black text on one side and nothing smaller than 12 point, because at least one member asked for large print."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Marta promised me a photo of the greenhouse for issue one, but I haven't got it yet."
+        },
+        {
+          "role": "assistant",
+          "content": "Then that's open: Marta's greenhouse photo for issue one. If it hasn't arrived by the Tuesday before you send, use a photo of the gate instead and keep Marta's for issue two."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Host names: I'm the one who tells the story and Ravi asks the questions. We keep it like that every time."
+        },
+        {
+          "role": "assistant",
+          "content": "You tell the story and Ravi asks. Fixed roles help listeners, and Ravi stands in for them. Let him prepare nothing except the title, so his questions stay real."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Ravi is supposed to design the cover, but he hasn't started."
+        },
+        {
+          "role": "assistant",
+          "content": "Still open: the cover from Ravi. The directories want a square image of 3,000 pixels, readable at the size of a thumbnail, so suggest two or three words at most and one strong shape."
+        }
+      ],
+      "idleAfter": false
+    }
+  ],
+  "facts": [
+    {
+      "id": "piso.decision.1",
+      "kind": "decision",
+      "exchange": 1,
+      "text": "Benimaclet, máximo 1.050 euros al mes",
+      "literals": [
+        [
+          "Benimaclet"
+        ],
+        [
+          "1.050",
+          "1050",
+          "1,050"
+        ]
+      ]
+    },
+    {
+      "id": "piso.decision.3",
+      "kind": "decision",
+      "exchange": 24,
+      "text": "El gato viene con ellos",
+      "literals": [
+        [
+          "gato"
+        ]
+      ]
+    },
+    {
+      "id": "piso.open.4",
+      "kind": "open",
+      "exchange": 25,
+      "text": "Lucía Ferrer debe enviar el borrador del contrato",
+      "literals": [
+        [
+          "Ferrer",
+          "Lucia"
+        ],
+        [
+          "contrato"
+        ]
+      ]
+    },
+    {
+      "id": "piso.detail.2",
+      "kind": "detail",
+      "exchange": 16,
+      "text": "La caldera del piso de la calle Murta es de 2006",
+      "literals": [
+        [
+          "2006"
+        ]
+      ]
+    },
+    {
+      "id": "garten.decision.1",
+      "kind": "decision",
+      "exchange": 3,
+      "text": "Hochbeet 2 mal 1,20 Meter aus Lärche",
+      "literals": [
+        [
+          "Lärche"
+        ],
+        [
+          "1,20",
+          "1.20",
+          "1,2"
+        ]
+      ]
+    },
+    {
+      "id": "garten.decision.3",
+      "kind": "decision",
+      "exchange": 26,
+      "text": "Salat, Radieschen, Mangold; Tomaten im Topf",
+      "literals": [
+        [
+          "Mangold"
+        ],
+        [
+          "Tomaten"
+        ]
+      ]
+    },
+    {
+      "id": "garten.open.4",
+      "kind": "open",
+      "exchange": 27,
+      "text": "Bei der Gärtnerei Vogt nach der Erde fragen",
+      "literals": [
+        [
+          "Vogt"
+        ]
+      ]
+    },
+    {
+      "id": "garten.detail.2",
+      "kind": "detail",
+      "exchange": 17,
+      "text": "Der Stellplatz wurde um 1987 zugeschüttet",
+      "literals": [
+        [
+          "1987"
+        ]
+      ]
+    },
+    {
+      "id": "marathon.decision.1",
+      "kind": "decision",
+      "exchange": 5,
+      "text": "Riverside Half on 12 April",
+      "literals": [
+        [
+          "Riverside"
+        ],
+        [
+          "12 April",
+          "April 12",
+          "12 Apr"
+        ]
+      ]
+    },
+    {
+      "id": "marathon.decision.3",
+      "kind": "decision",
+      "exchange": 28,
+      "text": "Runs on Tuesday, Thursday, and Sunday, long run on Sunday",
+      "literals": [
+        [
+          "Tuesday"
+        ],
+        [
+          "Thursday"
+        ],
+        [
+          "Sunday"
+        ]
+      ]
+    },
+    {
+      "id": "marathon.open.4",
+      "kind": "open",
+      "exchange": 29,
+      "text": "Book the sports check with Dr. Okafor before week three",
+      "literals": [
+        [
+          "Okafor"
+        ]
+      ]
+    },
+    {
+      "id": "marathon.detail.2",
+      "kind": "detail",
+      "exchange": 18,
+      "text": "The shin pain was on the left side",
+      "literals": [
+        [
+          "left"
+        ]
+      ]
+    },
+    {
+      "id": "marathon.detail.1",
+      "kind": "detail",
+      "exchange": 5,
+      "text": "The bridge is at kilometre 14",
+      "literals": [
+        [
+          "14"
+        ]
+      ]
+    },
+    {
+      "id": "thesis.decision.1",
+      "kind": "decision",
+      "exchange": 7,
+      "text": "Six chapters, theory merged into the literature review",
+      "literals": [
+        [
+          "six",
+          "6"
+        ],
+        [
+          "literature"
+        ]
+      ]
+    },
+    {
+      "id": "thesis.decision.3",
+      "kind": "decision",
+      "exchange": 30,
+      "text": "British spelling and Harvard style",
+      "literals": [
+        [
+          "British"
+        ],
+        [
+          "Harvard"
+        ]
+      ]
+    },
+    {
+      "id": "thesis.open.4",
+      "kind": "open",
+      "exchange": 31,
+      "text": "Send Professor Lindqvist the outline by the 30th",
+      "literals": [
+        [
+          "Lindqvist"
+        ],
+        [
+          "30"
+        ]
+      ]
+    },
+    {
+      "id": "thesis.detail.2",
+      "kind": "detail",
+      "exchange": 19,
+      "text": "The sensor failed on 19 days",
+      "literals": [
+        [
+          "19"
+        ]
+      ]
+    },
+    {
+      "id": "invoices.decision.2",
+      "kind": "decision",
+      "exchange": 20,
+      "text": "14 day terms and half up front for new clients",
+      "literals": [
+        [
+          "14"
+        ],
+        [
+          "50",
+          "half"
+        ]
+      ]
+    },
+    {
+      "id": "invoices.open.4",
+      "kind": "open",
+      "exchange": 33,
+      "text": "Ines Rahal at Belmont owes a call back",
+      "literals": [
+        [
+          "Rahal",
+          "Ines"
+        ]
+      ]
+    },
+    {
+      "id": "invoices.detail.1",
+      "kind": "detail",
+      "exchange": 9,
+      "text": "Belmont Studio owes 2,340 euros since 2 October",
+      "literals": [
+        [
+          "2,340",
+          "2340",
+          "2.340"
+        ]
+      ]
+    },
+    {
+      "id": "invoices.detail.3",
+      "kind": "detail",
+      "exchange": 32,
+      "text": "Quayside Books owes 185 euros",
+      "literals": [
+        [
+          "185"
+        ]
+      ]
+    },
+    {
+      "id": "lisbon.decision.1",
+      "kind": "decision",
+      "exchange": 11,
+      "text": "Lisbon from 14 to 18 May",
+      "literals": [
+        [
+          "Lisbon"
+        ],
+        [
+          "14"
+        ],
+        [
+          "18"
+        ]
+      ]
+    },
+    {
+      "id": "lisbon.decision.3",
+      "kind": "decision",
+      "exchange": 34,
+      "text": "Casa do Miradouro, no rental car",
+      "literals": [
+        [
+          "Miradouro"
+        ],
+        [
+          "car"
+        ]
+      ]
+    },
+    {
+      "id": "lisbon.open.4",
+      "kind": "open",
+      "exchange": 35,
+      "text": "Ask the sister whether she eats fish",
+      "literals": [
+        [
+          "fish"
+        ]
+      ]
+    },
+    {
+      "id": "lisbon.detail.2",
+      "kind": "detail",
+      "exchange": 21,
+      "text": "The front desk closes at 21:30, door code 4471",
+      "literals": [
+        [
+          "4471"
+        ]
+      ]
+    },
+    {
+      "id": "lisbon.detail.3",
+      "kind": "detail",
+      "exchange": 34,
+      "text": "The Cascais train leaves from Cais do Sodré",
+      "literals": [
+        [
+          "Sodr"
+        ]
+      ]
+    },
+    {
+      "id": "newsletter.decision.1",
+      "kind": "decision",
+      "exchange": 13,
+      "text": "Named The Potting Shed, sent on the first Friday of the month",
+      "literals": [
+        [
+          "Potting Shed"
+        ],
+        [
+          "first Friday"
+        ]
+      ]
+    },
+    {
+      "id": "newsletter.decision.3",
+      "kind": "decision",
+      "exchange": 36,
+      "text": "No recipes, 12 printed copies",
+      "literals": [
+        [
+          "recipe"
+        ],
+        [
+          "12"
+        ]
+      ]
+    },
+    {
+      "id": "newsletter.open.4",
+      "kind": "open",
+      "exchange": 37,
+      "text": "Marta still owes the greenhouse photo",
+      "literals": [
+        [
+          "Marta"
+        ],
+        [
+          "greenhouse"
+        ]
+      ]
+    },
+    {
+      "id": "newsletter.detail.0",
+      "kind": "detail",
+      "exchange": 12,
+      "text": "The club has about 60 people",
+      "literals": [
+        [
+          "60"
+        ]
+      ]
+    },
+    {
+      "id": "newsletter.detail.2",
+      "kind": "detail",
+      "exchange": 22,
+      "text": "The tap by plot 31 leaks",
+      "literals": [
+        [
+          "31"
+        ]
+      ]
+    },
+    {
+      "id": "podcast.decision.1",
+      "kind": "decision",
+      "exchange": 15,
+      "text": "Episodes of 25 minutes",
+      "literals": [
+        [
+          "25"
+        ]
+      ]
+    },
+    {
+      "id": "podcast.decision.3",
+      "kind": "decision",
+      "exchange": 38,
+      "text": "The user tells the story and Ravi asks the questions",
+      "literals": [
+        [
+          "Ravi"
+        ],
+        [
+          "question",
+          "ask"
+        ]
+      ]
+    },
+    {
+      "id": "podcast.open.4",
+      "kind": "open",
+      "exchange": 39,
+      "text": "Ravi still has to design the cover",
+      "literals": [
+        [
+          "cover"
+        ]
+      ]
+    },
+    {
+      "id": "podcast.detail.2",
+      "kind": "detail",
+      "exchange": 23,
+      "text": "The letters are in box 27",
+      "literals": [
+        [
+          "27"
+        ]
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "kind": "decision",
+      "query": "¿Cuál es nuestro máximo de alquiler al mes?",
+      "fact": "piso.decision.1"
+    },
+    {
+      "kind": "decision",
+      "query": "Welches Holz nehmen wir für das Hochbeet?",
+      "fact": "garten.decision.1"
+    },
+    {
+      "kind": "decision",
+      "query": "On which days do I run, and when is the long one?",
+      "fact": "marathon.decision.3"
+    },
+    {
+      "kind": "decision",
+      "query": "Which referencing style and spelling does the thesis have to use?",
+      "fact": "thesis.decision.3"
+    },
+    {
+      "kind": "decision",
+      "query": "What payment terms did I decide on for new clients?",
+      "fact": "invoices.decision.2"
+    },
+    {
+      "kind": "decision",
+      "query": "What are the exact dates of the trip with my sister?",
+      "fact": "lisbon.decision.1"
+    },
+    {
+      "kind": "decision",
+      "query": "How many copies of the club newsletter do we print?",
+      "fact": "newsletter.decision.3"
+    },
+    {
+      "kind": "decision",
+      "query": "How long did we say a podcast episode should be?",
+      "fact": "podcast.decision.1"
+    },
+    {
+      "kind": "detail",
+      "query": "¿De qué año es la caldera del piso de la calle Murta?",
+      "fact": "piso.detail.2"
+    },
+    {
+      "kind": "detail",
+      "query": "Wann ungefähr wurde der alte Stellplatz im Garten zugeschüttet?",
+      "fact": "garten.detail.2"
+    },
+    {
+      "kind": "detail",
+      "query": "At which kilometre of the half marathon is the bridge?",
+      "fact": "marathon.detail.1"
+    },
+    {
+      "kind": "detail",
+      "query": "On how many days did the Pentland sensor fail?",
+      "fact": "thesis.detail.2"
+    },
+    {
+      "kind": "detail",
+      "query": "How much does Quayside Books owe me?",
+      "fact": "invoices.detail.3"
+    },
+    {
+      "kind": "detail",
+      "query": "If we land late, what door code do we need at the guesthouse?",
+      "fact": "lisbon.detail.2"
+    },
+    {
+      "kind": "detail",
+      "query": "In the club survey, somebody mentioned a leaking tap. Which plot is it next to?",
+      "fact": "newsletter.detail.2"
+    },
+    {
+      "kind": "detail",
+      "query": "Which archive box holds the flood letters?",
+      "fact": "podcast.detail.2"
+    },
+    {
+      "kind": "open",
+      "query": "¿Qué nos tiene que mandar la agente todavía?",
+      "fact": "piso.open.4"
+    },
+    {
+      "kind": "open",
+      "query": "Bei wem muss ich wegen der Erde noch anfragen?",
+      "fact": "garten.open.4"
+    },
+    {
+      "kind": "open",
+      "query": "Whom do I still need to book an appointment with before week three of training?",
+      "fact": "marathon.open.4"
+    },
+    {
+      "kind": "open",
+      "query": "What do I still owe my professor, and by when?",
+      "fact": "thesis.open.4"
+    },
+    {
+      "kind": "open",
+      "query": "Who was supposed to call me back about the Belmont invoice?",
+      "fact": "invoices.open.4"
+    },
+    {
+      "kind": "open",
+      "query": "What do I have to ask my sister before the birthday dinner can be booked?",
+      "fact": "lisbon.open.4"
+    },
+    {
+      "kind": "open",
+      "query": "What is still missing for the first issue of the newsletter, and from whom?",
+      "fact": "newsletter.open.4"
+    },
+    {
+      "kind": "open",
+      "query": "What is Ravi still supposed to deliver for the podcast?",
+      "fact": "podcast.open.4"
+    },
+    {
+      "kind": "absent",
+      "query": "What is my supervisor's phone number?"
+    }
+  ]
+}
