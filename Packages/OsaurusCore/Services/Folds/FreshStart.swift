@@ -137,7 +137,10 @@ extension FoldState {
     }
 
     /// Everything up to now is filed, and no topic goes on past this point.
+    /// The context changes here anyway, and the messages that carried late
+    /// summaries leave it, so the stubs take those in.
     mutating func startFresh(_ all: [UUID]) {
+        showChanges()
         filed = (filed ?? []).union(all)
         freshStarts = (freshStarts ?? 0) + 1
         for index in folds.indices { folds[index].isClosed = true }

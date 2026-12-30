@@ -314,6 +314,25 @@ struct FreshStartTests {
         #expect(new.state.filed == [] && new.state.unrecordedUntil == nil)
     }
 
+    @Test func aSavedSummaryStaysInViewAfterTheNextFreshStart() async throws {
+        let chat = try ThreadFixture(writer: GatedTopicWriter())
+        await chat.exchange("Plan a trip to Lisbon.")
+        chat.save()
+        try await chat.saved()
+        // This message carries the summary, and is filed next.
+        await chat.exchange("Name the boat.")
+        #expect(chat.stubs.first?.contains("Summary 1.") == false)
+        chat.save()
+        #expect(chat.stubs.first?.contains("Summary 1.") == true)
+        try await chat.saved()
+        await chat.exchange("Find a dentist.")
+        chat.discard()
+        #expect(chat.stubs.count == 2 && chat.stubs[1].contains("Summary 2."))
+        let first = chat.requests.count
+        for text in ["What is new?", "And now?"] { await chat.exchange(text) }
+        #expect(chat.extends(from: first))
+    }
+
     // MARK: Discard
 
     @Test func discardTakesWhatFoldedFromItAndKeepsSavedTopics() async throws {
