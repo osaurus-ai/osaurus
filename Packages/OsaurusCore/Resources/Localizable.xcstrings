@@ -63311,6 +63311,12 @@
             "value" : "Zugelassen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受理済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73882,6 +73888,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beliebige Reihenfolge"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "任意の順序"
           }
         },
         "ko" : {
@@ -135828,6 +135840,12 @@
             "value" : "Älteste wartende Aufgabe verwerfen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最も古い待機中タスクを破棄"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -167437,6 +167455,12 @@
             "value" : "Helfer gestartet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ヘルパー開始済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -176059,6 +176083,12 @@
             "value" : "Der Reihe nach"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "順番どおり"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -182096,6 +182126,12 @@
             "value" : "Unterbrochen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "中断済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -185623,6 +185659,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur die neueste pro Unterhaltung behalten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "会話ごとに最新のものだけを残す"
           }
         },
         "ko" : {
@@ -232590,6 +232632,12 @@
             "value" : "Eine nach der anderen pro Unterhaltung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "会話ごとに1つずつ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -251147,6 +251195,12 @@
             "value" : "Übernommen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "引き受け済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -266384,6 +266438,12 @@
             "value" : "Fortschritt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "進捗"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -277181,6 +277241,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neue Aufgaben ablehnen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいタスクを拒否"
           }
         },
         "ko" : {
@@ -289825,6 +289891,12 @@
             "value" : "Fortgesetzt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再開済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -290275,6 +290347,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wiederholung geplant"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再試行予定"
           }
         },
         "ko" : {
@@ -329467,6 +329545,12 @@
             "value" : "Gestartet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開始済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -361380,6 +361464,12 @@
             "value" : "Timer"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タイマー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -363324,6 +363414,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tool-Aufruf"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツール呼び出し"
           }
         },
         "ko" : {
@@ -380811,6 +380907,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wartet auf das Modell"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルを待機中"
           }
         },
         "ko" : {
