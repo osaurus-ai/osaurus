@@ -84309,6 +84309,12 @@
             "value" : "Hintergrundauftrag"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バックグラウンドジョブ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -113943,6 +113949,12 @@
             "value" : "Datei kopieren"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルをコピー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -137639,6 +137651,12 @@
             "value" : "Frühere Änderungen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "以前の変更"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -138236,6 +138254,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datei bearbeiten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを編集"
           }
         },
         "ko" : {
@@ -184582,6 +184606,12 @@
             "value" : "seine gespeicherte Kopie fehlt im Verlauf"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存済みのコピーが履歴にありません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -223067,6 +223097,12 @@
             "value" : "keine gespeicherte Kopie der früheren Version"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "以前のバージョンの保存済みコピーがありません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -224454,6 +224490,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "keine Textänderungen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テキストの変更なし"
           }
         },
         "ko" : {
@@ -275956,6 +275998,12 @@
             "value" : "Datei schwärzen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルをマスク"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -291696,6 +291744,12 @@
             "value" : "Eine Änderung zurückgesetzt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更を元に戻し済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -291728,6 +291782,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle Änderungen zurückgesetzt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべての変更を元に戻し済み"
           }
         },
         "ko" : {
@@ -292658,6 +292718,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zurückgerollt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ロールバック済み"
           }
         },
         "ko" : {
@@ -299947,6 +300013,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sandbox-Befehl"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスコマンド"
           }
         },
         "ko" : {
@@ -317724,6 +317796,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shell-Befehl"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シェルコマンド"
           }
         },
         "ko" : {
@@ -359459,6 +359537,12 @@
             "value" : "Diese Version ist nicht mehr im Verlauf."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このバージョンはもう履歴にありません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -368958,6 +369042,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zurücksetzen rückgängig gemacht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "元に戻しを取り消し済み"
           }
         },
         "ko" : {
@@ -392123,6 +392213,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datei schreiben"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルに書き込み"
           }
         },
         "ko" : {
