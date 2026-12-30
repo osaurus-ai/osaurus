@@ -157,6 +157,7 @@ extension ModelDetails {
         if ModelFamilyNames.isZayaVLFamily(modelId) { return "zaya_vl" }
         if ModelFamilyNames.isZayaFamily(modelId) { return "zaya" }
         if ModelFamilyNames.isNemotronOmniFamily(modelId) { return "nemotron_omni" }
+        if modelId.lowercased().contains("minicpm") { return "minicpmo" }
 
         return "unknown"
     }
@@ -234,6 +235,7 @@ enum MessageContentPart: Codable, Sendable {
         case input_text
         case image_url
         case input_audio
+        case audio_url
         case video_url
     }
 
@@ -245,6 +247,10 @@ enum MessageContentPart: Codable, Sendable {
     private struct InputAudioContent: Codable {
         let data: String
         let format: String
+    }
+
+    private struct AudioUrlContent: Codable {
+        let url: String
     }
 
     private struct VideoUrlContent: Codable {
@@ -270,6 +276,33 @@ enum MessageContentPart: Codable, Sendable {
         case "input_audio":
             let audio = try container.decode(InputAudioContent.self, forKey: .input_audio)
             self = .audioInput(data: audio.data, format: audio.format)
+        case "audio_url":
+            // Accept both `{ "audio_url": { "url": "data:audio/<fmt>;base64,..." } }` and
+            // plain `{ "audio_url": "data:audio/<fmt>;base64,..." }` shapes used by multimodal SDKs.
+            let rawUrl: String
+            if let wrapped = try? container.decode(AudioUrlContent.self, forKey: .audio_url) {
+                rawUrl = wrapped.url
+            } else {
+                rawUrl = try container.decode(String.self, forKey: .audio_url)
+            }
+            if rawUrl.hasPrefix("data:"), let comma = rawUrl.firstIndex(of: ",") {
+                let header = String(rawUrl[rawUrl.index(rawUrl.startIndex, offsetBy: 5) ..< comma]).lowercased()
+                let payload = String(rawUrl[rawUrl.index(after: comma)...])
+                var fmt = "wav"
+                if let slash = header.firstIndex(of: "/") {
+                    let afterSlash = header[header.index(after: slash)...]
+                    let rawSub = String(afterSlash.split(separator: ";").first ?? "wav")
+                    switch rawSub {
+                    case "x-wav", "wave": fmt = "wav"
+                    case "mpeg", "x-mpeg": fmt = "mp3"
+                    case "x-m4a", "mp4": fmt = "m4a"
+                    default: fmt = rawSub
+                    }
+                }
+                self = .audioInput(data: payload, format: fmt)
+            } else {
+                self = .audioInput(data: rawUrl, format: "wav")
+            }
         case "video_url":
             let video = try container.decode(VideoUrlContent.self, forKey: .video_url)
             self = .videoUrl(url: video.url)

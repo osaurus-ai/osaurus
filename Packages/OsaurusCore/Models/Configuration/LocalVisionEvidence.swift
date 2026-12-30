@@ -359,6 +359,23 @@ enum LocalVisionEvidence {
                 "audio_projector.linear_1.weight", "audio_projector.linear_2.weight"]
                 .allSatisfy(names.contains)
         }
+        if modelType == "minicpmo" {
+            // MiniCPM-o 5.5 omnimodal: Whisper audio encoder (`apm.*`) + projector
+            // (`audio_projection_layer.*`) plus SigLIP vision encoder (`vpm.*`) + merger
+            // (`merger.mlp.*`) with native multi-frame canvas video support.
+            if let audio = config["audio_config"] as? [String: Any],
+                let audioDepth = (audio["encoder_layers"] as? NSNumber)?.intValue,
+                (1...1024).contains(audioDepth)
+            {
+                nativeAudio = ["apm.conv1.weight", "apm.conv2.weight",
+                    "audio_projection_layer.linear1.weight"]
+                    .allSatisfy(names.contains)
+                    && (0..<audioDepth).allSatisfy {
+                        names.contains("apm.layers.\($0).self_attn.q_proj.weight")
+                    }
+            }
+            nativeVideo = true
+        }
         // Retain independent audio tensor evidence even when this configured
         // multimodal architecture has no vision tower. Gemma supports optional
         // vision and audio components; one missing modality must not hide another.
@@ -437,6 +454,21 @@ enum LocalVisionEvidence {
                 return result(false, "The LFM3 vision tower is missing patch, layer or projector weights.")
             }
             return result(true, "Image input is backed by the installed LFM3 vision tower and projector weights.")
+        }
+        if modelType == "minicpmo" {
+            guard let depth = (vision["num_hidden_layers"] as? NSNumber)?.intValue,
+                (1...1024).contains(depth),
+                names.contains("vpm.embeddings.patch_embedding.weight"),
+                (names.contains("merger.mlp.0.linear_1.weight") || names.contains("merger.mlp.0.weight")),
+                (0..<depth).allSatisfy({ names.contains("vpm.encoder.layers.\($0).layer_norm1.weight") })
+            else {
+                return result(false, "The MiniCPM-o vision tower is missing patch, encoder, or merger weights.")
+            }
+            return result(
+                true,
+                nativeAudio
+                    ? "Image, video, and audio inputs are backed by the installed MiniCPM-o vision, audio, and processor weights."
+                    : "Image and video inputs are backed by the installed MiniCPM-o vision and processor weights.")
         }
         let weights = names.filter { $0.hasSuffix(".weight") || $0.hasSuffix(".weights") }
         let visionWeights = weights.filter { key in

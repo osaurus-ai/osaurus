@@ -1168,13 +1168,14 @@ extension ContentBlock {
                 turnBlocks.append(.runNotice(turnId: turn.id, outcome: runOutcome, position: .middle))
             }
 
-            // A turn whose run is still open with a tool call pending IS an
-            // intermediate tool-calling turn — its call just hasn't been
-            // materialised yet (local MLX throws it at stream end, after the
-            // cache-store tail). Without this the footer/stats flashed under
-            // the pending chip for the whole tail and vanished when the call
-            // landed.
-            let isPendingIntermediateStep = isActive && turn.pendingToolName != nil
+            // A turn whose run is still open with a pending or committed tool
+            // call IS an intermediate tool-calling turn — before dispatch its
+            // preview lives in `pendingToolName`, and once `willProcessCall`
+            // materialises `toolCalls` the tool is actively executing while
+            // Stop remains active. Suppress stats/actions until either the
+            // next assistant turn supersedes it or the run actually closes.
+            let isPendingIntermediateStep =
+                isActive && (turn.pendingToolName != nil || !(turn.toolCalls ?? []).isEmpty)
 
             // Wall-clock from the keypress to the moment the run ended: model
             // load, prefill, every tool step, approval prompts and the local

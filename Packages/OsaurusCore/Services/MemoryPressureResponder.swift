@@ -85,6 +85,8 @@ public final class MemoryPressureResponder: @unchecked Sendable {
         AvatarBitmapRenderer.shared.removeAll()
         clearCodeHighlightCache()
         WorkflowMediaThumbnailCache.removeAll()
+        LiveVoiceAudioInputRegistry.shared.removeAll()
+        ModelRuntime.clearMaterializedMediaTempFiles()
         OsaurusDatabaseHandle.releaseCachedPages()
         Task {
             await ModelRuntime.shared.trimFreedBufferCacheUnderMemoryPressure()

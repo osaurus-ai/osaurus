@@ -286,8 +286,15 @@ extension ModelInfo {
         // tools, thinking). Reuses the same detectors the runtime consults, so
         // /api/show reports what a request against this bundle actually gets.
         var capabilities = ["completion"]
-        if VLMDetection.isVLM(at: directory) {
+        let mediaCaps = ModelMediaCapabilities.from(directory: directory, modelId: modelId)
+        if mediaCaps.supportsImage {
             capabilities.append("vision")
+        }
+        if mediaCaps.supportsVideo {
+            capabilities.append("video")
+        }
+        if mediaCaps.supportsAudio {
+            capabilities.append("audio")
         }
         if MLXService.supportsLocalToolCalling(
             modelName: modelId,

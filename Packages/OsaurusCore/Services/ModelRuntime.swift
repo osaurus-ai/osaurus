@@ -430,15 +430,19 @@ public actor ModelRuntime {
                 statusLine: "Inline DFly2 speculative drafter detected"
             )
         }
-        // Fast path for bundled DSpark drafters (DeepSeek-V4.1, Ling-3.3, MiniMax-M3.1):
-        // check `dspark/` before `MTPBundleInspector.inspect`, avoiding scanning dozens of
-        // main-model safetensors shard headers (~100–200 GB) on the picker/settings queue.
-        if bundledDSparkURL != nil {
-            let bundledDedicatedDFlash2 = VMLXServerRuntimeSettings().bundledDedicatedDFlash2Drafter(
+        // Fast path for bundled DSpark drafters (DeepSeek-V4.1, Ling-3.3, MiniMax-M3.1,
+        // MiniCPM-o-5.5): check `dspark/` before `MTPBundleInspector.inspect`, avoiding scanning
+        // dozens of main-model safetensors shard headers on the picker/settings queue.
+        let bundledDFlash2Info = availabilitySettings.bundledDFlash2Drafter(
+            configData: config, bundleDirectory: directory)
+        let bundledDFlash2IsDSpark = bundledDFlash2Info.map {
+            VMLXServerRuntimeSettings.declaresDSparkDrafter(URL(fileURLWithPath: $0.path))
+        } ?? false
+        if bundledDSparkURL != nil || bundledDFlash2IsDSpark {
+            let bundledDedicatedDFlash2 = availabilitySettings.bundledDedicatedDFlash2Drafter(
                 configData: config, bundleDirectory: directory) != nil
-            let bundledDFlash2 = bundledDedicatedDFlash2 || VMLXServerRuntimeSettings().bundledDFlash2Drafter(
-                configData: config, bundleDirectory: directory) != nil
-            let bundledUno = VMLXServerRuntimeSettings().bundledUnoAdapter(
+            let bundledDFlash2 = bundledDedicatedDFlash2 || bundledDFlash2Info != nil
+            let bundledUno = availabilitySettings.bundledUnoAdapter(
                 configData: config, bundleDirectory: directory) != nil
             var selectedSettings = ServerRuntimeSettingsStore.snapshot()
             selectedSettings.mtp.mode = .familyDefault
@@ -6535,7 +6539,10 @@ public actor ModelRuntime {
             tags.append("layers=hybrid-ssm")
         }
 
-        if ModelFamilyNames.isNemotronOmniFamily(modelName) {
+        if ModelFamilyNames.isNemotronOmniFamily(modelName)
+            || modelName.lowercased().contains("minicpm-o")
+            || modelName.lowercased().contains("minicpmo")
+        {
             tags.append("media=omni-audio-video")
         }
 
@@ -6731,6 +6738,7 @@ public actor ModelRuntime {
             || lower.contains("qwen3_5") || lower.contains("qwen3_6") || lower.contains("qwen3_8")
             || lower.contains("qwen35") || lower.contains("qwen36") || lower.contains("qwen38")
             || lower.contains("qwen4") || lower.contains("holo3") || lower.contains("holo-3")
+            || lower.contains("minicpm-o") || lower.contains("minicpmo")
         {
             return true
         }
@@ -8603,6 +8611,18 @@ public actor ModelRuntime {
         let byteCount: Int
     }
 
+    private nonisolated static var materializedMediaTempDirectory: URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-media-cache", isDirectory: true)
+    }
+
+    /// Removes materialized temporary audio/video files created from OpenAI data URLs.
+    /// Invoked on macOS memory-pressure warnings so multi-turn multimodal agent sessions
+    /// never accumulate unbounded temp files on disk.
+    nonisolated static func clearMaterializedMediaTempFiles() {
+        try? FileManager.default.removeItem(at: materializedMediaTempDirectory)
+    }
+
     nonisolated private static func materializeMediaDataUrlResult(
         _ urlString: String,
         defaultExtension: String
@@ -8650,9 +8670,17 @@ public actor ModelRuntime {
             }
         }
 
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-            .appendingPathExtension(ext)
+        // Content-hash dedup inside a dedicated temp directory so multi-turn agentic
+        // loops re-sending the same audio/video attachment reuse the existing file
+        // instead of leaking a fresh UUID copy on every tool iteration.
+        let digest = SHA256.hash(data: bytes)
+        let hex = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+        let cacheDir = materializedMediaTempDirectory
+        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        let tmp = cacheDir.appendingPathComponent(hex).appendingPathExtension(ext)
+        if FileManager.default.fileExists(atPath: tmp.path) {
+            return MaterializedMediaFile(url: tmp, byteCount: bytes.count)
+        }
         do {
             try bytes.write(to: tmp, options: .atomic)
             return MaterializedMediaFile(url: tmp, byteCount: bytes.count)

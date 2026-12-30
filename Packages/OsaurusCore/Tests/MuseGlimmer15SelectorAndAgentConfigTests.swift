@@ -1,4 +1,5 @@
 import Foundation
+import MLXLMCommon
 import Testing
 @testable import OsaurusCore
 
@@ -103,5 +104,96 @@ struct MuseGlimmer15SelectorAndAgentConfigTests {
         #expect(scope.speculativeDecoding(forDelegatedModel: "Muse-Glimmer-1.5-30B-JANGH2") == true)
         #expect(scope.keepCacheInRAM(forDelegatedModel: "Muse-Glimmer-1.5-30B-JANGH2") == true)
         #expect(scope.reasoningEffort(forDelegatedModel: "Other-Model") == nil)
+    }
+
+    @Test("Muse Glimmer 1.5 bundle sampling defaults (temp=1.0, top_p=0.95, top_k=64) propagate end-to-end")
+    func museGlimmer15BundleSamplingDefaultsPropagateToGenerateParameters() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("muse-glimmer-sampling-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let genConfig = """
+        {
+          "do_sample": true,
+          "temperature": 1.0,
+          "top_p": 0.95,
+          "top_k": 64
+        }
+        """
+        let jangConfig = """
+        {
+          "chat": {
+            "sampling_defaults": {
+              "do_sample": true,
+              "temperature": 1.0,
+              "top_p": 0.95,
+              "top_k": 64
+            }
+          }
+        }
+        """
+        try Data(genConfig.utf8).write(to: tempDir.appendingPathComponent("generation_config.json"))
+        try Data(jangConfig.utf8).write(to: tempDir.appendingPathComponent("jang_config.json"))
+
+        let bundleDefaults = LocalGenerationDefaults.load(fromDirectory: tempDir)
+        #expect(bundleDefaults.temperature == 1.0)
+        #expect(bundleDefaults.topP == 0.95)
+        #expect(bundleDefaults.topK == 64)
+
+        // Fresh user settings leave temperature/topP/topK nil so bundle defaults win.
+        let runtimeDefaults = VMLXServerGenerationDefaults(
+            streamInterval: 1,
+            maxTokens: nil,
+            temperature: nil,
+            topP: nil,
+            topK: nil,
+            minP: nil,
+            repetitionPenalty: nil
+        )
+        let effective = MLXBatchAdapter.effectiveGenerationSettings(
+            modelName: "Muse-Glimmer-1.5-30B-JANG_6M",
+            generation: GenerationParameters(temperature: nil, maxTokens: 4096),
+            runtimeDefaults: runtimeDefaults,
+            maxBatchSize: 1,
+            modelDefaults: bundleDefaults
+        )
+        #expect(effective.temperature == 1.0)
+        #expect(effective.topP == 0.95)
+        #expect(effective.topK == 64)
+
+        let mlxParams = ModelRuntime.makeGenerateParameters(
+            temperature: effective.temperature,
+            maxTokens: effective.maxTokens,
+            topP: effective.topP,
+            topK: effective.topK,
+            minP: effective.minP,
+            repetitionPenalty: effective.repetitionPenalty,
+            modelName: "Muse-Glimmer-1.5-30B-JANG_6M"
+        )
+        #expect(mlxParams.temperature == 1.0)
+        #expect(mlxParams.topP == 0.95)
+        #expect(mlxParams.topK == 64)
+
+        // Precedence: request > user settings > bundle > engine default.
+        var userOverride = runtimeDefaults
+        userOverride.topK = 40
+        let userEffective = MLXBatchAdapter.effectiveGenerationSettings(
+            modelName: "Muse-Glimmer-1.5-30B-JANG_6M",
+            generation: GenerationParameters(temperature: nil, maxTokens: 4096),
+            runtimeDefaults: userOverride,
+            maxBatchSize: 1,
+            modelDefaults: bundleDefaults
+        )
+        #expect(userEffective.topK == 40)
+
+        let requestEffective = MLXBatchAdapter.effectiveGenerationSettings(
+            modelName: "Muse-Glimmer-1.5-30B-JANG_6M",
+            generation: GenerationParameters(temperature: nil, maxTokens: 4096, topKOverride: 20),
+            runtimeDefaults: userOverride,
+            maxBatchSize: 1,
+            modelDefaults: bundleDefaults
+        )
+        #expect(requestEffective.topK == 20)
     }
 }
