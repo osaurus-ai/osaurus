@@ -77757,6 +77757,12 @@
             "value" : "Gefragt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "質問日時"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -112896,6 +112902,12 @@
             "value" : "Unterhaltung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "会話"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -129462,6 +129474,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entwickler"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開発者"
           }
         },
         "ko" : {
@@ -188830,6 +188848,12 @@
             "value" : "Hat diesen Mac verlassen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この Mac を離れた"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -195015,6 +195039,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Protokolle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ログ"
           }
         },
         "ko" : {
@@ -229693,6 +229723,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Benachrichtigt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通知日時"
           }
         },
         "ko" : {
@@ -273744,6 +273780,12 @@
             "value" : "Grund"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "理由"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -285411,6 +285453,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Request rate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リクエストレート"
           }
         },
         "ko" : {
@@ -305716,6 +305764,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suchen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索"
           }
         },
         "ko" : {
@@ -349129,6 +349183,12 @@
             "value" : "Der Rest dieses Gesprächs"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この会話の残り"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -361344,6 +361404,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zeit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "日時"
           }
         },
         "ko" : {
@@ -375890,6 +375956,12 @@
             "value" : "Benutzer"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ユーザー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -388441,6 +388513,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "参加者"
           }
         },
         "ko" : {
