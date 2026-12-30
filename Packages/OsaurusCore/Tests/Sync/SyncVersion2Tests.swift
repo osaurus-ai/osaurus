@@ -18,22 +18,18 @@ struct SyncVersion2Tests {
     // MARK: - The switch
 
     @Test
-    func nightlyBuildsOfferTheUpgradeAndReleaseBuildsDont() {
-        #expect(SyncVersion2.offeredByDefault(appVersion: "1.0.18-nightly.4312"))
-        #expect(!SyncVersion2.offeredByDefault(appVersion: "1.0.18"))
-        #expect(!SyncVersion2.offeredByDefault(appVersion: "1.0.18-beta.2"))
-        #expect(!SyncVersion2.offeredByDefault(appVersion: nil))
+    func noBuildOffersTheUpgradeByItself() {
+        #expect(!SyncVersion2.offeredByDefault)
+        #expect(!SyncVersion2.isOffered(SyncConfiguration()))
     }
 
     @Test
-    func theDeveloperSettingOverridesTheBuild() {
+    func theDeveloperSettingOverridesTheDefault() {
         var configuration = SyncConfiguration()
-        #expect(SyncVersion2.isOffered(configuration, appVersion: "1.0.18-nightly.1"))
-        #expect(!SyncVersion2.isOffered(configuration, appVersion: "1.0.18"))
         configuration.offersAccountVersion2 = true
-        #expect(SyncVersion2.isOffered(configuration, appVersion: "1.0.18"))
+        #expect(SyncVersion2.isOffered(configuration))
         configuration.offersAccountVersion2 = false
-        #expect(!SyncVersion2.isOffered(configuration, appVersion: "1.0.18-nightly.1"))
+        #expect(!SyncVersion2.isOffered(configuration))
 
         for choice in SyncVersion2.Choice.allCases {
             #expect(SyncVersion2.Choice(choice.override) == choice)
@@ -78,8 +74,8 @@ struct SyncVersion2Tests {
     }
 
     @Test
-    func aReleaseBuildHidesOnlyTheOfferNotAnAccountAlreadyOnVersionTwo() {
-        let offered = SyncVersion2.isOffered(SyncConfiguration(), appVersion: "1.0.23")
+    func onlyTheOfferIsHiddenNotAnAccountAlreadyOnVersionTwo() {
+        let offered = SyncVersion2.isOffered(SyncConfiguration())
         #expect(!offered)
         #expect(card(offered: offered) == .hidden)
         #expect(card(offered: offered, version: 2, holds: true) == .savePhrase([]))

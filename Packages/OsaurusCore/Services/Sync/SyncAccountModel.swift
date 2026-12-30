@@ -198,7 +198,7 @@ final class SyncAccountModel: ObservableObject {
         } else {
             ToastManager.shared.warning(
                 L("This Mac was removed from your devices"),
-                message: L("Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to pair it again."))
+                message: L("Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to bring it back."))
         }
     }
 

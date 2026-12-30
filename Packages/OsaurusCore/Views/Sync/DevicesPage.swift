@@ -50,6 +50,8 @@ struct DevicesPage: View {
     @State private var isAdding = false
     /// Account version 2's Add Device (`SyncAddDeviceSheet`) instead of `addSheet`.
     @State private var isAddingByGrant = false
+    /// A signed-out Mac joins again (`SyncPairAgainSheet`) instead of `addSheet`.
+    @State private var isPairingAgain = false
     @State private var listTab: DevicesListTab = .active
     /// The tab the list shows: follows `listTab` without its animation, so the tab's indicator slides but the list
     /// swaps at once.
@@ -88,6 +90,10 @@ struct DevicesPage: View {
         .sheet(isPresented: $isAddingByGrant, onDismiss: account.endAddDevice) {
             SyncAddDeviceSheet(account: account, thisDeviceName: model.deviceName) { isAddingByGrant = false }
         }
+        .sheet(isPresented: $isPairingAgain, onDismiss: flow.end) {
+            SyncPairAgainSheet(model: model, flow: flow) { isPairingAgain = false }
+                .environment(\.theme, theme)
+        }
         .onChange(of: listTab) { _, tab in
             var instant = Transaction()
             instant.disablesAnimations = true
@@ -111,6 +117,7 @@ struct DevicesPage: View {
             model.endWatching()
             stopAdding()
             isAddingByGrant = false
+            isPairingAgain = false
             newPhrase = nil
         }
         .onChange(of: model.pairing) { _, pairing in
@@ -206,17 +213,12 @@ struct DevicesPage: View {
                 tone: .warning
             )
             .dismissible { account.dismissRemovedNotice() }
-        } else if model.revoked {
-            SettingsCallout(
-                icon: "iphone.slash",
-                title: "This Mac Was Removed",
-                message: "Its chats stay here to read, but they no longer sync. To pair this Mac again, sign out in Developer Tools → Sync, which deletes its copy of them.",
-                tone: .warning
-            ) {
-                SettingsButton(.secondary, "Open Sync Settings") {
-                    AppDelegate.shared?.showManagementWindow(initialTab: .syncAdvanced)
-                }
-            }
+        } else if model.revoked, !account.isVersion2 {
+            SyncWayBackNotice(
+                model: model,
+                onPair: startAdding,
+                onOpenSettings: { AppDelegate.shared?.showManagementWindow(initialTab: .syncAdvanced) },
+                onError: { actionError = $0 })
         }
         if model.recoveryAvailable { recoveryNotice }
         SyncRootResetNotices(account: account, status: model, onError: { actionError = $0 })
@@ -599,8 +601,14 @@ struct DevicesPage: View {
     }
 
     /// The popup opens only once Touch ID or the password has said yes; turned down, nothing opens.
-    /// A version 2 account adds by grant, from an admin device only.
+    /// A version 2 account adds by grant, from an admin device only. A signed-out Mac can't add any, only join again.
     private func startAdding() {
+        if model.revoked, !account.isVersion2 {
+            actionError = nil
+            model.dismissPairingResult()
+            isPairingAgain = true
+            return
+        }
         Task { @MainActor in
             guard await account.currentVersion() >= 2 else {
                 flow.begin { isAdding = true }

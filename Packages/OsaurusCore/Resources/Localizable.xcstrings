@@ -1,6 +1,40 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A Mac that was removed from your devices can't sign out and keep its chats. They stay here to read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Mac, der aus deinen Geräten entfernt wurde, kann sich nicht abmelden und dabei seine Chats behalten. Sie bleiben hier lesbar."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기에서 제거된 Mac은 채팅을 유지한 채 로그아웃할 수 없습니다. 채팅은 여기에서 계속 읽을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mac, удалённый из ваших устройств, не может выйти, сохранив чаты. Они остаются здесь для чтения."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已从你的设备中移除的 Mac 无法在保留聊天的情况下退出登录。聊天仍可在此阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已從你的裝置中移除的 Mac 無法在保留聊天的情況下登出。聊天仍可在此閱讀。"
+          }
+        }
+      }
+    },
     "A model set here is the only one this agent's chats use. Change it here to change it in chats." : {
 
     },
@@ -91,6 +125,34 @@
         }
       }
     },
+    "Ask a question, hand over a task, or change a setting. It all stays in this one conversation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stelle eine Frage, gib eine Aufgabe ab oder ändere eine Einstellung. Alles bleibt in dieser einen Unterhaltung."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "질문하거나, 작업을 맡기거나, 설정을 바꿔 보세요. 모든 내용이 이 하나의 대화에 남습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задайте вопрос, поручите задачу или измените настройку. Всё остаётся в этой одной беседе."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提问、交办任务或更改设置。所有内容都保留在这一个对话中。"
+          }
+        }
+      }
+    },
     "Available after a new message, once the reply has finished." : {
       "localizations" : {
         "de" : {
@@ -143,6 +205,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所有回复完成后可用。"
+          }
+        }
+      }
+    },
+    "bring this Mac back into your sync account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "diesen Mac in deinen Sync-Account zurückholen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac을 동기화 계정으로 되돌리기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "вернуть этот Mac в ваш аккаунт синхронизации"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "让此 Mac 回到你的同步账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "讓此 Mac 回到你的同步帳號"
           }
         }
       }
@@ -430,6 +526,40 @@
         }
       }
     },
+    "Did You Remove This Mac?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hast du diesen Mac entfernt?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac을 제거하셨나요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вы удалили этот Mac?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "是你移除了此 Mac 吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "是你移除了此 Mac 嗎？"
+          }
+        }
+      }
+    },
     "Discard these messages?" : {
       "localizations" : {
         "de" : {
@@ -682,8 +812,178 @@
         }
       }
     },
+    "It syncs with your account again. If it doesn't with one of your devices, update Osaurus there or pair this Mac again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er synchronisiert wieder mit deinem Account. Falls nicht mit einem deiner Geräte, aktualisiere Osaurus dort oder kopple diesen Mac erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정과 다시 동기화됩니다. 동기화되지 않는 기기가 있으면 그 기기의 Osaurus를 업데이트하거나 이 Mac을 다시 페어링하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Он снова синхронизируется с вашим аккаунтом. Если с каким-то из устройств этого не происходит, обновите на нём Osaurus или подключите этот Mac заново."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它重新与你的账户同步。如果与某台设备不同步，请在那台设备上更新 Osaurus，或重新配对此 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它重新與你的帳號同步。如果與某部裝置不同步，請在那部裝置上更新 Osaurus，或重新配對此 Mac。"
+          }
+        }
+      }
+    },
+    "It was taken out of your account and no longer syncs. Its chats are still here to read. If you didn't remove it, restore it from your recovery phrase or pair it again, and it keeps its chats. A Mac that has never synced with this account needs pairing even after the phrase. If one of your own devices did remove it, neither brings it back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er wurde aus deinem Account genommen und synchronisiert nicht mehr. Seine Chats sind weiterhin hier zu lesen. Wenn du ihn nicht entfernt hast, stelle ihn mit deiner Wiederherstellungsphrase wieder her oder kopple ihn erneut. Seine Chats behält er dabei. Ein Mac, der noch nie mit diesem Account synchronisiert hat, muss auch nach der Phrase gekoppelt werden. Wenn eines deiner eigenen Geräte ihn entfernt hat, holt ihn beides nicht zurück."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 계정에서 빠져 더 이상 동기화되지 않습니다. 채팅은 여기에서 계속 읽을 수 있습니다. 직접 제거하지 않았다면 복구 문구로 복원하거나 다시 페어링하세요. 채팅은 그대로 유지됩니다. 이 계정과 한 번도 동기화한 적이 없는 Mac은 문구를 입력한 뒤에도 페어링해야 합니다. 사용자의 다른 기기가 제거한 경우에는 두 방법 모두 이 Mac을 되돌릴 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Он исключён из аккаунта и больше не синхронизируется. Его чаты по-прежнему можно читать здесь. Если вы его не удаляли, восстановите его по фразе восстановления или подключите заново: чаты сохранятся. Mac, который ещё ни разу не синхронизировался с этим аккаунтом, нужно подключить и после ввода фразы. Если его удалило одно из ваших устройств, ни то, ни другое его не вернёт."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它已从你的账户中移除，不再同步。它的聊天仍可在此阅读。如果不是你移除的，请用恢复短语恢复它，或重新配对，它的聊天会保留。从未与此账户同步过的 Mac，即使输入了短语也需要配对。如果是你自己的设备移除了它，这两种方法都无法让它回来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它已從你的帳號中移除，不再同步。它的聊天仍可在此閱讀。如果不是你移除的，請用復原片語復原它，或重新配對，它的聊天會保留。從未與此帳號同步過的 Mac，即使輸入了片語也需要配對。如果是你自己的裝置移除了它，這兩種方法都無法讓它回來。"
+          }
+        }
+      }
+    },
     "Off. Chat in Osaurus and Sync with your iPhone still work." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "On another Mac or PC in the account, open Devices, choose Add Device, and copy the pairing link under Adding a Mac? Then paste it here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Öffne auf einem anderen Mac oder PC des Accounts „Geräte“, wähle „Gerät hinzufügen“ und kopiere den Kopplungslink unter „Einen Mac hinzufügen?“. Füge ihn dann hier ein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정에 있는 다른 Mac이나 PC에서 ‘기기’를 열고 ‘기기 추가’를 선택한 다음 ‘Mac을 추가하나요?’ 아래의 페어링 링크를 복사하세요. 그런 다음 여기에 붙여넣으세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "На другом Mac или ПК из этого аккаунта откройте «Устройства», выберите «Добавить устройство» и скопируйте ссылку для сопряжения в разделе «Добавляете Mac?». Затем вставьте её здесь."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在账户中的另一台 Mac 或 PC 上打开“设备”，选择“添加设备”，然后复制“要添加 Mac？”下的配对链接，再粘贴到此处。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在帳號中的另一部 Mac 或 PC 上打開「裝置」，選擇「加入裝置」，然後複製「要加入 Mac？」下的配對連結，再貼到此處。"
+          }
+        }
+      }
+    },
+    "One of your own devices removed this Mac, so neither the phrase nor pairing can bring it back. Its chats are still here to read. To sync this Mac again, you would have to start over with Sign Out and Remove Chats in Developer Tools → Sync. That deletes every chat on this Mac, and chats that are only here are lost." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eines deiner eigenen Geräte hat diesen Mac entfernt, daher können ihn weder die Phrase noch das Koppeln zurückholen. Seine Chats sind weiterhin hier zu lesen. Um diesen Mac wieder zu synchronisieren, müsstest du mit „Abmelden und Chats entfernen“ unter Entwicklerwerkzeuge → Sync neu anfangen. Das löscht alle Chats auf diesem Mac, und Chats, die es nur hier gibt, gehen verloren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "사용자의 다른 기기가 이 Mac을 제거했으므로 문구로도 페어링으로도 되돌릴 수 없습니다. 채팅은 여기에서 계속 읽을 수 있습니다. 이 Mac을 다시 동기화하려면 개발자 도구 → 동기화에서 ‘로그아웃하고 채팅 제거’로 처음부터 시작해야 합니다. 그러면 이 Mac의 모든 채팅이 삭제되고, 여기에만 있는 채팅은 사라집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac удалило одно из ваших устройств, поэтому ни фраза, ни повторное подключение его не вернут. Его чаты по-прежнему можно читать здесь. Чтобы снова синхронизировать этот Mac, придётся начать заново: «Выйти и удалить чаты» в разделе «Инструменты разработчика» → «Синхронизация». При этом удалятся все чаты на этом Mac, а чаты, которые есть только здесь, будут потеряны."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "是你自己的设备移除了此 Mac，因此短语和配对都无法让它回来。它的聊天仍可在此阅读。要让此 Mac 重新同步，你需要在“开发者工具 → 同步”中选择“退出登录并移除聊天”，从头开始。这会删除此 Mac 上的所有聊天，只存在于此处的聊天将会丢失。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "是你自己的裝置移除了此 Mac，因此片語和配對都無法讓它回來。它的聊天仍可在此閱讀。要讓此 Mac 重新同步，你需要在「開發者工具 → 同步」中選擇「登出並移除聊天」，從頭開始。這會刪除此 Mac 上的所有聊天，只存在於此處的聊天將會遺失。"
+          }
+        }
+      }
+    },
+    "Only if nothing else brought this Mac back. Deletes every chat on this Mac. Chats that are only on this Mac are lost for good." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur wenn nichts anderes diesen Mac zurückgeholt hat. Löscht alle Chats auf diesem Mac. Chats, die es nur auf diesem Mac gibt, sind endgültig verloren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 방법으로 이 Mac을 되돌릴 수 없을 때만 사용하세요. 이 Mac의 모든 채팅을 삭제합니다. 이 Mac에만 있는 채팅은 영구적으로 사라집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Только если ничто другое не вернуло этот Mac. Удаляет все чаты на этом Mac. Чаты, которые есть только на этом Mac, будут потеряны навсегда."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仅在其他方法都无法让此 Mac 回来时使用。删除此 Mac 上的所有聊天。只存在于此 Mac 上的聊天将永久丢失。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "僅在其他方法都無法讓此 Mac 回來時使用。刪除此 Mac 上的所有聊天。只存在於此 Mac 上的聊天將永久遺失。"
+          }
+        }
+      }
     },
     "Orchestrator mode" : {
       "localizations" : {
@@ -709,6 +1009,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Orchestrator 模式"
+          }
+        }
+      }
+    },
+    "Osaurus (chat)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus (Chat)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus(채팅)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus (чат)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus（聊天）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus（聊天）"
+          }
+        }
+      }
+    },
+    "Pair Again…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erneut koppeln…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다시 페어링…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Подключить заново…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新配对…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新配對…"
+          }
+        }
+      }
+    },
+    "Pair This Mac Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diesen Mac erneut koppeln"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac 다시 페어링"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Подключить этот Mac заново"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新配对此 Mac"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新配對此 Mac"
           }
         }
       }
@@ -864,6 +1266,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重命名话题"
+          }
+        }
+      }
+    },
+    "Reread an earlier topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Früheres Thema nachgelesen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 주제 다시 읽음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Прежняя тема перечитана"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已重读之前的话题"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已重讀先前的話題"
+          }
+        }
+      }
+    },
+    "Rereading an earlier topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Liest ein früheres Thema nach"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 주제 다시 읽는 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перечитывает прежнюю тему"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重读之前的话题"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重讀先前的話題"
+          }
+        }
+      }
+    },
+    "Restore From Phrase…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aus Phrase wiederherstellen…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "문구로 복원…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Восстановить по фразе…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通过短语恢复…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "透過短語復原…"
           }
         }
       }
@@ -1107,6 +1611,74 @@
         }
       }
     },
+    "That device is in another account, so pairing with it can't bring this Mac back. Use a device of the account this Mac was in." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieses Gerät ist in einem anderen Account, daher kann das Koppeln mit ihm diesen Mac nicht zurückholen. Verwende ein Gerät aus dem Account, in dem dieser Mac war."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "그 기기는 다른 계정에 있으므로 페어링해도 이 Mac을 되돌릴 수 없습니다. 이 Mac이 속해 있던 계정의 기기를 사용하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Это устройство в другом аккаунте, поэтому подключение к нему не вернёт этот Mac. Используйте устройство из аккаунта, в котором был этот Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "那台设备属于另一个账户，因此与它配对无法让此 Mac 回来。请使用此 Mac 原来所在账户的设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "那部裝置屬於另一個帳號，因此與它配對無法讓此 Mac 回來。請使用此 Mac 原來所在帳號的裝置。"
+          }
+        }
+      }
+    },
+    "That isn't the recovery phrase of the account this Mac was in, so nothing changed. If the phrase was changed when this Mac was removed, it can't bring this Mac back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das ist nicht die Wiederherstellungsphrase des Accounts, in dem dieser Mac war, daher wurde nichts geändert. Falls die Phrase beim Entfernen dieses Macs geändert wurde, kann sie ihn nicht zurückholen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 속해 있던 계정의 복구 문구가 아니므로 아무것도 변경되지 않았습니다. 이 Mac을 제거할 때 문구가 변경되었다면 문구로 이 Mac을 되돌릴 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Это не фраза восстановления аккаунта, в котором был этот Mac, поэтому ничего не изменилось. Если фразу сменили при удалении этого Mac, она его не вернёт."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这不是此 Mac 原来所在账户的恢复短语，因此没有任何更改。如果移除此 Mac 时更换了短语，短语就无法让它回来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這不是此 Mac 原來所在帳號的復原片語，因此沒有任何變更。如果移除此 Mac 時更換了片語，片語就無法讓它回來。"
+          }
+        }
+      }
+    },
     "The messages are gone from the chat, but memory, the notes, or the configuration history may still hold parts of them." : {
       "localizations" : {
         "de" : {
@@ -1162,6 +1734,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "协调器在一个连续的对话中亲自完成工作。每种模式保留各自的对话。"
+          }
+        }
+      }
+    },
+    "The other device didn't answer. Check that Osaurus is open there and still shows the link, then try again. If that doesn't help, one of your own devices may have removed this Mac, and then pairing can't bring it back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das andere Gerät hat nicht geantwortet. Prüfe, ob Osaurus dort geöffnet ist und den Link noch anzeigt, und versuche es erneut. Wenn das nicht hilft, hat möglicherweise eines deiner eigenen Geräte diesen Mac entfernt. Dann kann ihn das Koppeln nicht zurückholen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기가 응답하지 않았습니다. 그 기기에서 Osaurus가 열려 있고 링크가 아직 표시되는지 확인한 다음 다시 시도하세요. 그래도 안 되면 사용자의 다른 기기가 이 Mac을 제거했을 수 있으며, 이 경우 페어링으로 되돌릴 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Другое устройство не ответило. Проверьте, что Osaurus там открыт и всё ещё показывает ссылку, и повторите попытку. Если это не поможет, возможно, этот Mac удалило одно из ваших устройств, и тогда повторное подключение его не вернёт."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一台设备没有回应。请确认那台设备上的 Osaurus 已打开并仍显示链接，然后重试。如果仍然不行，可能是你自己的设备移除了此 Mac，这种情况下配对无法让它回来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一部裝置沒有回應。請確認那部裝置上的 Osaurus 已打開並仍顯示連結，然後重試。如果仍然不行，可能是你自己的裝置移除了此 Mac，這種情況下配對無法讓它回來。"
+          }
+        }
+      }
+    },
+    "The phrase can't bring it back. Its chats are still here to read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Phrase kann ihn nicht zurückholen. Seine Chats sind weiterhin hier zu lesen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "문구로 되돌릴 수 없습니다. 채팅은 여기에서 계속 읽을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Фраза его не вернёт. Его чаты по-прежнему можно читать здесь."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "短语无法让它回来。它的聊天仍可在此阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "片語無法讓它回來。它的聊天仍可在此閱讀。"
           }
         }
       }
@@ -1228,30 +1868,36 @@
     "This Mac and devices on your network, at %@." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
     },
-    "Ask a question, hand over a task, or change a setting. It all stays in this one conversation." : {
+    "This Mac Is Back" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stelle eine Frage, gib eine Aufgabe ab oder ändere eine Einstellung. Alles bleibt in dieser einen Unterhaltung."
+            "state" : "needs_review",
+            "value" : "Dieser Mac ist zurück"
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "질문하거나, 작업을 맡기거나, 설정을 바꿔 보세요. 모든 내용이 이 하나의 대화에 남습니다."
+            "state" : "needs_review",
+            "value" : "이 Mac이 돌아왔습니다"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Задайте вопрос, поручите задачу или измените настройку. Всё остаётся в этой одной беседе."
+            "state" : "needs_review",
+            "value" : "Этот Mac снова с вами"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "提问、交办任务或更改设置。所有内容都保留在这一个对话中。"
+            "state" : "needs_review",
+            "value" : "此 Mac 已恢复"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 已恢復"
           }
         }
       }
@@ -1280,6 +1926,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此主题包含 Osaurus 开始记录记忆从每条消息中学到什么之前的消息。对于这些消息，下方选项只会移除主题本身的记忆条目，而不会移除单条事实。"
+          }
+        }
+      }
+    },
+    "To keep them, try your recovery phrase or pairing this Mac again first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Um sie zu behalten, versuche es zuerst mit deiner Wiederherstellungsphrase oder kopple diesen Mac erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅을 유지하려면 먼저 복구 문구를 입력하거나 이 Mac을 다시 페어링해 보세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы сохранить их, сначала попробуйте фразу восстановления или подключите этот Mac заново."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要保留它们，请先尝试恢复短语或重新配对此 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要保留它們，請先嘗試復原片語或重新配對此 Mac。"
+          }
+        }
+      }
+    },
+    "To sync with your other devices, pair this Mac with one of them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Um mit deinen anderen Geräten zu synchronisieren, kopple diesen Mac mit einem davon."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기와 동기화하려면 그중 한 기기와 이 Mac을 페어링하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы синхронизироваться с другими устройствами, подключите этот Mac к одному из них."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要与你的其他设备同步，请将此 Mac 与其中一台配对。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要與你的其他裝置同步，請將此 Mac 與其中一部配對。"
           }
         }
       }
@@ -1348,6 +2062,74 @@
     },
     "Unlimited" : {
       "comment" : "Settings and server UI text (MemorySafetySection.swift)."
+    },
+    "Used its notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notizen verwendet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메모 사용됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Заметки использованы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已使用笔记"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已使用筆記"
+          }
+        }
+      }
+    },
+    "Using its notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verwendet die Notizen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메모 사용 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Использует заметки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在使用笔记"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在使用筆記"
+          }
+        }
+      }
     },
     "What an external memory provider has stored" : {
       "localizations" : {
@@ -1457,6 +2239,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "另一台 Mac 上的记忆已学到的内容，以及手机上已收到的通知"
+          }
+        }
+      }
+    },
+    "Your Account Removed This Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dein Account hat diesen Mac entfernt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정에서 이 Mac을 제거했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваш аккаунт удалил этот Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的账户移除了此 Mac"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的帳號移除了此 Mac"
+          }
+        }
+      }
+    },
+    "Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to bring it back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats bleiben auf diesem Mac lesbar, werden aber nicht mehr synchronisiert. Unter „Geräte“ steht, wie du ihn zurückholst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅은 이 Mac에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 되돌리는 방법은 ‘기기’에서 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты остаются на этом Mac для чтения, но больше не синхронизируются. Как вернуть его, указано в разделе «Устройства»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天仍可在此 Mac 上阅读，但不再同步。打开“设备”查看如何让它回来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天仍可在此 Mac 上閱讀，但不再同步。打開「裝置」查看如何讓它回來。"
           }
         }
       }
@@ -5926,36 +6776,36 @@
         }
       }
     },
-    "Whether the Devices page offers to upgrade a version 1 account to device grants. Nightly builds offer it and release builds don't yet. An account that's already upgraded stays upgraded." : {
+    "Whether the Devices page offers to upgrade a version 1 account to device grants. Osaurus doesn't offer it for now. An account that's already upgraded stays upgraded." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ob die Seite „Geräte“ anbietet, ein Konto der Version 1 auf Gerätefreigaben upzugraden. Nightly-Builds bieten es an, Release-Builds noch nicht. Ein bereits upgegradetes Konto bleibt upgegradet."
+            "value" : "Ob die Seite „Geräte“ anbietet, ein Konto der Version 1 auf Gerätefreigaben upzugraden. Osaurus bietet es derzeit nicht an. Ein bereits upgegradetes Konto bleibt upgegradet."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "기기 페이지에서 버전 1 계정을 기기 권한으로 업그레이드하도록 제안할지 여부입니다. 나이틀리 빌드는 제안하고 릴리스 빌드는 아직 제안하지 않습니다. 이미 업그레이드된 계정은 그대로 유지됩니다."
+            "value" : "기기 페이지에서 버전 1 계정을 기기 권한으로 업그레이드하도록 제안할지 여부입니다. 현재 Osaurus는 이를 제안하지 않습니다. 이미 업그레이드된 계정은 그대로 유지됩니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Предлагает ли страница «Устройства» обновить учётную запись версии 1 до разрешений устройств. Ночные сборки предлагают, релизные пока нет. Уже обновлённая учётная запись остаётся обновлённой."
+            "value" : "Предлагает ли страница «Устройства» обновить учётную запись версии 1 до разрешений устройств. Сейчас Osaurus этого не предлагает. Уже обновлённая учётная запись остаётся обновлённой."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "“设备”页面是否提供将版本 1 账户升级为设备授权。Nightly 版本会提供，正式版本暂不提供。已升级的账户保持升级状态。"
+            "value" : "“设备”页面是否提供将版本 1 账户升级为设备授权。Osaurus 目前不提供。已升级的账户保持升级状态。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "「裝置」頁面是否提供將版本 1 帳號升級為裝置授權。Nightly 版本會提供，正式版本暫不提供。已升級的帳號保持升級狀態。"
+            "value" : "「裝置」頁面是否提供將版本 1 帳號升級為裝置授權。Osaurus 目前不提供。已升級的帳號保持升級狀態。"
           }
         }
       }
@@ -63975,6 +64825,12 @@
             "value" : "Zugelassen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受理済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73506,6 +74362,12 @@
             "value" : "Ein anderer Space verwendet diesen Namen bereits."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "その名前は別のスペースで既に使われています。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -74546,6 +75408,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beliebige Reihenfolge"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "任意の順序"
           }
         },
         "ko" : {
@@ -78401,6 +79269,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gefragt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "質問日時"
           }
         },
         "ko" : {
@@ -84959,6 +85833,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hintergrundauftrag"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バックグラウンドジョブ"
           }
         },
         "ko" : {
@@ -99121,6 +100001,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Wähle einen neuen Namen für diesen Space."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このスペースの新しい名前を入力してください。"
           }
         },
         "ko" : {
@@ -113530,6 +114416,12 @@
             "value" : "Unterhaltung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "会話"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -114593,6 +115485,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datei kopieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルをコピー"
           }
         },
         "ko" : {
@@ -118281,6 +119179,12 @@
             "value" : "Spaces konnten nicht aktualisiert werden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースを更新できませんでした"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -119706,6 +120610,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Erstellen und neu starten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作成して再起動"
           }
         },
         "ko" : {
@@ -125570,6 +126480,12 @@
             "value" : "Standard-Space"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "デフォルトのスペース"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -129285,6 +130201,12 @@
             "value" : "Beschreibe das Problem"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "問題を説明"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -130072,6 +130994,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entwickler"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開発者"
           }
         },
         "ko" : {
@@ -136492,6 +137420,12 @@
             "value" : "Älteste wartende Aufgabe verwerfen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最も古い待機中タスクを破棄"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -138285,6 +139219,12 @@
             "value" : "Frühere Änderungen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "以前の変更"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -138882,6 +139822,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datei bearbeiten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを編集"
           }
         },
         "ko" : {
@@ -144656,6 +145602,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Gib einen Namen für den Space ein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースの名前を入力してください。"
           }
         },
         "ko" : {
@@ -168101,6 +169053,12 @@
             "value" : "Helfer gestartet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ヘルパー開始済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -176723,6 +177681,12 @@
             "value" : "Der Reihe nach"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "順番どおり"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -182760,6 +183724,12 @@
             "value" : "Unterbrochen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "中断済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -185210,6 +186180,12 @@
             "value" : "seine gespeicherte Kopie fehlt im Verlauf"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存済みのコピーが履歴にありません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -186287,6 +187263,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur die neueste pro Unterhaltung behalten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "会話ごとに最新のものだけを残す"
           }
         },
         "ko" : {
@@ -189384,6 +190366,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hat diesen Mac verlassen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この Mac を離れた"
           }
         },
         "ko" : {
@@ -195571,6 +196559,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Protokolle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ログ"
           }
         },
         "ko" : {
@@ -214506,6 +215500,12 @@
             "value" : "Neuer Space"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新規スペース"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -223689,6 +224689,12 @@
             "value" : "keine gespeicherte Kopie der früheren Version"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "以前のバージョンの保存済みコピーがありません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -225076,6 +226082,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "keine Textänderungen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テキストの変更なし"
           }
         },
         "ko" : {
@@ -230233,6 +231245,12 @@
             "value" : "Benachrichtigt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通知日時"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -233252,6 +234270,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine nach der anderen pro Unterhaltung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "会話ごとに1つずつ"
           }
         },
         "ko" : {
@@ -241157,40 +242181,6 @@
         }
       }
     },
-    "Osaurus (chat)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Osaurus (Chat)"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Osaurus(채팅)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Osaurus (чат)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Osaurus（聊天）"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Osaurus（聊天）"
-          }
-        }
-      }
-    },
     "Osaurus Agent" : {
       "localizations" : {
         "de" : {
@@ -243663,6 +244653,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Osaurus-Team"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurusチーム"
           }
         },
         "ko" : {
@@ -251843,6 +252839,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Übernommen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "引き受け済み"
           }
         },
         "ko" : {
@@ -267082,6 +268084,12 @@
             "value" : "Fortschritt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "進捗"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -274298,6 +275306,12 @@
             "value" : "Grund"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "理由"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -276594,6 +277608,12 @@
             "value" : "Datei schwärzen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルをマスク"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -277879,6 +278899,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neue Aufgaben ablehnen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいタスクを拒否"
           }
         },
         "ko" : {
@@ -282373,6 +283399,12 @@
             "value" : "Space umbenennen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースの名前を変更"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -285949,6 +286981,12 @@
             "value" : "Request rate"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リクエストレート"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -287094,74 +288132,6 @@
         }
       }
     },
-    "Reread an earlier topic" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Früheres Thema nachgelesen"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "이전 주제 다시 읽음"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Прежняя тема перечитана"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已重读之前的话题"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已重讀先前的話題"
-          }
-        }
-      }
-    },
-    "Rereading an earlier topic" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Liest ein früheres Thema nach"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "이전 주제 다시 읽는 중"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Перечитывает прежнюю тему"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "正在重读之前的话题"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "正在重讀先前的話題"
-          }
-        }
-      }
-    },
     "Rescan" : {
       "comment" : "A button label that triggers a rescan of external models.",
       "isCommentAutoGenerated" : true,
@@ -287781,6 +288751,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Zurücksetzen und neu starten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リセットして再起動"
           }
         },
         "ko" : {
@@ -290591,6 +291567,12 @@
             "value" : "Fortgesetzt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再開済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -291041,6 +292023,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wiederholung geplant"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再試行予定"
           }
         },
         "ko" : {
@@ -292384,6 +293372,12 @@
             "value" : "Eine Änderung zurückgesetzt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更を元に戻し済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -292416,6 +293410,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle Änderungen zurückgesetzt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべての変更を元に戻し済み"
           }
         },
         "ko" : {
@@ -293346,6 +294346,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zurückgerollt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ロールバック済み"
           }
         },
         "ko" : {
@@ -300637,6 +301643,12 @@
             "value" : "Sandbox-Befehl"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスコマンド"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -306278,6 +307290,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suchen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索"
           }
         },
         "ko" : {
@@ -318414,6 +319432,12 @@
             "value" : "Shell-Befehl"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シェルコマンド"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -327496,6 +328520,12 @@
             "value" : "Name des Space"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペース名"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -327606,6 +328636,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Spaces konnten nicht gelesen werden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースを読み込めませんでした"
           }
         },
         "ko" : {
@@ -330231,6 +331267,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gestartet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開始済み"
           }
         },
         "ko" : {
@@ -335878,6 +336920,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Wechseln und neu starten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "切り替えて再起動"
           }
         },
         "ko" : {
@@ -342026,6 +343074,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Dieser Space existiert nicht mehr."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "そのスペースはもう存在しません。"
           }
         },
         "ko" : {
@@ -349655,6 +350709,12 @@
             "value" : "Der Rest dieses Gesprächs"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この会話の残り"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -356800,40 +357860,6 @@
         }
       }
     },
-    "This Mac Was Removed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Mac wurde entfernt"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 Mac이 제거됨"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Этот Mac удалён"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac 已被移除"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac 已被移除"
-          }
-        }
-      }
-    },
     "This Mac was removed from your devices" : {
       "localizations" : {
         "de" : {
@@ -360175,6 +361201,12 @@
             "value" : "Diese Version ist nicht mehr im Verlauf."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このバージョンはもう履歴にありません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -361900,6 +362932,12 @@
             "value" : "Zeit"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "日時"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -362178,6 +363216,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Timer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タイマー"
           }
         },
         "ko" : {
@@ -364124,6 +365168,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tool-Aufruf"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツール呼び出し"
           }
         },
         "ko" : {
@@ -369662,6 +370712,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zurücksetzen rückgängig gemacht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "元に戻しを取り消し済み"
           }
         },
         "ko" : {
@@ -376303,40 +377359,6 @@
         }
       }
     },
-    "Used its notes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Notizen verwendet"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "메모 사용됨"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Заметки использованы"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已使用笔记"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已使用筆記"
-          }
-        }
-      }
-    },
     "Used when a request doesn't specify these. Leave blank to honor the model's own defaults." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -376458,6 +377480,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Benutzer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ユーザー"
           }
         },
         "ko" : {
@@ -377145,40 +378173,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在使用默認值；你保存的文件未被更改。"
-          }
-        }
-      }
-    },
-    "Using its notes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Verwendet die Notizen"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "메모 사용 중"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Использует заметки"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "正在使用笔记"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "正在使用筆記"
           }
         }
       }
@@ -381681,6 +382675,12 @@
             "value" : "Wartet auf das Modell"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルを待機中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -381857,6 +382857,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wartet auf uns"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返信待ち"
           }
         },
         "ko" : {
@@ -389041,6 +390047,12 @@
             "value" : "Wer"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "参加者"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -392681,6 +393693,12 @@
             "value" : "Antwort schreiben"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返信を書く"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -392889,6 +393907,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datei schreiben"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルに書き込み"
           }
         },
         "ko" : {
@@ -400621,6 +401645,12 @@
             "value" : "Alle Berichte"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべてのレポート"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -401111,6 +402141,12 @@
             "value" : "Wähle Bildschirmfotos oder Fotos zum Anhängen aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添付するスクリーンショットまたは写真を選択"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -401463,6 +402499,12 @@
             "value" : "Zum Beispiel 1.4"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "例: 1.4"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -401497,6 +402539,12 @@
             "value" : "Zum Beispiel 18.2"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "例: 18.2"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -401529,6 +402577,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zum Beispiel iPhone 16 Pro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "例: iPhone 16 Pro"
           }
         },
         "zh-Hans" : {
@@ -402137,6 +403191,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Offen und gelöst"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未解決と解決済み"
           }
         },
         "zh-Hans" : {
@@ -410653,40 +411713,6 @@
         }
       }
     },
-    "A Mac that was removed from your devices can't sign out and keep its chats. They stay here to read until you choose Sign Out and Remove Chats." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ein Mac, der aus deinen Geräten entfernt wurde, kann sich nicht abmelden und dabei seine Chats behalten. Sie bleiben hier lesbar, bis du „Abmelden und Chats entfernen“ wählst."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "기기에서 제거된 Mac은 채팅을 유지한 채 로그아웃할 수 없습니다. ‘로그아웃하고 채팅 제거’를 선택할 때까지 채팅을 여기에서 읽을 수 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Mac, удалённый из ваших устройств, не может выйти, сохранив чаты. Они остаются здесь для чтения, пока вы не выберете «Выйти и удалить чаты»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已从你的设备中移除的 Mac 无法在保留聊天的情况下退出登录。在你选择“退出登录并移除聊天”之前，聊天仍可在此阅读。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已從你的裝置中移除的 Mac 無法在保留聊天的情況下登出。在你選擇「登出並移除聊天」之前，聊天仍可在此閱讀。"
-          }
-        }
-      }
-    },
     "Accent" : {
       "localizations" : {
         "de" : {
@@ -410851,74 +411877,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "将指针悬停在行上进行测试"
-          }
-        }
-      }
-    },
-    "Its chats stay here to read, but they no longer sync. To pair this Mac again, choose Sign Out and Remove Chats below, which deletes its copy of them." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Seine Chats bleiben hier lesbar, werden aber nicht mehr synchronisiert. Um diesen Mac wieder zu koppeln, wähle unten „Abmelden und Chats entfernen“. Dabei wird seine Kopie der Chats gelöscht."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "채팅은 여기에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 아래에서 ‘로그아웃하고 채팅 제거’를 선택하세요. 이 Mac의 채팅 사본이 삭제됩니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Его чаты остаются здесь для чтения, но больше не синхронизируются. Чтобы снова подключить этот Mac, выберите ниже «Выйти и удалить чаты». При этом его копия чатов будет удалена."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "其聊天仍可在此阅读，但不再同步。要重新配对此 Mac，请在下方选择“退出登录并移除聊天”，这会删除此 Mac 上的聊天副本。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "其聊天仍可在此閱讀，但不再同步。若要重新配對此 Mac，請在下方選擇「登出並移除聊天」，這會刪除此 Mac 上的聊天副本。"
-          }
-        }
-      }
-    },
-    "Its chats stay here to read, but they no longer sync. To pair this Mac again, sign out in Developer Tools → Sync, which deletes its copy of them." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Seine Chats bleiben hier lesbar, werden aber nicht mehr synchronisiert. Um diesen Mac wieder zu koppeln, melde dich unter Entwicklerwerkzeuge → Sync ab. Dabei wird seine Kopie der Chats gelöscht."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "채팅은 여기에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 개발자 도구 → 동기화에서 로그아웃하세요. 로그아웃하면 이 Mac의 채팅 사본이 삭제됩니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Его чаты остаются здесь для чтения, но больше не синхронизируются. Чтобы снова подключить этот Mac, выйдите в разделе «Инструменты разработчика» → «Синхронизация». При этом его копия чатов будет удалена."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "其聊天仍可在此阅读，但不再同步。要重新配对此 Mac，请在“开发者工具 → 同步”中退出登录，这会删除此 Mac 上的聊天副本。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "其聊天仍可在此閱讀，但不再同步。若要重新配對此 Mac，請在「開發者工具 → 同步」中登出，這會刪除此 Mac 上的聊天副本。"
           }
         }
       }
@@ -411171,40 +412129,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "窗口"
-          }
-        }
-      }
-    },
-    "Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to pair it again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Deine Chats bleiben auf diesem Mac lesbar, werden aber nicht mehr synchronisiert. Unter „Geräte“ steht, wie du ihn wieder koppelst."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "채팅은 이 Mac에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 다시 페어링하는 방법은 ‘기기’에서 확인하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ваши чаты остаются на этом Mac для чтения, но больше не синхронизируются. Как подключить его снова, указано в разделе «Устройства»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "你的聊天仍可在此 Mac 上阅读，但不再同步。打开“设备”查看如何重新配对。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "你的聊天仍可在此 Mac 上閱讀，但不再同步。打開「裝置」查看如何重新配對。"
           }
         }
       }

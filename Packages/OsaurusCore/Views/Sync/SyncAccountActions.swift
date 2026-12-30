@@ -130,26 +130,42 @@ enum SyncAccountActions {
         case newPhrase([String])
     }
 
-    /// Restoring moves this Mac into the phrase's account, so it asks twice.
-    /// `onDone` runs once restored; errors go to `onError`.
+    /// Restoring moves this Mac into the phrase's account, so it asks twice. A signed-out Mac takes only the phrase of
+    /// the account it was in and moves nowhere, so there it asks once, and a toast says what the phrase did.
+    /// `onDone` runs once the phrase was taken; errors go to `onError`.
     static func restore(
         phrase: String, model: SyncStatusModel, onDone: @escaping @MainActor () -> Void,
         onError: @escaping @MainActor (String) -> Void
     ) {
+        let wasRemoved = model.revoked
         guard
-            confirm(
-                L("Restore from this phrase?"),
-                L("This Mac joins the account the phrase belongs to, and its own chats move to that account."),
-                action: L("Restore")
-            )
+            wasRemoved
+                || confirm(
+                    L("Restore from this phrase?"),
+                    L("This Mac joins the account the phrase belongs to, and its own chats move to that account."),
+                    action: L("Restore")
+                )
         else { return }
-        asOwner(L("move this Mac to another sync account")) {
+        asOwner(wasRemoved ? L("bring this Mac back into your sync account") : L("move this Mac to another sync account")) {
             do {
-                try model.recover(phrase: phrase)
+                let result = try model.recover(phrase: phrase)
+                if wasRemoved { announce(result, knowsOtherDevices: model.otherDeviceCount > 0) }
                 onDone()
             } catch {
                 onError(error.syncUserMessage)
             }
+        }
+    }
+
+    static func announce(_ result: SyncWayBack.PhraseResult, knowsOtherDevices: Bool) {
+        switch result {
+        case .restored:
+            ToastManager.shared.success(
+                L("This Mac Is Back"), message: SyncWayBack.backMessage(knowsOtherDevices: knowsOtherDevices))
+        case .stillRemoved:
+            ToastManager.shared.warning(
+                L("Your Account Removed This Mac"),
+                message: L("The phrase can't bring it back. Its chats are still here to read."))
         }
     }
 

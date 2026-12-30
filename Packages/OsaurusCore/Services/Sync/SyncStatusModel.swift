@@ -68,6 +68,8 @@ final class SyncStatusModel: ObservableObject {
     /// been tried on and the user hasn't dismissed (`lockedDatabases()`).
     @Published private(set) var waitingDatabases: [LockedDatabase] = []
     @Published private(set) var revoked = false
+    /// What a signed-out Mac says about coming back; only of use while `revoked`.
+    @Published private(set) var wayBack: SyncWayBack.Stage = .untried
     @Published private(set) var pairing: Pairing = .idle
 
     private static let log = Logger(subsystem: "ai.osaurus", category: "sync.status")
@@ -274,6 +276,7 @@ final class SyncStatusModel: ObservableObject {
                 CrashReportingService.recordSyncStoreProblem(.setAside(count: snapshot.waitingDatabases.count))
             }
             self.revoked = snapshot.devices.contains { $0.isSelf && $0.revoked }
+            if !self.revoked { self.wayBack = .untried }
             self.updateAnywhereHint(now: Date())
         }
     }
@@ -615,7 +618,8 @@ final class SyncStatusModel: ObservableObject {
             try? await Task.sleep(for: Self.joinTimeout)
             guard !Task.isCancelled, let self, self.pairing == .joining else { return }
             self.pairing = .failed(
-                Self.unreachableMessage(mode: self.configuration.networkMode, access: self.localNetwork))
+                Self.unansweredMessage(
+                    removed: self.revoked, mode: self.configuration.networkMode, access: self.localNetwork))
         }
         // Where the other device listens, when its link says: no wait on discovery.
         if let address = PhonePairingLink.peerAddress(payload: payload, hints: PhonePairingLink.hints(from: link)) {
@@ -631,7 +635,8 @@ final class SyncStatusModel: ObservableObject {
             } catch {
                 if self.pairing == .joining {
                     pairingExpiry?.cancel()
-                    self.pairing = .failed(error.syncUserMessage)
+                    let refused = (error as? SyncError)?.code == SyncErrorCode.deviceRevoked
+                    self.pairing = .failed(refused ? SyncWayBack.pairingOtherAccount : error.syncUserMessage)
                 }
             }
         }
@@ -642,6 +647,8 @@ final class SyncStatusModel: ObservableObject {
     /// What the user can do about a pairing the core refused.
     static func pairingFailureMessage(_ reason: String) -> String {
         let reason = reason.lowercased()
+        // This Mac is signed out, and the other device isn't in its account.
+        if reason.contains("this device has been revoked") { return SyncWayBack.pairingOtherAccount }
         if reason.contains("invalid or expired") {
             return L("The code was wrong or has expired. Show a new code on your other device and paste its link again.")
         }
@@ -682,6 +689,13 @@ final class SyncStatusModel: ObservableObject {
         let digits = code.filter(\.isNumber)
         guard digits.count == 6 else { return code }
         return "\(digits.prefix(3)) \(digits.suffix(3))"
+    }
+
+    /// A join that got no answer. On a signed-out Mac the network may not be the reason.
+    static func unansweredMessage(
+        removed: Bool, mode: SyncConfiguration.NetworkMode, access: LocalNetworkAccess.Status = .unknown
+    ) -> String {
+        removed ? SyncWayBack.pairingUnanswered : unreachableMessage(mode: mode, access: access)
     }
 
     static func unreachableMessage(
@@ -786,12 +800,21 @@ final class SyncStatusModel: ObservableObject {
         return try core.recoveryPhrase()
     }
 
-    func recover(phrase: String) throws {
-        guard let core = SyncService.shared.core else { return }
-        let words = phrase.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-        try core.recoverFromPhrase(phrase: words)
+    @discardableResult
+    func recover(phrase: String) throws -> SyncWayBack.PhraseResult {
+        guard let core = SyncService.shared.core else { throw SyncConversationStoreError.notOpen }
+        var result = SyncWayBack.PhraseResult.restored
+        if try core.accountVersion() < 2, try SyncWayBack.isRemoved(core) {
+            result = try SyncWayBack.recover(phrase, core: core)
+            revoked = result == .stillRemoved
+            wayBack = result == .stillRemoved ? .stillRemoved : .untried
+        } else {
+            let words = phrase.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+            try core.recoverFromPhrase(phrase: words)
+        }
         recoveryAvailable = false
         refresh()
+        return result
     }
 
     /// The user has no phrase for the set-aside databases: they stop prompting, and stay where
