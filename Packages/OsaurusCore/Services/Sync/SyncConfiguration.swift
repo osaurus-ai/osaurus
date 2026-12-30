@@ -34,7 +34,7 @@ public struct SyncConfiguration: Codable, Equatable, Sendable {
     /// The user key the link adopted, to tell a later identity change apart.
     public var walletUserKey: String?
     /// Developer Tools → Sync → Account Version 2: whether this Mac offers the
-    /// upgrade to device grants. Nil follows the build (`SyncVersion2.isOffered`).
+    /// upgrade to device grants. Nil is the default, off (`SyncVersion2.isOffered`).
     public var offersAccountVersion2: Bool?
 
     public init(

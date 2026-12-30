@@ -296,7 +296,7 @@ struct SyncAdvancedView: View {
             )
             SettingsPickerRow(
                 title: "Offer Account Version 2",
-                description: "Whether the Devices page offers to upgrade a version 1 account to device grants. Nightly builds offer it and release builds don't yet. An account that's already upgraded stays upgraded.",
+                description: "Whether the Devices page offers to upgrade a version 1 account to device grants. Osaurus doesn't offer it for now. An account that's already upgraded stays upgraded.",
                 anchorId: "settings.sync.accountVersion2",
                 style: .menu,
                 selection: Binding(
@@ -304,7 +304,7 @@ struct SyncAdvancedView: View {
                     set: { model.setOffersAccountVersion2($0.override) }
                 ),
                 options: [
-                    .init(.buildDefault, SyncVersion2.offeredByDefault(appVersion: UpdateChannel.appVersion) ? "Build Default (On)" : "Build Default (Off)"),
+                    .init(.buildDefault, SyncVersion2.offeredByDefault ? "Build Default (On)" : "Build Default (Off)"),
                     .init(.on, "On"),
                     .init(.off, "Off"),
                 ]
