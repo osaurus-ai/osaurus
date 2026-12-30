@@ -2442,6 +2442,22 @@ final class ChatSession: ObservableObject {
         }
     }
 
+    /// Make sure `turnId` has a row to scroll to, however far back it is.
+    /// The thread normally holds only the latest blocks, and a closed topic
+    /// draws none of its turns, so the topic opens.
+    func revealTurn(_ turnId: UUID) {
+        if let topic = homeThread?.folds.first(where: { $0.coveredTurnIDs.contains(turnId) }) {
+            expandedBlocksStore.expand(FoldedTopicRows.blockId(topic))
+        }
+        blockMemoizer.reveal(turnId: turnId)
+        rebuildVisibleBlocks()
+    }
+
+    /// Back at the bottom: drop the older rows a jump brought in.
+    func endTurnReveal() {
+        if blockMemoizer.endReveal() { rebuildVisibleBlocks() }
+    }
+
     private func rebuildVisibleBlocksImpl() {
         let agent = AgentManager.shared.agent(for: agentId ?? Agent.defaultId)
         let localName = agent?.displayName ?? L("Osaurus")
@@ -4773,7 +4789,7 @@ final class ChatSession: ObservableObject {
         turns = restored
         conversationSummary = data.conversationSummary
         validateConversationSummary()
-        blockMemoizer.clear()
+        blockMemoizer.clear(keepingReveal: true)
         cachedContext = nil
         cachedPreviewContext = nil
         rebuildVisibleBlocks()
@@ -13749,8 +13765,7 @@ struct ChatView: View {
         let identity = windowState.effectiveChatIdentity
         let displayName = identity.name
         let lastAssistantTurnId = session.lastAssistantTurnIdForThread
-        let blocks = session.visibleBlocks
-        let minimapMarkers = buildMinimapMarkers(from: blocks)
+        let minimapMarkers = buildMinimapMarkers()
 
         let inlineInsetHeight = agentInlineInsetHeight
 
@@ -13774,7 +13789,10 @@ struct ChatView: View {
                 expandedBlocksStore: session.expandedBlocksStore,
                 scrollPositionStore: session.scrollPositionStore,
                 scrollToBottomTrigger: scrollToBottomTrigger,
-                onScrolledToBottom: { isPinnedToBottom = true },
+                onScrolledToBottom: {
+                    isPinnedToBottom = true
+                    session.endTurnReveal()
+                },
                 onScrolledAwayFromBottom: { isPinnedToBottom = false },
                 onCopy: copyTurnContent,
                 onRegenerate: regenerateTurn,
@@ -13890,6 +13908,7 @@ struct ChatView: View {
                             activeMarkerId: activeMinimapTurnId,
                             availableHeight: proxy.size.height,
                             onSelect: { turnId in
+                                session.revealTurn(turnId)
                                 scrollToTurnId = turnId
                                 scrollToFindOccurrence = nil
                                 scrollToTurnTrigger &+= 1
@@ -14169,16 +14188,17 @@ extension ChatView {
         return nil
     }
 
-    /// Build minimap markers from the current block stream (one per user message)
-    private func buildMinimapMarkers(from blocks: [ContentBlock]) -> [ChatMinimap.Marker] {
-        var markers: [ChatMinimap.Marker] = []
-        markers.reserveCapacity(8)
-        for block in blocks {
-            if case let .userMessage(text, _, _, _, envelope, _) = block.kind {
-                markers.append(ChatMinimap.Marker(id: block.turnId, preview: envelope?.displayText ?? text))
-            }
+    /// Minimap markers, one per user message in the whole conversation. Read
+    /// from the turns, not `visibleBlocks`: that list is windowed, and tighter
+    /// still while a reply streams. The mock thread has no turns, only blocks.
+    private func buildMinimapMarkers() -> [ChatMinimap.Marker] {
+        guard MockChatData.isEnabled else {
+            return ChatMinimap.markers(for: session.turns, sessionSource: session.runtimeSource)
         }
-        return markers
+        return session.visibleBlocks.compactMap { block in
+            guard case let .userMessage(text, _, _, _, envelope, _) = block.kind else { return nil }
+            return ChatMinimap.Marker(id: block.turnId, preview: envelope?.displayText ?? text)
+        }
     }
 
     /// Copy a turn's content to the clipboard. Thinking is left out: the copy
@@ -14486,6 +14506,7 @@ extension ChatView {
     }
 
     private func scrollToFindMatch(_ match: ChatFindMatch) {
+        session.revealTurn(match.turnId)
         scrollToTurnId = match.turnId
         scrollToFindOccurrence = match.occurrence
         scrollToTurnTrigger &+= 1

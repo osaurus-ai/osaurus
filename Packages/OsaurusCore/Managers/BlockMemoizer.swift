@@ -102,6 +102,9 @@ final class BlockMemoizer {
     /// `nonStreamingMaxBlocks`, so older blocks were only memory; the
     /// headroom keeps a turn boundary inside the trimmed range.
     private let cacheMaxBlocks = 600
+    /// A turn the reader jumped to (minimap, find). While set, both caps
+    /// stretch back to it so its row exists to scroll to and stays put.
+    private var revealedTurnId: UUID?
     /// callId → occurrence ordinal of that exact call (name + canonical args)
     /// since the last user message; feeds the "×N" repeat badge. Owned HERE
     /// rather than computed inside `generateBlocks` because the incremental /
@@ -233,7 +236,7 @@ final class BlockMemoizer {
         }
 
         // Update cache state
-        cached = Self.trimmedAtTurnBoundary(blocks, keeping: cacheMaxBlocks)
+        cached = Self.trimmedAtTurnBoundary(blocks, keeping: max(cacheMaxBlocks, revealedSpan(in: blocks)))
         lastCount = count
         lastTurnId = lastId
         lastContentLen = contentLen
@@ -348,7 +351,7 @@ final class BlockMemoizer {
         // when streaming ends the cap widens in one step, prepending older rows
         // above the reader. the table's scroll anchor resolves by block id so
         // that insert doesn't move the reading position.
-        let target = streaming ? streamingMaxBlocks : nonStreamingMaxBlocks
+        let target = max(streaming ? streamingMaxBlocks : nonStreamingMaxBlocks, revealedSpan(in: cached))
         let windowed = cached.count > target ? Array(cached.suffix(target)) : cached
         // Coalesce adjacent tool groups for display. `cached` keeps the original
         // per-turn group blocks (stable ids for incremental regen); the view sees
@@ -365,7 +368,31 @@ final class BlockMemoizer {
             : blocks
     }
 
-    func clear() {
+    /// Blocks from the revealed turn's first one to the end; 0 when nothing
+    /// is revealed or the turn is gone.
+    private func revealedSpan(in blocks: [ContentBlock]) -> Int {
+        guard let revealedTurnId, let first = blocks.firstIndex(where: { $0.turnId == revealedTurnId })
+        else { return 0 }
+        return blocks.count - first
+    }
+
+    /// Widens the window back to `turnId` from the next `blocks(from:...)` on.
+    func reveal(turnId: UUID) {
+        revealedTurnId = turnId
+        // Trimmed out of the cache: an empty cache makes the next call a full rebuild.
+        if !cached.contains(where: { $0.turnId == turnId }) { cached = [] }
+    }
+
+    /// Returns to the normal window. False when nothing was revealed.
+    func endReveal() -> Bool {
+        guard revealedTurnId != nil else { return false }
+        revealedTurnId = nil
+        return true
+    }
+
+    /// `keepingReveal` is for reloading the same conversation under a reader.
+    func clear(keepingReveal: Bool = false) {
+        if !keepingReveal { revealedTurnId = nil }
         cached = []
         cachedGroupHeaderMap = [:]
         lastCount = 0
