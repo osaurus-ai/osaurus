@@ -673,7 +673,12 @@ public final class ChatWindowManager: NSObject, ObservableObject {
 
     /// File ▸ New Tab (⌘T).
     public func newTabInFrontmostWindow() {
-        frontmostOrNewWindowState()?.newTab()
+        frontmostOrNewWindowState()?.openNewTab()
+    }
+
+    /// View ▸ Command Palette (⌘K).
+    public func toggleCommandPaletteInFocusedWindow() {
+        keyChatWindowState?.toggleCommandPalette()
     }
 
     /// File ▸ Reopen Closed Tab (⇧⌘T).
@@ -688,16 +693,19 @@ public final class ChatWindowManager: NSObject, ObservableObject {
 
     /// Edit ▸ Find ▸ Find… (⌘F).
     public func showFindInFocusedWindow() {
+        keyChatWindowState?.dismissCommandPalette()
         keyChatWindowState?.showFindBar()
     }
 
     /// Edit ▸ Find ▸ Find Next (+1) / Find Previous (-1).
     public func stepFindInFocusedWindow(by delta: Int) {
+        keyChatWindowState?.dismissCommandPalette()
         keyChatWindowState?.stepFindMatch(by: delta)
     }
 
     /// Edit ▸ Find ▸ Search Chats (⌥⌘F).
     public func searchChatsInFocusedWindow() {
+        keyChatWindowState?.dismissCommandPalette()
         keyChatWindowState?.focusNavigatorSearch()
     }
 
@@ -721,6 +729,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
 
     /// Chat ▸ Focus Message Field (⌘L).
     public func focusMessageFieldInFocusedWindow() {
+        keyChatWindowState?.dismissCommandPalette()
         keyChatWindowState?.focusComposer()
     }
 
@@ -1965,8 +1974,14 @@ private struct ChatWindowRootView: View {
     var body: some View {
         ChatView(windowState: windowState)
             .id(ObjectIdentifier(windowState.session))
+            // AppKit-backed views would take clicks meant for the palette.
+            .allowsHitTesting(!windowState.isCommandPalettePresented)
             .overlay(alignment: .top) {
                 ChatFullScreenHeaderView(windowState: windowState)
+                    .allowsHitTesting(!windowState.isCommandPalettePresented)
+            }
+            .overlay {
+                CommandPaletteHost(windowState: windowState)
             }
             .clipShape(RoundedRectangle(
                 cornerRadius: windowState.isFullScreen ? 0 : 16, style: .continuous))
@@ -1982,6 +1997,7 @@ private struct ChatWindowRootView: View {
 private struct ChatFullScreenHeaderView: View {
     @Environment(\.theme) private var theme
     @ObservedObject var windowState: ChatWindowState
+    @State private var headerWidth: CGFloat = 0
 
     var body: some View {
         HStack(spacing: theme.space.s0) {
@@ -1991,12 +2007,26 @@ private struct ChatFullScreenHeaderView: View {
                     .allowsHitTesting(false)
             }
             ChatToolbarSidebarView(windowState: windowState)
-            Spacer(minLength: windowState.theme.assignedMetric("component.library.43.gap", fallback: windowState.theme.space.s8))
+                .layoutPriority(1)
+            if windowState.showsTabStrip {
+                ChatTabStripView(
+                    windowState: windowState,
+                    leadingChromeWidth: ChatShellLayout.toolbarLeadingChromeWidth,
+                    trailingChromeWidth: ChatShellLayout.toolbarTrailingChromeWidth,
+                    headerWidth: headerWidth
+                )
+                .frame(maxWidth: .infinity)
+            } else {
+                Spacer(minLength: windowState.theme.assignedMetric("component.library.43.gap", fallback: windowState.theme.space.s8))
+            }
             ChatToolbarTrailingView(windowState: windowState)
+                .layoutPriority(1)
         }
         .padding(windowState.theme.assignedMetric("component.library.43.padding", fallback: windowState.theme.space.s8))
         .frame(height: ChatView.headerHeight(windowState.theme))
         .background(Color.clear)
+        .coordinateSpace(.named(ChatTabStripView.headerSpace))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { headerWidth = $0 }
     }
 }
 
@@ -2092,12 +2122,15 @@ final class ChatPanel: NSPanel {
     }
 
     /// ⌘W (the Close menu item) closes the active TAB, like a browser: the
-    /// agent's last conversation tab is replaced by a blank chat so the
+    /// last conversation tab is replaced by a blank chat so the
     /// window stays up (Osaurus is a menu-bar app, so closing its only
-    /// window reads as quitting). Only a lone blank tab closes the window;
-    /// the other agents' tabs are remembered and come back with the next
-    /// window, and mid-run ones keep executing in the registry.
+    /// window reads as quitting). Only a lone blank tab closes the window.
+    /// With the command palette open, ⌘W closes the palette.
     override func performClose(_ sender: Any?) {
+        if let state = chatWindowState, state.isCommandPalettePresented {
+            state.dismissCommandPalette()
+            return
+        }
         if let state = chatWindowState, state.closeActiveTabIfPossible() {
             return
         }
@@ -2125,14 +2158,35 @@ final class ChatPanel: NSPanel {
             return false
         }
         guard let state = chatWindowState else { return super.performKeyEquivalent(with: event) }
+        if state.isCommandPalettePresented, event.window === self,
+            CommandPaletteController.route(event, in: self, state: state)
+        {
+            return true
+        }
         if handleShortcutBeforeViews(event, state: state) { return true }
         if super.performKeyEquivalent(with: event) { return true }
         return handleShortcutAfterViews(event, state: state)
     }
 
+    /// Plain keys (arrows, Return, Escape) reach the open command palette
+    /// ahead of the views behind it.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, let state = chatWindowState, state.isCommandPalettePresented,
+            CommandPaletteController.route(event, in: self, state: state)
+        {
+            return
+        }
+        super.sendEvent(event)
+    }
+
     private func handleShortcutBeforeViews(_ event: NSEvent, state: ChatWindowState) -> Bool {
         let inWorkflowsLibrary = state.mainSurface == .workflows && state.showsWorkflowLibrary
-        switch AppShortcut.matching(event, among: [.newWorkflow, .showNextTab, .showPreviousTab]) {
+        switch AppShortcut.matching(event, among: [.commandPalette, .newWorkflow, .showNextTab, .showPreviousTab]) {
+        case .commandPalette?:
+            // Ahead of the views, so a text view never takes ⌘K for itself.
+            guard attachedSheet == nil else { return false }
+            if !event.isARepeat { state.toggleCommandPalette() }
+            return true
         case .newWorkflow? where inWorkflowsLibrary:
             withAnimation(state.theme.motion.quick) { state.showNewWorkflow() }
             return true
@@ -2148,8 +2202,8 @@ final class ChatPanel: NSPanel {
     }
 
     private func handleShortcutAfterViews(_ event: NSEvent, state: ChatWindowState) -> Bool {
-        if let index = AppShortcut.tabIndex(for: event, tabCount: state.scopedTabs.count) {
-            state.selectTab(atScopedIndex: index)
+        if let index = AppShortcut.tabIndex(for: event, tabCount: state.stripTabs.count) {
+            state.selectTab(atStripIndex: index)
             return true
         }
         switch AppShortcut.matchingAlias(event, among: [.toggleSidebar, .showNextTab, .showPreviousTab]) {
@@ -2516,6 +2570,7 @@ private struct ChatToolbarTrailingView: View {
 
     var body: some View {
         HStack(spacing: theme.space.s0) {
+            CommandPaletteButton(windowState: windowState)
             if windowState.mainSurface == .chat, windowState.hasContextPanel {
                 HeaderActionButton(
                     icon: "sidebar.right",

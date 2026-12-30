@@ -16,7 +16,7 @@ import Testing
 @MainActor
 struct ChatWindowStateShortcutActionsTests {
 
-    @Test func selectTabAtScopedIndex_picksThatTab_andIgnoresOutOfRange() async throws {
+    @Test func selectTabAtStripIndex_picksThatTab_andIgnoresOutOfRange() async throws {
         try await ChatHistoryTestStorage.run {
             let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
             defer { window.cleanup() }
@@ -26,14 +26,14 @@ struct ChatWindowStateShortcutActionsTests {
             window.newTab()
             // A blank tab is dropped when you leave it.
             window.session.turns.append(ChatTurn(role: .user, content: "third"))
-            let ids = window.scopedTabs.map(\.id)
+            let ids = window.stripTabs.map(\.id)
             #expect(ids.count == 3)
 
-            window.selectTab(atScopedIndex: 0)
+            window.selectTab(atStripIndex: 0)
             #expect(window.activeTabId == ids[0])
-            window.selectTab(atScopedIndex: 2)
+            window.selectTab(atStripIndex: 2)
             #expect(window.activeTabId == ids[2])
-            window.selectTab(atScopedIndex: 5)
+            window.selectTab(atStripIndex: 5)
             #expect(window.activeTabId == ids[2])
         }
     }

@@ -34,7 +34,7 @@ struct AppShortcutCatalogTests {
     }
 
     @Test func globalHotkeysProtectTypingMenusAndTheOtherBinding() throws {
-        for key in ["cmd+w", "cmd+c", "cmd+.", "cmd+shift+]", "cmd+return", "ctrl+tab", "cmd+1"] {
+        for key in ["cmd+w", "cmd+k", "cmd+c", "cmd+.", "cmd+shift+]", "cmd+return", "ctrl+tab", "cmd+1"] {
             let hotkey = try HotkeyText.parse(key).get()
             #expect(!hotkey.canAssign(alongside: nil), "\(key) should be reserved")
         }

@@ -253,6 +253,15 @@ private extension osaurusApp {
     var viewMenuCommands: some Commands {
         CommandGroup(after: .sidebar) {
             Button {
+                Task { @MainActor in ChatWindowManager.shared.toggleCommandPaletteInFocusedWindow() }
+            } label: {
+                MenuLabel(AppShortcut.commandPalette.title, AppMenuSymbol.commandPalette)
+            }
+            .modifier(WindowShortcut(command: .commandPalette))
+
+            Divider()
+
+            Button {
                 Task { @MainActor in
                     ChatWindowManager.shared.toggleSidebarInFocusedWindow()
                 }

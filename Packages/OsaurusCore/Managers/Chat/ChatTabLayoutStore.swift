@@ -22,9 +22,12 @@ struct ChatTabLayoutRecord: Codable, Equatable {
         var workflowID: UUID? = nil
         var runID: UUID? = nil
         var agentId: UUID? = nil
+        /// True when the tab strip showed this tab. Nil in layouts saved
+        /// before the strip returned, and for tabs still kept out of it.
+        var shownInStrip: Bool? = nil
 
         enum CodingKeys: String, CodingKey {
-            case sessionId, lastActivatedAt, workflowID, runID, agentId
+            case sessionId, lastActivatedAt, workflowID, runID, agentId, shownInStrip
         }
     }
 

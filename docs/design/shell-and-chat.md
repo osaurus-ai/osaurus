@@ -18,7 +18,7 @@ The window has one job per column, left to right, plus one floating card:
 | --- | --- | --- |
 | Navigation rail | Destinations: Home, Chat, Workflows; Usage, Insights and Settings at the bottom. Home shows a dot while something needs the person | The app |
 | Sidebar | Chat: the Orchestrator, Pinned chats, Agents, each agent's chats, agents on other Macs, workspace agents, agents shared with you. Workflows: search, Home, Pinned, All workflows, Drafts, Workspaces, New workflow, Osaurus Store. Home has none | The destination on screen |
-| Content | Chat: the conversation (title strip, thread, notices, composer). Workflows: the page picked in its sidebar. Home: what needs the person, what workflows did, and what is new | The chat or page on screen |
+| Content | Chat: the conversation (tab strip, thread, notices, composer). Workflows: the page picked in its sidebar. Home: what needs the person, what workflows did, and what is new | The chat or page on screen |
 | Context panel (floating card) | File Changes for the chat on screen, only once it has some | The chat on screen |
 
 Rules that follow from this:
@@ -180,11 +180,9 @@ Rules that follow from this:
 - Search in the sidebar finds agents by name and chats by title. While a query
   is active, each agent opens on its matching chats and the Agents section's
   fold is ignored.
-- The chat's title is always on screen, centered in the content column's
-  title strip, with the agent name beside it in the quieter style. On the
-  All chats page, as on Insights and Settings, the strip stays window
-  material with no title; the page's own heading names it. On the
-  All chats page the strip stays and reads "All chats", with no agent.
+- The chat's title is always on screen in the active tab of the tab strip
+  (see Tabs). On the All chats page the strip stays with no tab selected;
+  the page's own heading names it. Other destinations keep the strip empty.
 
 ## Breakpoints
 
@@ -244,13 +242,16 @@ blocks (Todo / Done) and prompt cards share one column:
 
 ## Titlebar strip and toolbar
 
-- The toolbar has three items: the sidebar toggle (leading), a flexible
-  space, and one trailing item holding Inbox (only while something waits)
-  and the context panel toggle (only while the chat has file changes).
+- The toolbar has three parts: the sidebar toggle (leading), the tab strip
+  on Chat (empty space elsewhere), and one trailing group holding the
+  search button, the context panel toggle (only while the chat has file
+  changes) and Help.
   Find has no toolbar button; it opens with
   ⌘F (Edit ▸ Find, with ⌘G / ⇧⌘G stepping matches). The context panel
-  toggle is also View ▸ Toggle Context Panel (⌃⌘I). Every toolbar button is a
-  `HeaderActionButton`: same size, same hover, same active state.
+  toggle is also View ▸ Toggle Context Panel (⌃⌘I). Every icon button is a
+  `HeaderActionButton`: same size, same hover, same active state. The
+  search button (`CommandPaletteButton`) is a quiet "Search ⌘K" pill, and
+  a plain magnifier `HeaderActionButton` in compact windows.
 - The context toggle mirrors the sidebar toggle. It reads active while the
   panel is open and carries the changed-files badge while it is closed (local
   chats only).
@@ -259,12 +260,82 @@ blocks (Todo / Done) and prompt cards share one column:
   (`ChatPanel.alignTrafficLightsWithHeader`). AppKit lays the titlebar out
   again on resize, key changes, screen changes and full-screen exit, and
   each re-applies the alignment.
-- The title is centered over the content column. Both sides keep the larger
-  of two clearances: the leading window chrome (124 points from the window's
-  leading edge) when no sidebar pushes the column right, and the trailing
-  toolbar buttons (96 points). Equal
-  insets keep it centered; a long title truncates. The strip is not
-  hit-testable, so it still drags the window.
+- The tab strip starts at the content column's leading edge (rail plus
+  docked sidebar) and stops before a docked context column, never under
+  the toolbar buttons. Empty space in the strip drags the window. While
+  the pointer is over two or more tabs the window is held still
+  (`TabStripWindowHoldView`), so a drag there reorders tabs.
+
+## Tabs
+
+`ChatTabStripView` draws the window's tabs (`ChatWindowState.stripTabs`);
+`ChatTabStripLayout` holds their sizing and ordering rules. Tabs are
+remembered across launches by `ChatTabLayoutStore`.
+
+- One strip holds the chats the person opened in the window, whichever
+  agent they are with. Workflow, Architect and New Agent tabs stay out of
+  it, and a New Agent chat shows no strip.
+- Tabs the person never opened as tabs stay out until opened
+  (`ChatTab.isHiddenFromStrip`): background runs attached on their own
+  (automations, API, channels, delegations, runs retained across relaunch)
+  and tabs remembered from before the strip returned, which piled up
+  unseen. They remain in the sidebar and the command palette. Opening one
+  adds it to the strip, and `shownInStrip` in the saved layout remembers
+  that. Tab shortcuts, Close Other Tabs and closing the last tab skip
+  hidden tabs.
+- Tabs sit from the leading edge at equal widths, at most 240 points. They
+  shrink together as more open; below 112 the extra tabs fold into an
+  overflow menu, and the active tab always stays visible.
+- A tab shows the agent's avatar in its own color, the title, and a × at
+  the trailing edge. Inactive tabs are flat, with hairlines between them.
+  The active tab is a `surface.selected` pill and, from
+  200 points wide, names its agent after the title, set off by a middle
+  dot, when both fit whole. Otherwise the title has the room and
+  truncates; the tooltip always names the agent. The × shows on the
+  active tab while others are open, and on hover.
+- + follows the last tab. Clicking a tab switches to it, dragging reorders
+  it, and right-clicking opens the chat's actions plus Close Tab and Close
+  Other Tabs. A chat row's menu in the sidebar and on All chats offers
+  Open in New Tab.
+- Closing the active tab hands over to the tab after it, else the one
+  before. Closing the last conversation leaves a blank chat. A closed chat
+  stays in history, and work in flight continues in the background.
+- ⌘T opens, ⌘W closes, ⇧⌘T reopens, ⌃⇥ / ⌃⇧⇥ (or ⇧⌘] / ⇧⌘[) cycle, and
+  ⌘1…⌘8 pick a tab and ⌘9 the last, all in strip order.
+
+## Command palette
+
+⌘K (View ▸ Command Palette) or the search button opens the palette over
+any destination of the window. `CommandPaletteModel` ranks and groups,
+`CommandPaletteController` holds state and keys, `CommandPaletteView`
+draws it, and `ChatWindowState+CommandPalette` runs each pick through the
+calls the sidebar, rail and menus use.
+
+- A card up to 600 points wide on `settingsChrome(.overlay)` over
+  `theme.scrim`: search field, grouped results up to 400 points tall, and a
+  footer with the keys. Only the highlighted row has a surface
+  (`settingsChrome(.selected)`).
+- Before typing: the other open tabs, most recent first (so ⌘K then Return
+  goes back to the previous chat), recent chats, and suggested commands.
+- Typing ranks chats by title, then agent name, ignoring case, accents and
+  word order and accepting initials and short abbreviations. Ties go to
+  open, then pinned, then newest chats. Commands (navigation, tab and view
+  actions, a new chat with each agent) lead only when they match better.
+  Chats whose messages match follow the title matches, ahead of commands
+  (at most four there). Commands stay ahead of message matches only when
+  they lead and the query names one: each word starts a word of its title,
+  or the query is one of its keywords. When only loosely matched commands
+  lead, Return waits for the message search, so its result doesn't depend
+  on timing. Last is
+  `Search messages for "<query>"`, which opens All chats. Archived chats
+  are left out.
+- Picking a chat switches to its tab, or opens it in a new tab (reusing an
+  untouched one), from any destination.
+- ↑ / ↓, Tab / ⇧Tab, ⌃N / ⌃P and Page Up / Page Down move the highlight
+  and stop at the ends. Return opens. Escape, ⌘K, ⌘W or a click outside
+  dismisses and gives focus back. These keys and typing stay in the
+  palette, and an input method keeps them while composing. The palette
+  does not open over a dialog and closes when one appears.
 
 ## Chat surface components
 

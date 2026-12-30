@@ -39,11 +39,14 @@ struct IMEAwareTextField: NSViewRepresentable {
     /// Each change takes keyboard focus. The value the field is created
     /// with does not, so a counter can outlive the field.
     var focusRequest: Int = 0
+    /// Lets an owner find the field in its window to focus it.
+    var identifier: NSUserInterfaceItemIdentifier? = nil
 
     func makeNSView(context: Context) -> IMETrackingTextView {
         context.coordinator.lastFocusRequest = focusRequest
         let textView = IMETrackingTextView()
         textView.focusOnAppear = focusOnAppear
+        textView.identifier = identifier
         textView.joinsKeyLoop = joinsKeyLoop
         textView.delegate = context.coordinator
         textView.drawsBackground = false

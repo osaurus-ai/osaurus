@@ -872,6 +872,8 @@ Write plugin scripts beside `plugin.json` before registration; the registrar pac
 
 - Automatic session persistence
 - Session history with sidebar navigation
+- **Tabs** — a tab strip in the title bar holds the chats opened in the window across agents, leaving out background runs until opened; **Open in New Tab** in a chat's menu, drag to reorder, and tabs come back after relaunch
+- **Command palette** — **⌘K** searches chats by title, agent and message text, runs commands, and switches to the chosen chat from anywhere in the window
 - Per-session model selection
 - Context token estimation display
 - Auto-generated titles from first message
@@ -881,6 +883,8 @@ Write plugin scripts beside `plugin.json` before registration; the registrar pac
 
 **Keyboard navigation and cancellation**
 
+- **⌘K** opens the command palette. Type to filter, **↑/↓** to move, **Return** to open, and **Escape** to dismiss. **⌘K** then **Return** goes back to the previous tab.
+- **⌘T** opens a tab, **⌘W** closes it, **⇧⌘T** reopens it, **⌃⇥ / ⌃⇧⇥** cycle tabs, and **⌘1–⌘9** pick one.
 - **Escape** cancels one interaction in the active window. For example, if Find is open while a reply streams, the first press dismisses Find and the next stops the reply. With nothing to cancel, the chat stays open and the draft stays intact.
 - **⌘.** (Command-period) stops the visible chat or workflow run. **⌘[** goes back and **⌘W** closes a tab or window. Closing does not guarantee that work stops.
 - **⌘L** focuses the message field. **Shift-Tab** moves to the last visible follow-up suggestion. Use **↑/↓** to choose a question and **Return** or **Space** to append it to the draft. Clicking a suggestion also inserts it without sending. **⌘Z** undoes the insertion; a separate **Return** in the message field sends it.
