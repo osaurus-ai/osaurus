@@ -196,6 +196,9 @@ final class ChatSession: ObservableObject {
         let turnRevision: UInt64
         let outputTokens: Int
         let conversationTokens: Int
+        /// What stands in the context for folded topics, and what those hold.
+        let topicTokens: Int
+        let filedTokens: Int
     }
     private var transcriptRevision: UInt64 = 0
     private var cachedTranscriptTokenTotals: TranscriptTokenTotals?
@@ -207,30 +210,43 @@ final class ChatSession: ObservableObject {
 
     /// Output and conversation (non-output) token estimates for the turns
     /// the model will actually see on the next send. O(1) on cache hit.
-    private func transcriptTokenTotals() -> (outputTokens: Int, conversationTokens: Int) {
+    private func transcriptTokenTotals() -> TranscriptTokenTotals {
         let turnRevision = ChatTurn.tokenEstimateRevision
         if let cached = cachedTranscriptTokenTotals,
             cached.sessionRevision == transcriptRevision,
             cached.turnRevision == turnRevision
         {
-            return (cached.outputTokens, cached.conversationTokens)
+            return cached
         }
         // With an LLM compaction summary, the model sees the summary message
         // instead of the covered turns.
-        let coveredIds = summaryCoveredTurnIds
+        // In agent mode it sees a stub in place of each folded topic.
+        let folds = homeThread?.conversation.state
+        let coveredIds = folds.map { Set($0.folds.flatMap(\.coveredTurnIDs)) } ?? summaryCoveredTurnIds
         let modelVisibleTurns =
             coveredIds.isEmpty ? turns : turns.filter { !coveredIds.contains($0.id) }
         let outputTokens = ContextBudgetManager.estimateOutputTokens(for: modelVisibleTurns)
-        let conversationTokens =
+        var conversationTokens =
             ContextBudgetManager.estimateTokens(for: modelVisibleTurns) - outputTokens
-        cachedTranscriptTokenTotals = TranscriptTokenTotals(
+        for result in folds?.resultFolds ?? [] {
+            guard let turn = modelVisibleTurns.first(where: { $0.id == result.turnID }) else { continue }
+            conversationTokens += ContextBudgetManager.estimateTokens(for: result.stub)
+                - ContextBudgetManager.estimateTokens(for: turn.content)
+        }
+        let totals = TranscriptTokenTotals(
             sessionRevision: transcriptRevision,
             turnRevision: turnRevision,
             outputTokens: outputTokens,
-            conversationTokens: conversationTokens
+            conversationTokens: max(0, conversationTokens),
+            topicTokens: folds?.folds.reduce(0) { $0 + ContextBudgetManager.estimateTokens(for: $1.stub) } ?? 0,
+            filedTokens: folds == nil ? 0 : ContextBudgetManager.estimateTokens(for: turns.filter { coveredIds.contains($0.id) })
         )
-        return (outputTokens, conversationTokens)
+        cachedTranscriptTokenTotals = totals
+        return totals
     }
+
+    /// Tokens of the messages that are in topics, which the context leaves out.
+    var filedTokens: Int { transcriptTokenTotals().filedTokens }
     private var _cachedRouterCacheStats: (cachedInputTokens: Int, inputTokens: Int) = (0, 0)
 
     /// The model's OUTPUT for the in-flight run is complete (vmlx emitted its
@@ -2758,14 +2774,18 @@ final class ChatSession: ObservableObject {
                 ContextBudgetManager.estimateTokens(for: $0.contextMessageText)
             } ?? 0
 
-        let (outputTokens, conversationTokens) = transcriptTokenTotals()
+        let totals = transcriptTokenTotals()
+        let (outputTokens, conversationTokens) = (totals.outputTokens, totals.conversationTokens)
         var inputTokens = 0
         if !input.isEmpty { inputTokens += ContextBudgetManager.estimateTokens(for: input) }
         for attachment in pendingAttachments { inputTokens += attachment.estimatedTokens }
 
         func addingSummaryRow(_ breakdown: ContextBreakdown) -> ContextBreakdown {
-            guard summaryTokens > 0 else { return breakdown }
             var bd = breakdown
+            if totals.topicTokens > 0 {
+                bd.setTokens(for: "topics", in: \.messages, tokens: totals.topicTokens, label: L("Topics"), tint: .teal)
+            }
+            guard summaryTokens > 0 else { return bd }
             bd.setTokens(
                 for: "summary",
                 in: \.messages,
@@ -3969,7 +3989,7 @@ final class ChatSession: ObservableObject {
     /// free context early (before the auto threshold) can, and hiding the
     /// button until ~70% read as "compaction doesn't exist".
     var canManuallyCompactConversation: Bool {
-        hasCompactableConversation
+        !isHomeConversation && hasCompactableConversation
     }
 
     /// The model the next compaction run will use (configured compaction
@@ -4024,6 +4044,7 @@ final class ChatSession: ObservableObject {
                 .merge(
                     with: expandedBlocksStore.$expandedIds.map { $0.filter { $0.hasPrefix("topic-") } }
                         .removeDuplicates().map { _ in })
+                .handleEvents(receiveOutput: { [weak self] in self?.cachedTranscriptTokenTotals = nil })
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] in
                     self?.rebuildVisibleBlocks()
@@ -4324,6 +4345,8 @@ final class ChatSession: ObservableObject {
     }
 
     private func beginCompaction(resumeSend: Bool, showDialogWhileRunning: Bool) {
+        // It folds into topics instead, and never does both.
+        guard !isHomeConversation else { return }
         validateConversationSummary()
         resumeSendAfterCompaction = resumeSend
         guard effectiveCompactionModelIdentifier != nil else {
@@ -4339,7 +4362,7 @@ final class ChatSession: ObservableObject {
     }
 
     private func runCompaction() {
-        guard !isStreaming, !compactionState.isRunning else { return }
+        guard !isStreaming, !compactionState.isRunning, !isHomeConversation else { return }
         compactionTask?.cancel()
         let turnsSnapshot = turns
         let existing = conversationSummary
@@ -12693,6 +12716,7 @@ struct ChatView: View {
                                     onCompactConversation: {
                                         observedSession.requestManualCompaction()
                                     },
+                                    startFresh: StartFresh(windowState),
                                     warmupController: observedSession.warmupController,
                                     folderState: observedSession.folderState,
                                     placeholderIdeas: composerPlaceholderIdeas,

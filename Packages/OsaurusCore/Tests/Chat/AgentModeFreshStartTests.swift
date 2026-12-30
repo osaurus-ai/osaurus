@@ -188,4 +188,51 @@ struct AgentModeFreshStartTests {
             #expect(session.turns.first?.injectedContextPrefix == "[Current Time]\nNoon\n[/Current Time]\n\n")
         }
     }
+
+    // MARK: In place of compaction
+
+    private let long = String(repeating: "A long line about nothing in particular. ", count: 60)
+
+    @Test func agentModeOffersStartFreshAndNeverCompacts() async throws {
+        try await AgentModeChat.run { window in
+            let session = window.session
+            #expect(StartFresh(window)?.isAvailable == false, "nothing to file yet")
+            let engine = ScriptedChatEngine()
+            try await AgentModeChat.send(["First. " + long], to: session, engine: engine)
+            #expect(StartFresh(window)?.isAvailable == true, "from the first message on")
+            try await AgentModeChat.send(["Second. " + long, "Third. " + long, "Fourth. " + long], to: session, engine: engine)
+            #expect(session.hasCompactableConversation && !session.canManuallyCompactConversation)
+            session.requestManualCompaction()
+            session.retryCompaction()
+            #expect(session.compactionState == .idle && !session.showCompactionDialog && session.conversationSummary == nil)
+
+            // The numbers follow what is sent.
+            @MainActor func tokens(_ id: String) -> Int { session.estimatedContextBreakdown.messages.first { $0.id == id }?.tokens ?? 0 }
+            let before = tokens("conversation")
+            #expect(before > 2000 && tokens("topics") == 0 && StartFresh(window)?.filedTokens == 0)
+            let offer = try #require(StartFresh(window))
+            offer.save()
+            #expect(tokens("conversation") == 0 && tokens("output") == 0)
+            #expect((1 ..< 200).contains(tokens("topics")))
+            #expect((StartFresh(window)?.filedTokens ?? 0) >= before && StartFresh(window)?.isAvailable == false)
+
+            let command = try #require(SlashCommand.builtIns.first { $0.name == "compact" })
+            #expect(command.savingTopic.description != command.description && command.savingTopic.id == command.id)
+            #expect(SlashCommand.builtIns.filter { $0.savingTopic != $0 } == [command])
+        }
+    }
+
+    @Test func routerModeKeepsCompaction() async throws {
+        try await AgentModeChat.run(.router) { window in
+            let session = window.session
+            let engine = ScriptedChatEngine()
+            try await AgentModeChat.send(["First.", "Second.", "Third.", "Fourth."].map { $0 + " " + long }, to: session, engine: engine)
+            #expect(StartFresh(window) == nil)
+            #expect(session.hasCompactableConversation && session.canManuallyCompactConversation)
+            #expect(session.filedTokens == 0)
+            #expect(!session.estimatedContextBreakdown.messages.contains { $0.id == "topics" })
+            session.requestManualCompaction()
+            #expect(session.compactionState != .idle, "it runs, or says why it can't")
+        }
+    }
 }

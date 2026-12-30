@@ -318,6 +318,34 @@
         }
       }
     },
+    "Discard…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwerfen …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폐기…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "丢弃…"
+          }
+        }
+      }
+    },
     "Every message since your last fresh start goes, with the topics made from them and what memory and the notes learned from them. This cannot be undone." : {
       "localizations" : {
         "de" : {
@@ -342,6 +370,90 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自上次重新开始以来的所有消息都会被移除，包括由它们生成的主题，以及记忆和笔记从中学到的内容。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "Everything is in a topic already." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles ist bereits in einem Thema."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 내용이 이미 주제에 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё уже сохранено в темах."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有内容都已在主题中。"
+          }
+        }
+      }
+    },
+    "Files these messages as one topic and clears the context. The chat keeps them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legt diese Nachrichten als ein Thema ab und leert den Kontext. Im Chat bleiben sie erhalten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 메시지를 하나의 주제로 정리하고 컨텍스트를 비웁니다. 채팅에는 그대로 남습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохраняет эти сообщения как одну тему и очищает контекст. В чате они останутся."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将这些消息归为一个主题并清空上下文。聊天中仍会保留它们。"
+          }
+        }
+      }
+    },
+    "In topics, not in context" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Themen, nicht im Kontext"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제에 보관됨(컨텍스트 제외)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В темах, вне контекста"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在主题中，不在上下文内"
           }
         }
       }
@@ -448,6 +560,34 @@
     "Proxy" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
     },
+    "Removes these messages from the chat and from memory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernt diese Nachrichten aus dem Chat und dem Gedächtnis."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅과 메모리에서 이 메시지를 삭제합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удаляет эти сообщения из чата и памяти."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从聊天和记忆中移除这些消息。"
+          }
+        }
+      }
+    },
     "Rename Topic" : {
       "localizations" : {
         "de" : {
@@ -478,6 +618,90 @@
     },
     "Sampling" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Save as topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Thema speichern"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제로 저장"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить как тему"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存为主题"
+          }
+        }
+      }
+    },
+    "Save as Topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Thema speichern"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제로 저장"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить как тему"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存为主题"
+          }
+        }
+      }
+    },
+    "Save this part as a topic and start fresh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Teil als Thema speichern und neu beginnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 부분을 주제로 저장하고 새로 시작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить эту часть как тему и начать заново"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将这部分保存为主题并重新开始"
+          }
+        }
+      }
     },
     "Saved topic" : {
       "localizations" : {
@@ -546,6 +770,34 @@
     },
     "Speculative" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Start fresh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu beginnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로 시작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать заново"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新开始"
+          }
+        }
+      }
     },
     "The messages are gone from the chat, but memory, the notes, or the configuration history may still hold parts of them." : {
       "localizations" : {

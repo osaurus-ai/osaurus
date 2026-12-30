@@ -45,6 +45,28 @@ enum RemovalNotice {
     }
 }
 
+/// What the context popover and /compact offer in agent mode, in place of
+/// compaction. Nil on every other chat.
+@MainActor
+struct StartFresh {
+    /// Something came after the last fresh start, and no reply is running.
+    let isAvailable: Bool
+    /// Tokens of the messages that are in topics.
+    let filedTokens: Int
+    let save: () -> Void
+    /// Asks first.
+    let discard: () -> Void
+
+    init?(_ window: ChatWindowState) {
+        let session = window.session
+        guard window.isOnHomeConversation else { return nil }
+        isAvailable = session.canStartFresh
+        filedTokens = session.filedTokens
+        save = { session.saveAsTopic() }
+        discard = { TopicActions(window)?.requestDiscard() }
+    }
+}
+
 @MainActor
 private final class DeleteTopicOptions: ObservableObject {
     @Published var forgets = false

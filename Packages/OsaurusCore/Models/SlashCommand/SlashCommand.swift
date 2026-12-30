@@ -39,6 +39,16 @@ public struct SlashCommand: Identifiable, Codable, Sendable, Equatable {
     /// built-ins. Used for bulk uninstall.
     public var pluginId: String?
 
+    /// The built-in /compact as agent mode lists it: there it files what isn't
+    /// in a topic yet.
+    var savingTopic: SlashCommand {
+        guard isBuiltIn, name == "compact" else { return self }
+        var command = self
+        command.description = L("Save this part as a topic and start fresh")
+        command.icon = "tray.and.arrow.down"
+        return command
+    }
+
     public init(
         id: UUID = UUID(),
         name: String,
