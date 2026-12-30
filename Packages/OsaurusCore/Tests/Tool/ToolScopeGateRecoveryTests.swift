@@ -442,7 +442,7 @@ struct ToolScopeGateRecoveryTests {
             #expect(parsed?["ok"] as? Bool == false, "registered=\(registered)")
             #expect(parsed?["retryable"] as? Bool == false, "registered=\(registered)")
             let message = parsed?["message"] as? String ?? ""
-            #expect(message.contains("Folder chip"), "registered=\(registered)")
+            #expect(message.contains("Add folder"), "registered=\(registered)")
             #expect(!message.contains("share_artifact"), "registered=\(registered): not in this scope")
             #expect(
                 !message.contains("Call capabilities"),
@@ -485,7 +485,7 @@ struct ToolScopeGateRecoveryTests {
             #expect(message.contains("run_workflow"), "\(name): \(message)")
             #expect(message.contains("\"Files\""), "\(name): \(message)")
             #expect(!message.contains("share_artifact"), "\(name): \(message)")
-            #expect(!message.contains("Folder chip"), "\(name): \(message)")
+            #expect(!message.contains("Add folder"), "\(name): \(message)")
         }
     }
 
@@ -526,7 +526,7 @@ struct ToolScopeGateRecoveryTests {
                 )
             }
             #expect(ToolEnvelope.isError(result), "registered=\(registered)")
-            #expect(result.contains("Folder chip"), "registered=\(registered)")
+            #expect(result.contains("Add folder"), "registered=\(registered)")
             #expect(result.contains("share_artifact"), "registered=\(registered)")
             #expect(!result.contains("callable NOW"), "registered=\(registered)")
         }
@@ -573,7 +573,7 @@ struct ToolScopeGateRecoveryTests {
                 #expect(parsed?["kind"] as? String == "rejected", "\(name)")
                 let message = parsed?["message"] as? String ?? ""
                 #expect(message.contains("read only"), "\(name): \(message)")
-                #expect(!message.contains("Folder chip"), "\(name): \(message)")
+                #expect(!message.contains("Add folder"), "\(name): \(message)")
                 #expect(!message.contains("share_artifact"), "\(name): \(message)")
             }
             #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("test.txt").path))
@@ -590,7 +590,7 @@ struct ToolScopeGateRecoveryTests {
             }
             #expect(ToolEnvelope.isError(result), "\(result)")
             #expect(result.contains("read only"), "\(result)")
-            #expect(!result.contains("Folder chip"), "\(result)")
+            #expect(!result.contains("Add folder"), "\(result)")
             #expect(!result.contains("callable NOW"), "\(result)")
         }
     }
@@ -612,7 +612,7 @@ struct ToolScopeGateRecoveryTests {
                 }
                 #expect(!ToolEnvelope.isError(result), "\(name): \(result)")
                 #expect(result.contains("already loaded and callable"), "\(name): \(result)")
-                #expect(!result.contains("Folder chip"), "\(name): \(result)")
+                #expect(!result.contains("Add folder"), "\(name): \(result)")
                 #expect(!result.contains("share_artifact"), "\(name): \(result)")
             }
         }

@@ -1706,7 +1706,7 @@ struct BuiltinSandboxToolsTests {
         let payload = try failurePayload(output)
         #expect(payload["kind"] as? String == "invalid_args")
         let message = payload["message"] as? String ?? ""
-        #expect(message.contains("Folder chip"))
+        #expect(message.contains("Add folder"))
         #expect(!message.contains("file_read"))
 
         // The read must NOT have run against the sandbox.

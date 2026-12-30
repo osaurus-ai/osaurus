@@ -19,7 +19,7 @@ struct HostPathRedirectTests {
     @Test func macPathSaysNoToolHereCanReachIt() {
         let hint = hostPathRedirectHint(path: "/Users/tpae/Desktop")
         #expect(hint?.contains("path on the user's Mac") == true)
-        #expect(hint?.contains("Folder chip") == true)
+        #expect(hint?.contains("Add folder") == true)
         #expect(hint?.contains("file_read") == false)
         #expect(hint?.contains("file_search") == false)
     }
@@ -51,7 +51,7 @@ struct HostPathRedirectTests {
             Issue.record("expected a rejection for a host path")
             return
         }
-        #expect(envelope.contains("Folder chip"))
+        #expect(envelope.contains("Add folder"))
         #expect(!envelope.contains("cp -r"))
     }
 
