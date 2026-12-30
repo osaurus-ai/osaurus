@@ -8,8 +8,10 @@ In agent mode the Orchestrator does the work itself, in one continuous conversat
 
 Settings… (⌘,) → Agents → Orchestrator → Mode → **Agent Mode**.
 
+Once you have turned it on there, you can switch between the two modes without opening Settings: use the mode menu next to the model picker in the composer, or **Switch to Router Mode** and **Switch to Agent Mode** in the ⋯ menu of the Orchestrator's row in the sidebar.
+
 - Each mode keeps its own conversations. Turning the flag on shows the agent mode conversation, and turning it off brings your chats back exactly as you left them. Nothing is merged, imported, or deleted.
-- The flag cannot be changed while a reply or a background task is running, or while a question from the Orchestrator is waiting for your answer.
+- The mode cannot be changed while a reply or a background task is running, or while a question from the Orchestrator is waiting for your answer.
 - Agent mode depends on a model that chooses and calls tools reliably. It has been tested with a 27B-class cloud model only, not with local or smaller models.
 
 ## How the two modes differ
@@ -20,13 +22,14 @@ Settings… (⌘,) → Agents → Orchestrator → Mode → **Agent Mode**.
 | Conversations | Separate chats that you start and manage | One conversation that folds into topics |
 | Osaurus settings | Handed to the Configurator | Read and changed by the Orchestrator, with your approval |
 | Installed capabilities | Reached through agents and workflows | Reached directly, through one tool |
-| Sidebar | Chats, projects, agents | Topics, and agents once they exist |
+| Sidebar | The Orchestrator with its chats, projects, agents | The Orchestrator with its topics, and agents once they exist |
 
 ## One conversation, folded into topics
 
 The Orchestrator has one conversation in agent mode, so there is no New Chat. You keep talking, and the conversation organises itself. When you want a clean slate, use [Start fresh](#start-fresh).
 
-- **Folding.** When the conversation nears its budget, older exchanges are grouped by topic and folded. Each topic becomes one row in the conversation and one entry in the sidebar.
+- **Folding.** When the conversation nears its budget, older exchanges are grouped by topic and folded. Each topic becomes one row in the conversation and one entry under the Orchestrator in the sidebar.
+- **Open and close.** Click a topic, in the conversation or in the sidebar, to open it, and click it again to close it. An open topic also ends with **Close topic**. **Current chat** in the sidebar goes to the newest message.
 - **Folding deletes nothing.** A fold keeps the original messages. Open a topic to read them. Messages go only when you choose Discard or Delete Topic.
 - **The Orchestrator can look inside.** It sees a short summary of recently folded topics, only the title of older ones, and nothing of the oldest. With `read_fold` it can search and read the original messages of all of them when a question needs a detail.
 - **Folding stays out of your way.** Folds are prepared in the background, and applied while you are away or when you send your next message. Sending a message stops the preparation, and it goes on after the reply. You wait for a fold only if the budget is completely full.
@@ -35,7 +38,7 @@ The Orchestrator has one conversation in agent mode, so there is no New Chat. Yo
 
 ## Start fresh
 
-Start fresh acts on everything that came after your last fresh start and is not in a topic yet. It is in the context window popover, which opens from the usage ring in the composer, and takes the place of Compact conversation there. It is available from your first message on, but not while a reply is running. Conversations from before this feature count their existing topics as filed.
+Start fresh acts on everything that came after your last fresh start and is not in a topic yet. It is at the top of the context window popover, which opens from the usage ring in the composer, and takes the place of Compact conversation there. It is available from your first message on, but not while a reply is running. Conversations from before this feature count their existing topics as filed.
 
 ### Save as topic
 

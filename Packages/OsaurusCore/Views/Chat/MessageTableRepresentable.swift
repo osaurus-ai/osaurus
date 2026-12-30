@@ -1107,6 +1107,13 @@ extension MessageTableRepresentable {
             else { return }
             let blockId = blockIds[row]
             let expanding = expandedIds.contains(id)
+            if !expanding, let block = blockLookup[blockId], case .foldedTopic = block.kind, !isRowVisible(row) {
+                // Closed from its end: back to its row, once its turns have
+                // left the transcript.
+                DispatchQueue.main.async {
+                    DispatchQueue.main.async { [weak self] in self?.scrollToTurn(block.turnId) }
+                }
+            }
 
             // The clicked header stays where it is while the row animates;
             // the disclosure reports each frame's height through the cell.
@@ -2113,10 +2120,24 @@ extension MessageTableRepresentable {
             let userBlockId = "usermsg-\(turnId.uuidString)"
             let headerBlockId = "header-\(turnId.uuidString)"
             let row =
-                rowIndexByBlockId[userBlockId]
+                topicRow(startingAt: turnId)
+                ?? rowIndexByBlockId[userBlockId]
                 ?? rowIndexByBlockId[headerBlockId]
             guard let targetRow = row else { return }
             scrollToRow(targetRow)
+        }
+
+        /// The row of the topic that starts at this turn, open or closed.
+        private func topicRow(startingAt turnId: UUID) -> Int? {
+            blockIds.firstIndex {
+                guard let block = blockLookup[$0], block.turnId == turnId, case .foldedTopic = block.kind else { return false }
+                return true
+            }
+        }
+
+        private func isRowVisible(_ row: Int) -> Bool {
+            guard let tableView else { return false }
+            return tableView.visibleRect.contains(tableView.rect(ofRow: row).origin)
         }
 
         /// Rebuild `findOccurrenceOffsets` for the active query. Walks the

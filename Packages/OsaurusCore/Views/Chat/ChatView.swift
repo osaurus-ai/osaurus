@@ -12291,12 +12291,13 @@ struct ChatView: View {
         return trimmed.count > 120 ? String(trimmed.prefix(120)) + "…" : trimmed
     }
 
-    /// Opens a folded topic and scrolls to it.
-    private func showTopic(_ topic: TopicFold) {
+    /// Opens a folded topic, or closes it, and scrolls to its row.
+    private func showTopic(_ topic: TopicFold, isOpen: Bool = true) {
         guard let first = topic.coveredTurnIDs.first else { return }
         isPinnedToBottom = false
-        windowState.session.expandedBlocksStore.expand(FoldedTopicRows.blockId(topic))
-        // After the opened turns have joined the transcript.
+        let store = windowState.session.expandedBlocksStore
+        if isOpen { store.expand(FoldedTopicRows.blockId(topic)) } else { store.collapse(FoldedTopicRows.blockId(topic)) }
+        // After its turns have joined or left the transcript.
         DispatchQueue.main.async {
             DispatchQueue.main.async {
                 scrollToTurnId = first
@@ -12311,12 +12312,23 @@ struct ChatView: View {
     private func navigatorRail(width sidebarWidth: CGFloat) -> some View {
         ChatSessionSidebar(
             home: ChatWindowState.homeConversationId.map { home in
-                HomeSidebar(
-                    topics: HomeThread.topics(of: home),
-                    isShown: observedSession.sessionId == home && windowState.showsConversation,
-                    onOpen: { topic in
+                let topics = HomeThread.topics(of: home)
+                let isShown = observedSession.sessionId == home && windowState.showsConversation
+                let expanded = isShown ? observedSession.expandedBlocksStore.expandedIds : []
+                let open = Set(topics.filter { expanded.contains(FoldedTopicRows.blockId($0)) }.map(\.id))
+                return HomeSidebar(
+                    topics: topics,
+                    openTopicIDs: open,
+                    isShown: isShown,
+                    onOpen: {
                         windowState.startNewChat(with: Agent.defaultId)
-                        if let topic { showTopic(topic) } else { isPinnedToBottom = true }
+                        isPinnedToBottom = true
+                        scrollToBottomTrigger += 1
+                        closeCompactDrawer()
+                    },
+                    onToggle: { topic in
+                        windowState.startNewChat(with: Agent.defaultId)
+                        showTopic(topic, isOpen: !open.contains(topic.id))
                         closeCompactDrawer()
                     },
                     actions: TopicActions(windowState))

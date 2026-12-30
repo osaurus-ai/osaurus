@@ -158,7 +158,6 @@ struct ChatSessionSidebar: View {
             ScrollView {
                 VStack(spacing: theme.space.s2) {
                     SyncChatsUnavailableNotice()
-                    if let home { HomeSidebarSection(home: home, query: trimmedNavigatorQuery) }
                     if let onShowAllChats {
                         NavigatorLinkRow(
                             icon: "clock",
@@ -168,8 +167,8 @@ struct ChatSessionSidebar: View {
                         ) { onShowAllChats(AllChatsRequest()) }
                         .padding(.bottom, theme.space.s8)
                     }
-                    if home == nil, let orchestrator = agentManager.agent(for: Agent.defaultId),
-                        navigatorShows(orchestrator)
+                    if let orchestrator = agentManager.agent(for: Agent.defaultId),
+                        navigatorShows(orchestrator) || home?.matches(trimmedNavigatorQuery) == true
                     {
                         localAgentSection(orchestrator)
                     }
@@ -290,12 +289,16 @@ struct ChatSessionSidebar: View {
                         onToggleExpansion: { agentExpansion[agent.id] = !isAgentExpanded(agent) },
                         onSelect: {
                             newAgentHighlight.markSeen(localAgentId: agent.id)
+                            if let home = home(of: agent), !home.isShown {
+                                agentExpansion[agent.id] = true
+                                return home.onOpen()
+                            }
                             switch Self.agentRowClick(isOpen: isAgentExpanded(agent)) {
                             case .close:
                                 agentExpansion[agent.id] = false
                             case .openToNewChat:
                                 agentExpansion[agent.id] = true
-                                showNewChat(with: agent)
+                                if home(of: agent) == nil { showNewChat(with: agent) }
                             }
                         },
                         onNewChat: home != nil ? nil : onNewChatWithAgent.map { start in
@@ -321,6 +324,8 @@ struct ChatSessionSidebar: View {
                                 }
                             }
                         },
+                        onSwitchMode: agent.id == Agent.defaultId && OrchestratorModeSwitch.isOffered
+                            ? { OrchestratorModeSwitch.choose($0) } : nil,
                         // A filtered list is not the real order: no reordering
                         // until the query clears.
                         isReorderable: !agent.isBuiltIn && !isFilteringNavigator,
@@ -336,7 +341,9 @@ struct ChatSessionSidebar: View {
                                 value: [agent.id: proxy.frame(in: .named("agentList"))])
                         }
                     )
-        if isAgentExpanded(agent) {
+        if let home = home(of: agent) {
+            if isAgentExpanded(agent) { HomeSidebarSection(home: home, query: trimmedNavigatorQuery) }
+        } else if isAgentExpanded(agent) {
             if home == nil, !isFilteringNavigator {
                 NavigatorLinkRow(
                     icon: "plus",
@@ -367,6 +374,11 @@ struct ChatSessionSidebar: View {
                 }.buttonStyle(.plain)
             }
         }
+    }
+
+    /// The Orchestrator's one conversation, under its row in agent mode.
+    private func home(of agent: Agent) -> HomeSidebar? {
+        agent.id == Agent.defaultId ? home : nil
     }
 
     /// The agent's new chat screen: its untouched chat when one is on
@@ -413,6 +425,7 @@ struct ChatSessionSidebar: View {
     /// folded when only its name matched; otherwise the user's choice
     /// (default: the active agent open) holds.
     private func isAgentExpanded(_ agent: Agent) -> Bool {
+        if home(of: agent) != nil { return isFilteringNavigator || agentExpansion[agent.id] ?? true }
         if isFilteringNavigator { return !navigatorChats(for: agent.id).isEmpty }
         return agentExpansion[agent.id] ?? (agent.id == agentId)
     }
@@ -2237,6 +2250,8 @@ private struct AgentSidebarRow: View {
     var onShowAllChats: (() -> Void)? = nil
     /// The same page with every one of the agent's chats selected.
     var onSelectChats: (() -> Void)? = nil
+    /// Changes the Orchestrator's mode; nil on every other agent.
+    var onSwitchMode: ((OrchestratorMode) -> Void)? = nil
     /// Drag-to-reorder (custom agents only; built-ins are pinned to the
     /// top). The list owns the state; the row just reports translation.
     var isReorderable: Bool = false
@@ -2444,6 +2459,15 @@ private struct AgentSidebarRow: View {
         }
         Button(action: openAgentSettings) {
             Label(LCached("Open Settings"), systemImage: "gearshape")
+        }
+        if let onSwitchMode {
+            let isAgentMode = OrchestratorModeSwitch.current == .agent
+            Button { onSwitchMode(isAgentMode ? .router : .agent) } label: {
+                Label(
+                    isAgentMode ? LCached("Switch to Router Mode") : LCached("Switch to Agent Mode"),
+                    systemImage: (isAgentMode ? OrchestratorMode.router : .agent).switchIcon)
+            }
+            .disabled(OrchestratorModeSwitch.isBusy)
         }
         if onRename != nil {
             Button {

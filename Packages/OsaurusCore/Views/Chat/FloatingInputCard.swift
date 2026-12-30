@@ -7185,6 +7185,9 @@ extension FloatingInputCard {
                 if !pickerItems.isEmpty || isModelPinned || isHarnessAgent || !pickerHarnessProviders.isEmpty {
                     modelSelectorChip
                 }
+                if effectiveAgentId == Agent.defaultId, !isRemoteAgentRun {
+                    OrchestratorModeChip(compact: buttonBarWidth > 0 && buttonBarWidth < 440)
+                }
                 if let encrypted = selectedEncryptedItem {
                     EncryptedComposerChip(upstreamModel: encrypted.encryptedUpstreamModel)
                         .lessonAnchor("lessons.encryptedChip", radius: .infinity)
@@ -7848,7 +7851,7 @@ private struct BudgetGroup: Identifiable {
 /// The composer's context-budget panel, presented in the same arrowless,
 /// themed card as the wallet and model picker, aligned to the trailing edge
 /// of the context ring.
-private struct ContextBreakdownPopover: View {
+struct ContextBreakdownPopover: View {
     let breakdown: ContextBreakdown
     /// Usable conversation budget (model maximum × safety margin).
     let maxTokens: Int?
@@ -8021,6 +8024,8 @@ private struct ContextBreakdownPopover: View {
             VStack(alignment: .leading, spacing: PickerCardMetrics.infoSectionSpacing) {
                 hero
 
+                if let startFresh { startFreshSection(startFresh) }
+
                 if let notice = autoDisableNotice {
                     autoDisableRow(notice)
                 }
@@ -8038,8 +8043,6 @@ private struct ContextBreakdownPopover: View {
                 {
                     diskCacheSection(diskCache)
                 }
-
-                if let startFresh { startFreshSection(startFresh) }
 
                 VStack(alignment: .leading, spacing: theme.space.s0) {
                     if startFresh == nil, showsCompactionSection {
@@ -8132,35 +8135,65 @@ private struct ContextBreakdownPopover: View {
 
     // MARK: - Start fresh
 
+    /// The two ways to clear the context, right under what fills it, with
+    /// what the topics already keep out of it.
     private func startFreshSection(_ startFresh: StartFresh) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s0) {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
             if startFresh.filedTokens > 0 {
-                PickerCardSectionTitle(title: L("In topics, not in context")) {
-                    Text(verbatim: "~\(formatTokenCount(startFresh.filedTokens))")
-                        .fontWeight(.regular)
-                        .monospacedDigit()
+                HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
+                    Image(systemName: "tray.full")
+                        .glyphSize(.footnote)
+                        .foregroundStyle(theme.text.tertiary)
+                    Text("In topics, not in context", bundle: .module)
                         .foregroundStyle(theme.text.secondary)
+                    Spacer(minLength: 4)
+                    Text(verbatim: "~\(formatTokenCount(startFresh.filedTokens))")
+                        .monospacedDigit()
+                        .foregroundStyle(theme.text.primary)
                 }
-                .padding(.bottom, theme.space.s8)
+                .textStyle(.bodySmall)
+                ThemeHairlineDivider()
             }
-            PickerCardSectionTitle(L("Start fresh"))
-            HStack(spacing: theme.space.s0) {
-                PickerCardTextLink(
-                    title: L("Save as topic"), icon: "tray.and.arrow.down",
-                    tint: startFresh.isAvailable ? theme.text.link : nil, fillsWidth: false
-                ) {
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Text("Start fresh", bundle: .module)
+                    .textStyle(.label, weight: 600)
+                    .foregroundStyle(theme.text.primary)
+                Text(verbatim: startFresh.isAvailable
+                    ? L("Clear the context and keep going in the same chat.")
+                    : L("Available after a new message, once the reply has finished."))
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: theme.space.s8) {
+                Button {
                     onStartFresh()
                     startFresh.save()
+                } label: {
+                    Label { Text("Save as topic", bundle: .module) } icon: { Image(systemName: "tray.and.arrow.down") }
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
                 }
+                .assignedSettingsButtonStyle(.primary, size: .compact)
                 .help(Text("Files these messages as one topic and clears the context. The chat keeps them.", bundle: .module))
-                PickerCardTextLink(title: L("Discard…"), icon: "trash", fillsWidth: false) {
+                Button {
                     onStartFresh()
                     startFresh.discard()
+                } label: {
+                    Text("Discard…", bundle: .module).lineLimit(1)
                 }
+                .assignedSettingsButtonStyle(.secondary, size: .compact)
                 .help(Text("Removes these messages from the chat and from memory.", bundle: .module))
             }
             .disabled(!startFresh.isAvailable)
         }
+        .padding(theme.space.s12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.surface.subtle, in: RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+                .strokeBorder(theme.border.subtle, lineWidth: 1)
+        )
     }
 
     // MARK: - Compaction
@@ -8945,7 +8978,7 @@ func computeContextBudgetSegmentWidths(
 // MARK: - Selector Chip
 
 /// Polished selector chip for model pickers
-private struct SelectorChip<Content: View>: View {
+struct SelectorChip<Content: View>: View {
     let isActive: Bool
     /// A text-weight selector (the model picker): no surface at rest, a
     /// soft fill on hover and while its card is open.

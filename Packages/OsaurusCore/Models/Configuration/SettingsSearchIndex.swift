@@ -1084,7 +1084,7 @@ public enum SettingsSearchIndex {
             section: "Mode",
             title: "Agent Mode",
             keywords: ["agent mode", "router mode", "beta", "one conversation", "topics", "orchestrator mode"],
-            disambiguation: "Whether the Orchestrator works as an agent in one conversation or routes to agents. Changed here only."
+            disambiguation: "Whether the Orchestrator works as an agent in one conversation or routes to agents. Once it has been turned on here, the mode menu beside the composer's model picker switches it too."
         ),
         .init(
             id: "settings.orchestrator.systemPrompt",

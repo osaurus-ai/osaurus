@@ -57,7 +57,9 @@ struct StartFresh {
     let save: () -> Void
     /// Asks first.
     let discard: () -> Void
+}
 
+extension StartFresh {
     init?(_ window: ChatWindowState) {
         let session = window.session
         guard window.isOnHomeConversation else { return nil }

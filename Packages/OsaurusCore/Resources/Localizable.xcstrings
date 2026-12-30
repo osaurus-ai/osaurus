@@ -35,6 +35,34 @@
     "Agent's Model" : {
 
     },
+    "All %lld topics" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle %lld Themen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제 %lld개 모두 보기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все темы (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部 %lld 个主题"
+          }
+        }
+      }
+    },
     "Also remove what memory learned from this topic" : {
       "localizations" : {
         "de" : {
@@ -59,6 +87,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同时移除记忆从此主题中学到的内容"
+          }
+        }
+      }
+    },
+    "Available after a new message, once the reply has finished." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verfügbar nach einer neuen Nachricht, sobald die Antwort fertig ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 메시지를 보낸 뒤 답변이 끝나면 사용할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно после нового сообщения, когда ответ будет готов."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送新消息并等回复完成后可用。"
           }
         }
       }
@@ -121,6 +177,62 @@
     },
     "Chosen in each chat" : {
 
+    },
+    "Clear the context and keep going in the same chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leere den Kontext und mach im selben Chat weiter."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "컨텍스트를 비우고 같은 채팅에서 계속하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистите контекст и продолжайте в том же чате."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清空上下文，并在同一聊天中继续。"
+          }
+        }
+      }
+    },
+    "Close topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema schließen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제 닫기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрыть тему"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭主题"
+          }
+        }
+      }
     },
     "Configuration created in these messages stays." : {
       "localizations" : {
@@ -230,6 +342,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其他设备上的副本，直到它们下次同步。已从账户中移除的设备会保留其副本。"
+          }
+        }
+      }
+    },
+    "Current chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktueller Chat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 채팅"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущий чат"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前聊天"
           }
         }
       }
@@ -346,6 +486,62 @@
         }
       }
     },
+    "Does the work itself, in one chat that files itself into topics." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erledigt die Arbeit selbst, in einem Chat, der sich in Themen ordnet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "하나의 채팅에서 직접 작업하고, 대화는 주제별로 정리됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполняет работу сам, в одном чате, который раскладывается по темам."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在一个聊天中亲自完成工作，聊天会自动归入主题。"
+          }
+        }
+      }
+    },
+    "Each mode keeps its own conversations." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Modus behält seine eigenen Unterhaltungen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모드마다 대화가 따로 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У каждого режима свои беседы."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每种模式都保留各自的对话。"
+          }
+        }
+      }
+    },
     "Every message since your last fresh start goes, with the topics made from them and what memory and the notes learned from them. This cannot be undone." : {
       "localizations" : {
         "de" : {
@@ -430,6 +626,34 @@
         }
       }
     },
+    "Hands work to your agents. Each task gets its own chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gibt Arbeit an deine Agenten weiter. Jede Aufgabe bekommt ihren eigenen Chat."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업을 에이전트에게 맡깁니다. 작업마다 채팅이 따로 생깁니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Передаёт работу вашим агентам. У каждой задачи свой чат."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将工作交给你的代理。每个任务都有自己的聊天。"
+          }
+        }
+      }
+    },
     "In topics, not in context" : {
       "localizations" : {
         "de" : {
@@ -460,6 +684,34 @@
     },
     "Off. Chat in Osaurus and Sync with your iPhone still work." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Orchestrator mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orchestrator-Modus"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orchestrator 모드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режим Orchestrator"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orchestrator 模式"
+          }
+        }
+      }
     },
     "Phones, iPads and other devices on your network" : {
       "comment" : "Settings and server UI text (ServerView.swift)."
@@ -795,6 +1047,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新开始"
+          }
+        }
+      }
+    },
+    "Switch to Agent Mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Agentenmodus wechseln"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 모드로 전환"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переключиться в режим агента"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到代理模式"
+          }
+        }
+      }
+    },
+    "Switch to Router Mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Router-Modus wechseln"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Router 모드로 전환"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переключиться в режим Router"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到路由模式"
           }
         }
       }

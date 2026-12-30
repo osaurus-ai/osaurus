@@ -64,7 +64,14 @@ struct FoldedTopicRows {
                         kind: .foldedTopic(
                             title: fold.title, messages: Self.messages(in: fold, byID), isSaving: fold.isSaving == true),
                         position: .only))
-                if expandedIds.contains(id) { fold.coveredTurnIDs.compactMap { byID[$0] }.forEach(draw) }
+                if expandedIds.contains(id) {
+                    let turns = fold.coveredTurnIDs.compactMap { byID[$0] }
+                    turns.forEach(draw)
+                    waiting.append(
+                        ContentBlock(
+                            id: "topicend-\(fold.id.uuidString)", turnId: turns.last?.id ?? turn.id,
+                            kind: .topicEnd(topic: id), position: .only))
+                }
             }
             if !covered.contains(turn.id) { draw(turn) }
         }
@@ -82,7 +89,11 @@ struct FoldedTopicRows {
         var end: [ContentBlock] = []
         for row in rows {
             guard let turn = row.before else { end.append(row.block); continue }
-            if shown.contains(turn) { before[turn, default: []].append(row.block) } else { top.append(row.block) }
+            if shown.contains(turn) {
+                before[turn, default: []].append(row.block)
+            } else if case .foldedTopic = row.block.kind {
+                top.append(row.block)
+            }
         }
         var out = top
         for block in blocks {
