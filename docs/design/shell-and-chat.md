@@ -297,6 +297,22 @@ sandbox and others), then the trailing group: context ring, mic, send / stop.
 - Chips collapse to icons at the compact breakpoint only
   (`usesCompactComposer`), and always inside the workflow-creation chat.
 
+**Streaming text.** Layout and motion are separate. Received text is put in
+the thread on a steady beat (`StreamingDeltaProcessor.deliveryInterval`), all
+of it each time, so what is on screen never lags the model and a finished
+reply is finished at once. The words of each beat then fade in one after
+another across the time until the next (`TrailingTextFader`), which changes
+color only and never moves text. Reasoning and answers behave the same. A
+paragraph being streamed is edited at its end, not replaced.
+
+- Smooth Streaming off shows text the instant it arrives. Reduce Motion keeps
+  the beat and drops the fade.
+- A reader at the bottom glides down as a line is added
+  (`ScrollAnchorManager.easesFollowing`). Larger jumps, resizes and Reduce
+  Motion go straight there; scrolling up stops the glide.
+- The pause dot is 6 points, sits after the last word, and appears only once
+  the stream has been silent for 0.75 seconds.
+
 **Tool-call cards** are collapsed by default; expanded arguments and results
 render as pretty-printed JSON when they parse. Raw JSON that a model writes in
 its visible answer is message text and is shown as written. The card title

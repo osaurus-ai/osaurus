@@ -122,6 +122,47 @@ final class ChatFrameAnimator: NSObject {
     }
 }
 
+/// Calls back once per display frame until stopped, for motion with no fixed
+/// end (text fading in, a scroll chasing a moving bottom). Only ticks while
+/// the view's window is on screen.
+@MainActor
+final class ChatDisplayTicker: NSObject {
+    private var link: CADisplayLink?
+    private var body: ((CFTimeInterval) -> Void)?
+
+    var isRunning: Bool { link != nil }
+
+    /// Does nothing when already running.
+    func start(on view: NSView, _ body: @escaping (CFTimeInterval) -> Void) {
+        guard link == nil, view.window?.isVisible == true else { return }
+        self.body = body
+        // The link retains its target. The target is a proxy, so a ticker
+        // whose owner goes away mid-run is freed and stops itself.
+        let link = view.displayLink(target: Proxy(self), selector: #selector(Proxy.tick(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        body = nil
+    }
+
+    private final class Proxy: NSObject {
+        weak var owner: ChatDisplayTicker?
+        init(_ owner: ChatDisplayTicker) { self.owner = owner }
+
+        @MainActor @objc func tick(_ link: CADisplayLink) {
+            guard let owner else {
+                link.invalidate()
+                return
+            }
+            owner.body?(CACurrentMediaTime())
+        }
+    }
+}
+
 /// A disclosure view's height while it opens or closes (tool rows, thinking,
 /// activity groups). Steps from the height on screen toward the view's
 /// current measured height, re-read every frame, so content that measures
