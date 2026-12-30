@@ -1197,6 +1197,34 @@
         }
       }
     },
+    "This is your whole conversation with the Orchestrator, with every topic in it. A new, empty one takes its place. What memory learned stays. This can't be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist deine gesamte Unterhaltung mit dem Orchestrator, mit allen Themen darin. Eine neue, leere tritt an ihre Stelle. Was das Gedächtnis gelernt hat, bleibt. Das kann nicht rückgängig gemacht werden."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orchestrator와 나눈 전체 대화이며 모든 주제가 포함됩니다. 비어 있는 새 대화가 대신 시작됩니다. 메모리가 학습한 내용은 남습니다. 이 작업은 취소할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это вся ваша беседа с Orchestrator со всеми темами. Её место займёт новая, пустая. То, что запомнила память, останется. Это действие нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是你与 Orchestrator 的全部对话，包括其中的所有主题。一个新的空对话会取而代之。记忆学到的内容会保留。此操作无法撤销。"
+          }
+        }
+      }
+    },
     "This Mac and devices on your network, at %@." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
     },

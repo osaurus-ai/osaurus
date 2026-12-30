@@ -19,13 +19,16 @@ public struct AgentModeConversations: Codable, Sendable, Equatable {
     }
 
     /// The Orchestrator's one conversation.
-    public let home: UUID
+    public private(set) var home: UUID
     public private(set) var periods: [Period]
 
     public init(home: UUID = UUID(), periods: [Period] = []) {
         self.home = home
         self.periods = periods
     }
+
+    /// The conversation was deleted; the next one is empty.
+    mutating func startOver() { home = UUID() }
 
     mutating func modeChanged(to mode: OrchestratorMode, at now: Date) {
         let isOpen = periods.last.map { $0.end == nil } ?? false

@@ -9,6 +9,7 @@
 
 import AppKit
 import Foundation
+import OsaurusSync
 import SwiftUI
 import Testing
 
@@ -76,6 +77,64 @@ struct AgentModeSurfaceTests {
                 AgentManager.shared.setOrchestratorMode(.router)
             }
             #expect(OrchestratorModeSwitch.isOffered)
+        }
+    }
+
+    // MARK: Deleting the conversation
+
+    @Test func deletingTheConversationInAllChatsTakesItsTopicsAndStartsAnEmptyOne() async throws {
+        try await AgentModeChat.run { window in
+            try await ChatWindowManager.shared.withRegisteredWindowStateForTesting(window) {
+                let engine = ScriptedChatEngine()
+                try await AgentModeChat.send(["My boat is named Peregrine."], to: window.session, engine: engine)
+                window.session.saveAsTopic()
+                let deleted = try #require(ChatWindowState.homeConversationId)
+                #expect(HomeThread.topics(of: deleted).count == 1)
+                #expect(ChatBatchActions.homeDeleteMessage([deleted]) != nil)
+
+                ChatHistoryWindowActions(windowState: window, scope: .chat(window.windowId)).delete(deleted)
+
+                let home = try #require(ChatWindowState.homeConversationId)
+                #expect(home != deleted)
+                #expect(window.session.sessionId == home && window.session.turns.isEmpty)
+                #expect(HomeThread.topics(of: deleted).isEmpty && HomeThread.topics(of: home).isEmpty)
+                #expect(!ChatSessionsManager.shared.sessions.contains { $0.id == deleted })
+                #expect(ChatBatchActions.homeDeleteMessage([deleted]) == nil)
+
+                try await AgentModeChat.send(["What is new?"], to: window.session, engine: engine)
+                #expect(window.session.sessionId == home && window.session.homeThread?.conversation.id == home)
+                #expect(ChatSessionStore.load(id: deleted) == nil)
+                let last = try #require(await engine.requests.last)
+                #expect(!last.messages.contains { ($0.content ?? "").contains("Peregrine") })
+            }
+        }
+    }
+
+    @Test func aDeletionFromAnotherDeviceClearsTheTopicsThoughTheChatWasNotLookedUp() async throws {
+        try await AgentModeChat.run { window in
+            try await ChatWindowManager.shared.withRegisteredWindowStateForTesting(window) {
+                SyncInboundApplier.shared._resetForTesting()
+                defer { SyncInboundApplier.shared._resetForTesting() }
+                try await AgentModeChat.send(["My boat is named Peregrine."], to: window.session, engine: ScriptedChatEngine())
+                window.session.saveAsTopic()
+                let deleted = try #require(ChatWindowState.homeConversationId)
+                let store = SyncConversationStore.shared
+                #expect(!store.isMissing(deleted))
+                let core = try SyncService.shared.open()
+                let scope = try #require(store.scope(forSession: deleted))
+
+                // Some other chat goes: the conversation stays.
+                SyncInboundApplier.shared._receiveForTesting([.removed(scope: "unknown")])
+                await SyncInboundApplier.shared._flushForTesting()
+                #expect(ChatWindowState.homeConversationId == deleted && HomeThread.topics(of: deleted).count == 1)
+
+                try? core.leaveConversation(scope: scope)
+                store._resetForTesting()
+                SyncInboundApplier.shared._receiveForTesting([.removed(scope: scope)])
+                await SyncInboundApplier.shared._flushForTesting()
+                #expect(ChatWindowState.homeConversationId != deleted)
+                #expect(HomeThread.topics(of: deleted).isEmpty && window.session.turns.isEmpty)
+            }
         }
     }
 

@@ -3841,7 +3841,8 @@ private struct SessionRow: View {
             ChatBatchActions.requestDelete([session.id], scope: alertScope)
             return
         }
-        if DeleteConfirmationPreference.shared.skip {
+        let home = ChatBatchActions.homeDeleteMessage([session.id])
+        if DeleteConfirmationPreference.shared.skip, home == nil {
             onDelete()
             return
         }
@@ -3851,8 +3852,8 @@ private struct SessionRow: View {
             ThemedAlertRequest(
                 id: requestId,
                 title: "Delete Conversation?",
-                message: L("\"\(session.title)\" will be removed permanently. This can't be undone."),
-                accessory: accessory,
+                message: home ?? L("\"\(session.title)\" will be removed permanently. This can't be undone."),
+                accessory: home == nil ? accessory : nil,
                 buttons: [
                     .cancel(L("Cancel")),
                     .destructive(L("Delete")) { onDelete() },

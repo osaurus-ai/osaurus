@@ -67,6 +67,12 @@ Both are in the menu of a topic's row, in the conversation and in the sidebar.
 - **Also remove what memory learned from this topic** is a checkbox in that confirmation, off by default. With it on, the topic's memory entry goes too, with the facts and notes that came only from it. A fact that something else also supports is kept.
 - Osaurus has no record of which facts came from messages older than this feature. For those, the checkbox removes only the topic's memory entry, and the confirmation says so.
 
+### Delete the whole conversation
+
+The conversation is also listed in All chats. Deleting it there, or from its tab, removes every message and every topic, after a confirmation, and an empty conversation takes its place. What memory learned stays, as with any other chat you delete.
+
+Deleting it on one of your devices deletes it on the others when they sync.
+
 ### What Discard and Delete do not remove
 
 - Configuration created in those messages. Its history stays too, with the request shown as "Conversation removed". History from before this feature keeps its text.
@@ -117,6 +123,7 @@ These limits are deliberate and stay in place during the beta.
 - **No Apple app tools, including Mail, Messages, and Shortcuts.** The Orchestrator cannot use them itself in agent mode. An agent that has an Apple app turned on can still use it when the Orchestrator hands it a task.
 - **Approval on every configuration change,** with no "always allow".
 - **One window.** Only one window shows the agent mode conversation. Other windows are hidden while agent mode is on and return in router mode.
+- **Topics stay on this Mac.** Your other devices show the conversation's messages without topics. Start Fresh, Rename, and Delete Topic are only on the Mac.
 - **Sidebar.** Pinned chats, projects, other Macs, and workspaces are not shown in agent mode.
 
 ## Known limits

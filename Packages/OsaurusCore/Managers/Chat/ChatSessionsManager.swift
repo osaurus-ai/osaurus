@@ -268,6 +268,7 @@ final class ChatSessionsManager: ObservableObject {
         }
         sessions.removeAll { $0.id == id }
         AttentionProducers.conversationDeleted(id)
+        ChatWindowState.conversationsDeleted([id])
         // Drop the session's file history and collect its now-unreferenced
         // snapshot blobs.
         Task { await FileChangeJournal.shared.purgeSession(id.uuidString) }
@@ -305,6 +306,7 @@ final class ChatSessionsManager: ObservableObject {
             currentSessionId = nil
         }
         sessions.removeAll { idSet.contains($0.id) }
+        ChatWindowState.conversationsDeleted(idSet)
         for id in ids {
             AttentionProducers.conversationDeleted(id)
             Task { await FileChangeJournal.shared.purgeSession(id.uuidString) }

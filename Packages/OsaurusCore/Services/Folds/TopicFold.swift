@@ -176,6 +176,8 @@ struct FoldStore: Sendable {
         return (try? JSONDecoder().decode(FoldState.self, from: data)) ?? FoldState()
     }
 
+    func remove(_ conversation: UUID) { try? FileManager.default.removeItem(at: file(conversation)) }
+
     func save(_ state: FoldState, for conversation: UUID) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()

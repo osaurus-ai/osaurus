@@ -4033,7 +4033,9 @@ final class ChatSession: ObservableObject {
         }
         let cap = AgentManager.shared.effectiveGenerationSettings(for: Agent.defaultId)?.contextLengthCap
         let window = AgentLoopBudget.resolveContextWindowSync(modelId: model, agentContextLengthCap: cap)
-        if let homeThread, homeThread.model == model, homeThread.contextWindow == window { return }
+        if let homeThread, homeThread.conversation.id == sessionId, homeThread.model == model,
+            homeThread.contextWindow == window
+        { return }
         homeThread?.stop()
         homeThread = sessionId.flatMap {
             HomeThread(id: $0, model: model, contextWindow: window) { [weak self] in self?.mayFold(with: model) ?? false }

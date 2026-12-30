@@ -978,6 +978,15 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
         }
     }
 
+    /// Whether the open store has no such session. False when it can't tell.
+    func isMissing(_ id: UUID) -> Bool {
+        afterQueuedWrites {
+            guard lock.withLock({ drafts[id] == nil }), let core = currentCore(), let all = try? core.conversations()
+            else { return false }
+            return !all.contains { !SyncConversationMapper.isAppInternal($0) && SyncConversationMapper.session(from: $0).id == id }
+        }
+    }
+
     func loadMetadata(ids: [UUID]) -> [ChatSessionData] {
         afterQueuedWrites { loadMetadataNow(ids: ids) }
     }

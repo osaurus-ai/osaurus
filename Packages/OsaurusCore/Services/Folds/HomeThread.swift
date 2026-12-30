@@ -56,6 +56,13 @@ final class HomeThread: ObservableObject {
         return topics
     }
 
+    /// The conversation was deleted, and its topics go with it.
+    static func forget(_ conversation: UUID) {
+        known[conversation] = nil
+        FoldStore().remove(conversation)
+        FoldAttachmentStore().remove(conversation)
+    }
+
     /// Nil when the bundled runtime config is missing.
     convenience init?(id: UUID, model: String, contextWindow: Int, mayFold: @escaping () -> Bool) {
         guard let config = AgentModeRuntimeConfig.bundled?.folds else { return nil }
@@ -249,6 +256,8 @@ struct FoldAttachmentStore: Sendable {
         guard let data = try? Data(contentsOf: file(conversation)) else { return [:] }
         return (try? JSONDecoder().decode([UUID: String].self, from: data)) ?? [:]
     }
+
+    func remove(_ conversation: UUID) { try? FileManager.default.removeItem(at: file(conversation)) }
 
     func save(_ attached: [UUID: String], for conversation: UUID) {
         do {
