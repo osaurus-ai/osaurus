@@ -134,4 +134,58 @@ struct AgentModeFreshStartTests {
             #expect(ChatSessionStore.load(id: id)?.turns.isEmpty == true)
         }
     }
+
+    /// A chat with a saved topic about a boat and one more exchange, a fact
+    /// from the boat, and one that both support.
+    private func deleting(forgets: Bool, _ check: @MainActor (ChatSession) throws -> Void) async throws {
+        try await AgentModeChat.run { window in
+            let session = window.session
+            let id = try #require(session.sessionId)
+            let agent = Agent.defaultId.uuidString
+            let engine = ScriptedChatEngine()
+            try await AgentModeChat.send(["The boat is Peregrine."], to: session, engine: engine)
+            session.saveAsTopic()
+            try await AgentModeChat.send(["The dentist is Dr. Vale."], to: session, engine: engine)
+            try await AgentModeChat.wait("the turns") {
+                try MemoryDatabase.shared.loadTranscriptForConversation(conversationId: id.uuidString).count == 4
+            }
+            let users = AgentModeChat.userTurns(session)
+            for (content, turns) in [("The boat is Peregrine.", [users[0]]), ("The user lives in Porto.", users)] {
+                let fact = PinnedFact(agentId: agent, content: content)
+                try MemoryDatabase.shared.insertPinnedFact(fact)
+                try MemoryDatabase.shared.recordSources(
+                    turns.map { MemorySource(conversation: id, turn: $0) }, of: .fact, item: fact.id)
+            }
+            let later = try #require(session.turns.first { $0.id == users[1] })
+            later.injectedContextPrefix = "[Memory]\nThe boat is Peregrine.\n[/Memory]\n\n[Current Time]\nNoon\n[/Current Time]\n\n"
+            let topic = try #require(session.homeThread?.folds.first)
+            session.delete(topic, forgets: forgets)
+            await session.removal?.value
+            #expect(session.turns.map(\.content) == ["The dentist is Dr. Vale.", "Answer 2."])
+            #expect(session.homeThread?.folds.isEmpty == true)
+            let rows = try MemoryDatabase.shared.loadTranscriptForConversation(conversationId: id.uuidString)
+            #expect(rows.count == 2 && !rows.map(\.content).joined().contains("Peregrine"))
+            try check(session)
+        }
+    }
+
+    private func facts() throws -> Set<String> {
+        Set(try MemoryDatabase.shared.loadPinnedFacts(agentId: Agent.defaultId.uuidString).map(\.content))
+    }
+
+    @Test func aDeletedTopicLeavesMemoryAloneUnlessAsked() async throws {
+        try await deleting(forgets: false) { session in
+            let left = try facts()
+            #expect(left == ["The boat is Peregrine.", "The user lives in Porto."])
+            #expect(session.turns.first?.injectedContextPrefix?.contains("Peregrine") == true)
+        }
+    }
+
+    @Test func aDeletedTopicTakesWhatOnlyItTaughtMemory() async throws {
+        try await deleting(forgets: true) { session in
+            let left = try facts()
+            #expect(left == ["The user lives in Porto."])
+            #expect(session.turns.first?.injectedContextPrefix == "[Current Time]\nNoon\n[/Current Time]\n\n")
+        }
+    }
 }

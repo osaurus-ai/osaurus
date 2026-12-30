@@ -111,8 +111,12 @@ final class ThreadFixture {
     func save() { thread.saveAsTopic(turns) }
 
     @discardableResult
-    func discard() -> Set<UUID> {
-        let gone = thread.discard(turns)
+    func discard() -> Set<UUID> { drop(thread.discard(turns)) }
+
+    @discardableResult
+    func delete(_ topic: TopicFold) -> Set<UUID> { drop(thread.delete(topic)) }
+
+    private func drop(_ gone: Set<UUID>) -> Set<UUID> {
         turns.removeAll { gone.contains($0.id) }
         sync()
         return gone
@@ -397,5 +401,62 @@ struct FreshStartTests {
         await (chat.writer as? GatedTopicWriter)?.open()
         try await chat.saved()
         #expect(chat.state.folds.first?.title.hasPrefix("Saved") == true)
+    }
+
+    // MARK: Delete
+
+    @Test func aDeletedTopicIsGoneAndTheOthersStay() async throws {
+        let chat = try ThreadFixture(writer: GatedTopicWriter())
+        for text in ["Plan a trip to Lisbon.", "Name the boat.", "Find a dentist."] {
+            await chat.exchange(text)
+            chat.save()
+            try await chat.saved()
+        }
+        // This message brings the three summaries along.
+        await chat.exchange("What is new?")
+        #expect(chat.thread.conversation.messages().compactMap(\.content).joined().contains("Summary 2."))
+        let boat = chat.state.folds[1]
+        let first = chat.requests.count
+        #expect(chat.delete(boat) == Set(boat.coveredTurnIDs))
+        #expect(chat.turns.count == 6)
+        #expect(chat.state.folds.map(\.number) == [1, 3] && chat.thread.folds.count == 2)
+        #expect(HomeThread.topics(of: chat.id).map(\.number) == [1, 3])
+        let sent = chat.thread.conversation.messages().compactMap(\.content).joined()
+        #expect(!sent.contains("Summary 2.") && !sent.contains("F2"))
+        #expect(sent.contains("Summary 1.") && sent.contains("Summary 3."))
+        await #expect(throws: FoldReader.ReadError.unknown(["F1", "F3"])) {
+            try await FoldReader.read("F2", level: .turns, query: nil, part: nil, in: chat.thread.conversation)
+        }
+        for text in ["And now?", "And then?"] { await chat.exchange(text) }
+        #expect(chat.extends(from: first))
+        chat.reopen()
+        #expect(chat.state.folds.map(\.number) == [1, 3])
+        #expect(!chat.thread.conversation.messages().compactMap(\.content).joined().contains("Summary 2."))
+
+        // The newest one's handle isn't given out again.
+        chat.delete(chat.state.folds[1])
+        chat.save()
+        #expect(chat.state.folds.map(\.number) == [1, 4])
+    }
+
+    @Test func aTopicCanGoWhileItsSummaryIsWritten() async throws {
+        let writer = GatedTopicWriter(isOpen: false)
+        let chat = try ThreadFixture(writer: writer)
+        await chat.exchange("Plan a trip to Lisbon.")
+        chat.save()
+        chat.delete(try #require(chat.state.folds.first))
+        await writer.open()
+        await chat.settled()
+        #expect(chat.state.folds.isEmpty && chat.turns.isEmpty)
+        #expect(await chat.episodes.folds.isEmpty)
+    }
+
+    @Test func attachedTextLosesOnlyTheDeletedTopic() {
+        func block(_ handle: String) -> String { "[Earlier topic \(handle) · T]\nBody \(handle)\n[End of earlier topic]" }
+        let all = ["F1", "F2", "F12"].map(block).joined(separator: "\n")
+        #expect(FoldUnpacker.removing(["F1"], from: all) == ["F2", "F12"].map(block).joined(separator: "\n"))
+        #expect(FoldUnpacker.removing(["F2"], from: all) == ["F1", "F12"].map(block).joined(separator: "\n"))
+        #expect(FoldUnpacker.removing(["F12", "F1", "F2"], from: all) == nil)
+        #expect(FoldUnpacker.removing(["F3"], from: all) == all)
     }
 }

@@ -51,6 +51,15 @@ extension TopicFold {
     /// Oldest first.
     var pieces: [FoldPiece] { (earlier ?? []) + [newestPiece] }
 
+    /// The summaries its memory episodes may have: a pass leaves one for all
+    /// it adds to the topic, whichever pieces those were.
+    var episodeSummaries: Set<String> {
+        let summaries = pieces.map(\.summary)
+        return Set(summaries.indices.flatMap { first in
+            (first ..< summaries.count).map { summaries[first ... $0].joined(separator: "\n") }
+        })
+    }
+
     /// Everything written about the topic, whatever the stub shows.
     var fullDetails: String { Self.render(all: pieces) }
 

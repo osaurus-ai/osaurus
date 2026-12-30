@@ -35,6 +35,34 @@
     "Agent's Model" : {
 
     },
+    "Also remove what memory learned from this topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch entfernen, was das Gedächtnis aus diesem Thema gelernt hat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모리가 이 주제에서 학습한 내용도 삭제"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Также удалить то, что память узнала из этой темы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同时移除记忆从此主题中学到的内容"
+          }
+        }
+      }
+    },
     "Available once every reply has finished." : {
       "localizations" : {
         "de" : {
@@ -122,6 +150,34 @@
         }
       }
     },
+    "Configuration created in this topic stays." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die in diesem Thema erstellte Konfiguration bleibt erhalten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 주제에서 만든 구성은 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Созданная в этой теме конфигурация сохранится."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此主题中创建的配置会保留。"
+          }
+        }
+      }
+    },
     "Conversation removed" : {
       "localizations" : {
         "de" : {
@@ -174,6 +230,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其他设备上的副本，直到它们下次同步。已从账户中移除的设备会保留其副本。"
+          }
+        }
+      }
+    },
+    "Delete this topic?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Thema löschen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 주제를 삭제할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить эту тему?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要删除此主题吗？"
+          }
+        }
+      }
+    },
+    "Delete Topic…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema löschen …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제 삭제…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить тему…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除主题…"
           }
         }
       }
@@ -552,6 +664,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "提问、交办任务或更改设置。所有内容都保留在这一个对话中。"
+          }
+        }
+      }
+    },
+    "This topic has messages from before Osaurus recorded what memory learned from each one. For those, the option below removes only the topic's own memory entry, not single facts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Thema enthält Nachrichten aus der Zeit, bevor Osaurus festhielt, was das Gedächtnis aus jeder einzelnen gelernt hat. Bei diesen entfernt die Option unten nur den Gedächtniseintrag des Themas, nicht einzelne Fakten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 주제에는 Osaurus가 메시지별로 메모리가 학습한 내용을 기록하기 전의 메시지가 있습니다. 그런 메시지의 경우 아래 옵션은 개별 사실이 아니라 주제 자체의 메모리 항목만 삭제합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В этой теме есть сообщения, написанные до того, как Osaurus начал записывать, что память узнала из каждого из них. Для них параметр ниже удалит только запись памяти о самой теме, а не отдельные факты."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此主题包含 Osaurus 开始记录记忆从每条消息中学到什么之前的消息。对于这些消息，下方选项只会移除主题本身的记忆条目，而不会移除单条事实。"
           }
         }
       }
@@ -30452,6 +30592,34 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "..."
+          }
+        }
+      }
+    },
+    "“%@” goes with its messages and its summary. It can no longer be opened, searched, or read by the Orchestrator. This cannot be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ wird samt Nachrichten und Zusammenfassung entfernt. Es lässt sich dann nicht mehr öffnen, durchsuchen oder vom Orchestrator lesen. Das lässt sich nicht rückgängig machen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’ 주제가 메시지 및 요약과 함께 삭제됩니다. 더 이상 열거나 검색할 수 없고 오케스트레이터도 읽을 수 없습니다. 이 작업은 취소할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тема «%@» будет удалена вместе с сообщениями и сводкой. Её нельзя будет открыть, найти или прочитать Оркестратору. Это действие нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”将连同其消息和摘要一起移除。之后无法再打开、搜索，编排器也无法读取。此操作无法撤销。"
           }
         }
       }

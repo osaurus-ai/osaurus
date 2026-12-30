@@ -167,6 +167,30 @@ struct MemoryRemovalTests {
         }
     }
 
+    @Test func anOldTopicsEpisodeIsFoundByItsSummary() async throws {
+        try await Fixture.run { home in
+            func fold(_ summary: String, _ covered: [UUID]) -> TopicFold {
+                TopicFold(
+                    id: UUID(), number: 1, topicID: UUID(), title: "Boat", line: "", summary: summary, decisions: [], openItems: [],
+                    references: [], coveredTurnIDs: covered, createdInPass: 1)
+            }
+            let turns = [UUID(), UUID(), UUID()]
+            let pieces = ["One.", "Two.", "Three."].enumerated().map { fold($1, [turns[$0]]) }
+            let order = Dictionary(uniqueKeysWithValues: turns.enumerated().map { ($1, $0) })
+            let lastTwo = pieces[1].joined(with: pieces[2], order: order, stubCharacters: 1000)
+            let topic = pieces[0].joined(with: lastTwo, order: order, stubCharacters: 1000)
+            // One for the first pass, one for the second, and another topic's.
+            for part in [pieces[0], lastTwo, fold("Other.", [UUID()])] {
+                _ = try MemoryDatabase.shared.insertEpisode(
+                    MemoryFoldEpisodes.episode(part, conversation: home, agentId: Fixture.agent, model: "m", at: Date()))
+            }
+            var removal = MemoryRemoval(agentId: Fixture.agent, conversation: home, turns: Set(turns), forgets: true)
+            removal.unrecordedEpisodes = topic.episodeSummaries
+            #expect(try await MemoryService.shared.remove(removal).episodes.count == 2)
+            #expect(try MemoryDatabase.shared.loadEpisodes(agentId: Fixture.agent, limit: 5).map(\.summary) == ["Other."])
+        }
+    }
+
     // MARK: Notes
 
     private func note(_ text: String, replacing old: String? = nil, turn: UUID) throws {

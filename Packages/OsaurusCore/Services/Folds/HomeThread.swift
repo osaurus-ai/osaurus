@@ -144,11 +144,23 @@ final class HomeThread: ObservableObject {
     /// Takes what isn't in a saved topic out of the conversation, and returns
     /// the turns for the chat to remove. `all` are its turns, in order.
     func discard(_ all: [ChatTurn]) -> Set<UUID> {
+        remove { $0.discard(all.map(\.id)) }
+    }
+
+    /// Takes a topic out, and returns the turns for the chat to remove.
+    func delete(_ topic: TopicFold) -> Set<UUID> { remove { $0.delete(topic: topic.topicID) } }
+
+    private func remove(_ take: (HomeConversation) -> Set<UUID>) -> Set<UUID> {
         guard !isTurnRunning else { return [] }
-        let gone = conversation.discard(all.map(\.id))
+        let before = conversation.state.folds
+        let gone = take(conversation)
         guard !gone.isEmpty else { return [] }
         background.turnsMoved()
+        // What later messages were sent along from a topic that is gone.
+        let left = Set(conversation.state.folds.map(\.id))
+        let handles = before.filter { !left.contains($0.id) }.map(\.handle)
         attached = attached.filter { !gone.contains($0.key) }
+            .compactMapValues { FoldUnpacker.removing(handles, from: $0) }
         attachments.save(attached, for: conversation.id)
         publish()
         checkForIdle()

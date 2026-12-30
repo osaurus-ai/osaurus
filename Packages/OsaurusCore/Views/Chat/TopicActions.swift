@@ -30,6 +30,38 @@ enum RemovalNotice {
             kept(hasUnrecorded: hasUnrecorded),
         ].joined(separator: "\n\n")
     }
+
+    static func delete(_ title: String, hasUnrecorded: Bool) -> String {
+        var parts = [
+            L("“\(title)” goes with its messages and its summary. It can no longer be opened, searched, or read by the Orchestrator. This cannot be undone."),
+            L("Configuration created in this topic stays."),
+            kept(hasUnrecorded: false),
+        ]
+        if hasUnrecorded {
+            parts.append(
+                L("This topic has messages from before Osaurus recorded what memory learned from each one. For those, the option below removes only the topic's own memory entry, not single facts."))
+        }
+        return parts.joined(separator: "\n\n")
+    }
+}
+
+@MainActor
+private final class DeleteTopicOptions: ObservableObject {
+    @Published var forgets = false
+}
+
+private struct DeleteTopicToggle: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject var options: DeleteTopicOptions
+
+    var body: some View {
+        Toggle(isOn: $options.forgets) {
+            Text("Also remove what memory learned from this topic", bundle: .module)
+                .textStyle(.caption)
+                .foregroundColor(theme.text.secondary)
+        }
+        .toggleStyle(.checkbox)
+    }
 }
 
 @MainActor
@@ -62,6 +94,27 @@ struct TopicActions {
             scope: scope)
     }
 
+    /// Asks, then removes the topic.
+    func requestDelete(_ topic: TopicFold) {
+        guard session.canDeleteTopics, let conversation = session.homeThread?.conversation else { return }
+        let until = conversation.state.unrecordedUntil ?? .distantPast
+        let covered = Set(conversation.state.folds.filter { $0.topicID == topic.topicID }.flatMap(\.coveredTurnIDs))
+        let hasUnrecorded = session.turns.contains { covered.contains($0.id) && $0.createdAt <= until }
+        let options = DeleteTopicOptions()
+        let id = UUID()
+        ThemedAlertCenter.shared.present(
+            ThemedAlertRequest(
+                id: id, title: L("Delete this topic?"),
+                message: RemovalNotice.delete(topic.title, hasUnrecorded: hasUnrecorded),
+                accessory: AnyView(DeleteTopicToggle(options: options)),
+                buttons: [
+                    .cancel(L("Cancel")),
+                    .destructive(L("Delete")) { [session] in session.delete(topic, forgets: options.forgets) },
+                ],
+                width: 460, onDismiss: { [scope] in ThemedAlertCenter.shared.dismiss(scope: scope, id: id) }),
+            scope: scope)
+    }
+
     func requestRename(_ topic: TopicFold) {
         let id = UUID()
         let dismiss = { [scope] in ThemedAlertCenter.shared.dismiss(scope: scope, id: id) }
@@ -81,26 +134,37 @@ struct TopicActions {
         guard let topic = session.homeThread?.folds.first(where: { FoldedTopicRows.blockId($0) == blockId }) else { return nil }
         let menu = NSMenu()
         menu.addItem(TopicMenuItem(L("Rename"), icon: "pencil") { requestRename(topic) })
+        menu.addItem(
+            TopicMenuItem(L("Delete Topic…"), icon: "trash", isEnabled: { [session] in session.canDeleteTopics }) {
+                requestDelete(topic)
+            })
         return menu
     }
 
     /// The same, for its row in the sidebar.
     @ViewBuilder func menuItems(_ topic: TopicFold) -> some View {
         Button { requestRename(topic) } label: { Label(L("Rename"), systemImage: "pencil") }
+        Button(role: .destructive) { requestDelete(topic) } label: { Label(L("Delete Topic…"), systemImage: "trash") }
+            .disabled(!session.canDeleteTopics)
     }
 }
 
-private final class TopicMenuItem: NSMenuItem {
+private final class TopicMenuItem: NSMenuItem, NSMenuItemValidation {
     private let run: () -> Void
+    private let isAllowed: () -> Bool
 
-    init(_ title: String, icon: String, run: @escaping () -> Void) {
+    init(_ title: String, icon: String, isEnabled: @escaping () -> Bool = { true }, run: @escaping () -> Void) {
         self.run = run
+        isAllowed = isEnabled
         super.init(title: title, action: #selector(choose), keyEquivalent: "")
         target = self
         image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
     }
 
     required init(coder: NSCoder) { fatalError() }
+
+    /// Asked each time the menu opens.
+    func validateMenuItem(_: NSMenuItem) -> Bool { isAllowed() }
 
     @objc private func choose() { run() }
 }

@@ -4061,23 +4061,46 @@ final class ChatSession: ObservableObject {
     func discardUnfiled() {
         guard canStartFresh, let homeThread else { return }
         syncHomeThread()
-        remove(homeThread.discard(turns), from: homeThread, forgets: true)
+        clearFollowUpSuggestions()
+        currentTodo = nil
+        lastCompletionSummary = nil
+        lastCompletionWasBlocked = false
+        remove(homeThread.discard(turns), from: homeThread, forgets: true, clearsTodo: true)
     }
 
-    private func remove(_ gone: Set<UUID>, from thread: HomeThread, forgets: Bool) {
+    /// Whether a topic can be removed now, between replies.
+    var canDeleteTopics: Bool { homeThread != nil && !isSendActiveForComposer }
+
+    /// Takes a topic and its messages out of the chat and search. With
+    /// `forgets`, also what memory and the notes learned from them.
+    func delete(_ topic: TopicFold, forgets: Bool) {
+        guard canDeleteTopics, let homeThread else { return }
+        syncHomeThread()
+        let topics = homeThread.folds.filter { $0.topicID == topic.topicID }
+        remove(
+            homeThread.delete(topic), from: homeThread, forgets: forgets,
+            episodes: topics.reduce(into: []) { $0.formUnion($1.episodeSummaries) })
+    }
+
+    private func remove(
+        _ gone: Set<UUID>, from thread: HomeThread, forgets: Bool, episodes: Set<String> = [], clearsTodo: Bool = false
+    ) {
         guard !gone.isEmpty else { return }
+        if forgets, let first = turns.firstIndex(where: { gone.contains($0.id) }) {
+            // Later messages carry what memory recalled for them.
+            for turn in turns[first...] where !gone.contains(turn.id) {
+                turn.injectedContextPrefix = turn.injectedContextPrefix.map(InjectedContextSpans.removingMemory)
+            }
+        }
         let unrecordedUntil = thread.conversation.state.unrecordedUntil ?? .distantPast
         let unrecorded = turns.filter {
             gone.contains($0.id) && $0.createdAt <= unrecordedUntil && ($0.role == .user || $0.role == .assistant)
         }
         let memory = MemoryRemoval(
             agentId: Agent.defaultId.uuidString, conversation: thread.conversation.id, turns: gone, forgets: forgets,
-            unrecorded: unrecorded.map { .init(role: $0.role.rawValue, content: $0.content, at: $0.createdAt) })
+            unrecorded: unrecorded.map { .init(role: $0.role.rawValue, content: $0.content, at: $0.createdAt) },
+            unrecordedEpisodes: episodes)
         turns.removeAll { gone.contains($0.id) }
-        clearFollowUpSuggestions()
-        currentTodo = nil
-        lastCompletionSummary = nil
-        lastCompletionWasBlocked = false
         isDirty = true
         rebuildVisibleBlocks()
         save(isEmptied: true)
@@ -4086,7 +4109,7 @@ final class ChatSession: ObservableObject {
         let todo = expectedTodoSessionId
         removal = Task {
             await earlier?.value
-            await AgentTodoStore.shared.clear(for: todo)
+            if clearsTodo { await AgentTodoStore.shared.clear(for: todo) }
             guard await !ConversationRemoval(memory: memory).run() else { return }
             ToastManager.shared.error(
                 L("Some of it could not be removed"),

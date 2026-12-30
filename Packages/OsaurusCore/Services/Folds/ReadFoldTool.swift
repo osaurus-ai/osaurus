@@ -361,7 +361,25 @@ enum FoldUnpacker {
     }
 
     static func block(_ fold: TopicFold, _ text: String) -> String {
-        "[Earlier topic \(fold.handle) · \(fold.title)]\n\(text)\n\(end)"
+        "\(start(fold.handle))\(fold.title)]\n\(text)\n\(end)"
+    }
+
+    private static func start(_ handle: String) -> String { "[Earlier topic \(handle) · " }
+
+    /// Attached text without its blocks from these topics; nil when none is
+    /// left.
+    static func removing(_ handles: [String], from attached: String) -> String? {
+        var text = attached
+        for handle in handles {
+            while let start = text.range(of: start(handle)),
+                let end = text.range(of: end, range: start.upperBound ..< text.endIndex)
+            {
+                text.removeSubrange(start.lowerBound ..< end.upperBound)
+            }
+        }
+        guard text != attached else { return attached }
+        text = text.trimmingCharacters(in: .newlines).replacingOccurrences(of: "\(end)\n\n", with: "\(end)\n")
+        return text.isEmpty ? nil : text
     }
 
     /// Everything written about the topic if it fits, or its closest pieces.

@@ -6,7 +6,8 @@
 //  isn't in a topic yet. Saving files it as one topic at once; the summary is
 //  written later and reaches the prompt with the next message, then in its
 //  stub at the next fold. Nothing sent before that changes. Discarding takes
-//  it out of the chat, with the topics that folded from it.
+//  it out of the chat, with the topics that folded from it. Any topic can be
+//  deleted the same way.
 //
 
 import Foundation
@@ -81,6 +82,18 @@ extension HomeConversation {
         var next = state
         next.remove(gone)
         next.startFresh(all.filter { !gone.contains($0) })
+        remove(gone, leaving: next)
+        return gone
+    }
+
+    /// Takes a topic out with all its turns, and returns them.
+    func delete(topic: UUID) -> Set<UUID> {
+        let gone = Set(state.folds.filter { $0.topicID == topic }.flatMap(\.coveredTurnIDs))
+        guard !gone.isEmpty else { return [] }
+        var next = state
+        next.remove(gone)
+        // It may have held the message that carried another's summary.
+        next.showChanges()
         remove(gone, leaving: next)
         return gone
     }
