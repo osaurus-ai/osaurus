@@ -8192,7 +8192,7 @@ struct ContextBreakdownPopover: View {
         .background(theme.surface.subtle, in: RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
-                .strokeBorder(theme.border.subtle, lineWidth: 1)
+                .strokeBorder(theme.border.subtle, lineWidth: theme.stroke.default)
         )
     }
 

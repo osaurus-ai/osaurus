@@ -41,9 +41,19 @@ struct OrchestratorAgentModeComposeTests {
         try await SandboxTestLock.runWithStoragePaths {
             await SubagentStoreTestLock.shared.acquire()
             defer { SubagentStoreTestLock.shared.release() }
-            let before = await compose(model: model, mode: .router)
-            let agent = await compose(model: model, mode: .agent)
-            let after = await compose(model: model, mode: .router)
+            var before = await compose(model: model, mode: .router)
+            var agent = before
+            var after = before
+            // The prompt lists the user's agents, and other suites add and
+            // delete some meanwhile, so one difference can be theirs. What the
+            // switch itself left behind would differ every time.
+            for attempt in 0 ..< 20 {
+                if attempt > 0 { try await Task.sleep(for: .milliseconds(50)) }
+                before = await compose(model: model, mode: .router)
+                agent = await compose(model: model, mode: .agent)
+                after = await compose(model: model, mode: .router)
+                if after.prompt == before.prompt { break }
+            }
             #expect(agent.prompt != before.prompt)
             #expect(after.prompt == before.prompt)
             let toolsBefore = try Self.renderTools(before.tools)
