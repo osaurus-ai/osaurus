@@ -26,6 +26,8 @@ enum CommandPaletteModel {
         var tabActivatedAt: Date? = nil
         /// The chat on screen behind the palette.
         var isCurrent = false
+        /// The title is the agent's name, so the row doesn't repeat it.
+        var isNamedAfterAgent = false
 
         var isOpen: Bool { tabActivatedAt != nil }
     }

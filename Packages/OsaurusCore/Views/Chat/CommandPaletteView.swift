@@ -265,10 +265,12 @@ struct CommandPaletteView: View {
                     .foregroundStyle(theme.text.tertiary)
                     .accessibilityLabel(Text(verbatim: LCached("Pinned")))
             }
-            Text(verbatim: chat.agentName)
-                .textStyle(.caption)
-                .foregroundStyle(theme.text.tertiary)
-                .lineLimit(1)
+            if !chat.isNamedAfterAgent {
+                Text(verbatim: chat.agentName)
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.tertiary)
+                    .lineLimit(1)
+            }
             Spacer(minLength: theme.space.s8)
             Text(verbatim: chat.isCurrent ? LCached("Current") : compactRelativeAge(chat.updatedAt))
                 .textStyle(.caption, monospacedDigit: true)

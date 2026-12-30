@@ -113,14 +113,17 @@ extension ChatWindowState {
         }
 
         let savedById = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let home = Self.homeConversationId
         var chats: [CommandPaletteModel.Chat] = []
         var badges: [UUID: ChatAgentBadge] = [:]
 
         for tab in tabs where Self.isStripTab(tab) {
             let live = tab.session
             let row = live.sessionId.flatMap { savedById[$0] }
+            // Agent mode's one conversation is listed even while empty.
+            let isHome = home != nil && live.sessionId == home
             let hasContent =
-                row != nil || tab.isHibernated || !live.turns.isEmpty || live.isStreaming
+                isHome || row != nil || tab.isHibernated || !live.turns.isEmpty || live.isStreaming
                 || live.awaitingClarify != nil || live.isHydratingTranscript
             guard hasContent else { continue }
             // A tab kept out of the strip is listed like any saved chat.
@@ -132,12 +135,13 @@ extension ChatWindowState {
             chats.append(
                 CommandPaletteModel.Chat(
                     id: id,
-                    title: Self.commandPaletteTitle(live.title),
+                    title: isHome ? owner.name : Self.commandPaletteTitle(live.title),
                     agentName: owner.name,
                     updatedAt: max(live.updatedAt, row?.updatedAt ?? .distantPast),
                     isPinned: row?.pinned ?? live.pinned,
                     tabActivatedAt: tab.isHiddenFromStrip ? nil : tab.lastActivatedAt,
-                    isCurrent: tab.id == activeTabId && showsConversation
+                    isCurrent: tab.id == activeTabId && showsConversation,
+                    isNamedAfterAgent: isHome
                 )
             )
         }
@@ -153,10 +157,11 @@ extension ChatWindowState {
             chats.append(
                 CommandPaletteModel.Chat(
                     id: row.id,
-                    title: Self.commandPaletteTitle(row.title),
+                    title: row.id == home ? owner.name : Self.commandPaletteTitle(row.title),
                     agentName: owner.name,
                     updatedAt: row.updatedAt,
-                    isPinned: row.pinned
+                    isPinned: row.pinned,
+                    isNamedAfterAgent: row.id == home
                 )
             )
         }
@@ -228,15 +233,18 @@ extension ChatWindowState {
             add(shortcut.rawValue, shortcut.title, symbol: symbol, shortcut: shortcut, run: run)
         }
 
-        add("newChat", AppShortcut.newChat.title, symbol: AppMenuSymbol.newChat, shortcut: .newChat, suggested: true) {
-            $0.showMainSurface(.chat)
-            $0.newTabInCurrentProject()
-            $0.focusComposer()
-        }
-        add(.newTab, symbol: AppMenuSymbol.newTab) {
-            $0.showMainSurface(.chat)
-            $0.openNewTab()
-            $0.focusComposer()
+        let offersNewChat = self.offersNewChat
+        if offersNewChat {
+            add("newChat", AppShortcut.newChat.title, symbol: AppMenuSymbol.newChat, shortcut: .newChat, suggested: true) {
+                $0.showMainSurface(.chat)
+                $0.newTabInCurrentProject()
+                $0.focusComposer()
+            }
+            add(.newTab, symbol: AppMenuSymbol.newTab) {
+                $0.showMainSurface(.chat)
+                $0.openNewTab()
+                $0.focusComposer()
+            }
         }
         add("allChats", L("All chats"), symbol: "clock", keywords: ["history"], suggested: true) {
             $0.searchAllChatsFromCommandPalette("")
@@ -266,7 +274,7 @@ extension ChatWindowState {
         if available.contains(.reopenClosedTab) {
             add(.reopenClosedTab, symbol: AppMenuSymbol.reopenClosedTab) { $0.reopenLastClosedTab() }
         }
-        if showsTabStrip, showsConversation {
+        if showsTabStrip, showsConversation, !isOnLoneHomeTab {
             add("closeTab", L("Close Tab"), symbol: "xmark") { $0.closeStripTab(id: $0.activeTabId) }
         }
         if available.contains(.find) {
@@ -288,12 +296,17 @@ extension ChatWindowState {
             add(.stopGenerating, symbol: AppMenuSymbol.stopGenerating) { $0.stopActiveRun() }
         }
         add(.newWorkflow, symbol: AppMenuSymbol.workflows) { $0.showNewWorkflow() }
-        add(.newWindow, symbol: AppMenuSymbol.newWindow) { ChatWindowManager.shared.createWindow(agentId: $0.agentId) }
+        // Agent mode has one window.
+        if offersNewChat {
+            add(.newWindow, symbol: AppMenuSymbol.newWindow) {
+                ChatWindowManager.shared.createWindow(agentId: $0.agentId)
+            }
+        }
         add(.keyboardShortcuts, symbol: AppMenuSymbol.keyboardShortcuts) { _ in
             AppDelegate.shared?.showKeyboardShortcuts()
         }
 
-        for agent in agents where agent.id != Agent.architectId && !Agent.isHiddenBuiltIn(agent.id) {
+        for agent in agents where offersNewChat && agent.id != Agent.architectId && !Agent.isHiddenBuiltIn(agent.id) {
             let id = agent.id
             add("agent.\(id.uuidString)", L("New chat with \(agent.displayName)"), symbol: AppMenuSymbol.agent) {
                 $0.showMainSurface(.chat)

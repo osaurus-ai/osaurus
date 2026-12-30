@@ -302,6 +302,11 @@ remembered across launches by `ChatTabLayoutStore`.
   stays in history, and work in flight continues in the background.
 - ⌘T opens, ⌘W closes, ⇧⌘T reopens, ⌃⇥ / ⌃⇧⇥ (or ⇧⌘] / ⇧⌘[) cycle, and
   ⌘1…⌘8 pick a tab and ⌘9 the last, all in strip order.
+- In agent mode ([ORCHESTRATOR_AGENT_MODE.md](../ORCHESTRATOR_AGENT_MODE.md))
+  the Orchestrator's one conversation is titled by the agent's name alone.
+  That mode has no New Chat, so the strip has no + and the command palette
+  offers no new chat or window. Alone in the strip, that tab can't be closed
+  and ⌘W closes the window. Each mode keeps its own tabs and closed tabs.
 
 ## Command palette
 

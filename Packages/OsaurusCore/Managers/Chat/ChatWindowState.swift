@@ -262,6 +262,14 @@ final class ChatWindowState: ObservableObject {
         mainSurface == .chat && !isOnAgentCreation && activeTab?.workflowID == nil
     }
 
+    /// Whether the strip and the command palette offer a new chat. Agent
+    /// mode has one conversation, so they offer none, as its sidebar doesn't.
+    var offersNewChat: Bool { Self.homeConversationId == nil }
+
+    /// Agent mode's one conversation, alone in the strip. Closing it would
+    /// start a second conversation with the Orchestrator, so it stays.
+    var isOnLoneHomeTab: Bool { isOnHomeConversation && stripTabs.count == 1 }
+
     /// Tabs in `scope` (any agent), in global order.
     func tabs(in scope: ChatTabScope) -> [ChatTab] {
         tabs.filter { ChatTabScope.of($0.session) == scope }
@@ -2922,6 +2930,7 @@ final class ChatWindowState: ObservableObject {
     @discardableResult
     func closeActiveTabIfPossible() -> Bool {
         guard let active = tabs.first(where: { $0.id == activeTabId }) else { return false }
+        if isOnLoneHomeTab { return false }
         if showsTabStrip, stripTabs.count > 1 {
             closeStripTab(id: active.id)
             return true
@@ -2947,8 +2956,9 @@ final class ChatWindowState: ObservableObject {
         ) != nil { return }
         // Chrome-style: an untouched empty tab is reused rather than left
         // behind as a blank tab next to the one we just opened. A tab
-        // still loading its transcript is not empty.
-        if !isBlank(session) {
+        // still loading its transcript is not empty, and agent mode's one
+        // conversation keeps its tab even while empty.
+        if !isBlank(session) || isOnHomeConversation {
             newTab(startsConversation: false)
         }
         loadSession(sessionData)
@@ -2975,6 +2985,8 @@ final class ChatWindowState: ObservableObject {
         let incoming = otherModeTabs
         otherModeTabs = ModeTabs(
             tabs: tabs, activeTabId: activeTabId, surface: mainSurface, isSetAside: isSetAside)
+        // Each mode reopens only its own closed tabs.
+        swap(&recentlyClosedTabs, &otherModeClosedTabs)
         // Folding stops with agent mode.
         for tab in tabs { tab.session.updateHomeThread() }
         if let incoming, let active = incoming.tabs.first(where: { $0.id == incoming.activeTabId }) {
@@ -3300,6 +3312,7 @@ final class ChatWindowState: ObservableObject {
     /// Most recent last. Only persisted conversations are remembered: a
     /// blank tab has nothing to reopen.
     private var recentlyClosedTabs: [ClosedTab] = []
+    private var otherModeClosedTabs: [ClosedTab] = []
     private static let recentlyClosedLimit = 10
 
     private func rememberClosedTab(_ tab: ChatTab, at index: Int) {

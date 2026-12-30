@@ -335,6 +335,89 @@ struct ChatTabStripNavigationTests {
         }
     }
 
+    // MARK: Agent mode
+
+    @Test func agentModeKeepsItsOneConversationAndRouterTabsComeBack() async throws {
+        try await ChatHistoryTestStorage.run {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("strip-agent-mode-\(UUID().uuidString)")
+            let previous = DefaultAgentConfigurationStore.overrideDirectory
+            DefaultAgentConfigurationStore.overrideDirectory = directory
+            DefaultAgentConfigurationStore.resetCacheForTests()
+            defer {
+                CapabilityIndexIdleRebuilder.shared.stop()
+                DefaultAgentConfigurationStore.overrideDirectory = previous
+                DefaultAgentConfigurationStore.resetCacheForTests()
+                ChatSessionsManager.shared.refresh()
+                try? FileManager.default.removeItem(at: directory)
+            }
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer { window.cleanup() }
+            let first = fill(window, "first")
+            window.openNewTab()
+            let second = fill(window, "second")
+            window.moveStripTab(id: second, to: 0)
+            window.openNewTab()
+            _ = fill(window, "closed")
+            window.session.save()
+            window.closeStripTab(id: window.activeTabId)
+            window.selectTab(id: second)
+            #expect(window.availableWindowShortcuts.contains(.reopenClosedTab))
+            @MainActor func newChatCommands() -> [String] {
+                window.commandPaletteActions().map(\.command.id).filter {
+                    $0 == "newChat" || $0 == AppShortcut.newTab.rawValue || $0.hasPrefix("agent.")
+                }
+            }
+            #expect(window.offersNewChat)
+            #expect(newChatCommands().contains("newChat"))
+
+            try ChatWindowManager.shared.withRegisteredWindowStateForTesting(window) {
+                AgentManager.shared.setOrchestratorMode(.agent)
+                let home = try #require(ChatWindowState.homeConversationId)
+                #expect(window.stripTabs.map(\.session.sessionId) == [home])
+                #expect(!window.offersNewChat)
+                #expect(newChatCommands().isEmpty)
+                let commands = window.commandPaletteActions().map(\.command.id)
+                #expect(!commands.contains("closeTab"))
+                #expect(!commands.contains(AppShortcut.newWindow.rawValue))
+                #expect(!window.availableWindowShortcuts.contains(.reopenClosedTab))
+
+                let found = window.commandPaletteChats(saved: ChatSessionsManager.shared.sessions)
+                let listed = try #require(found.chats.first { $0.id == home }, "listed while still empty")
+                #expect(listed.isNamedAfterAgent)
+                #expect(listed.title == found.badges[home]?.name)
+                #expect(found.chats.count == 1, "router chats stay out")
+
+                let other = stored("other")
+                window.openChatFromCommandPalette(id: other.id)
+                #expect(window.stripTabs.map(\.session.sessionId) == [home, other.id])
+                window.closeStripTab(id: window.activeTabId)
+                #expect(window.isOnHomeConversation)
+
+                _ = fill(window, "hello")
+                #expect(!window.closeActiveTabIfPossible())
+                #expect(window.isOnHomeConversation)
+                window.showAllChats()
+                window.openNewTab()
+                #expect(window.chatPage == .conversation)
+                #expect(window.stripTabs.map(\.session.sessionId) == [home])
+
+                window.showMainSurface(.insights)
+                window.openChatFromCommandPalette(id: home)
+                #expect(window.mainSurface == .chat)
+                #expect(window.isOnHomeConversation)
+
+                AgentManager.shared.setOrchestratorMode(.router)
+            }
+
+            #expect(window.stripTabs.map(\.id) == [second, first])
+            #expect(window.activeTabId == second)
+            #expect(window.offersNewChat)
+            #expect(newChatCommands().contains("newChat"))
+            #expect(window.availableWindowShortcuts.contains(.reopenClosedTab))
+        }
+    }
+
     @Test func windowHoldsStillWhileThePointerIsOverTabs() throws {
         let window = NSWindow(
             contentRect: NSRect(x: -4000, y: -4000, width: 600, height: 400),

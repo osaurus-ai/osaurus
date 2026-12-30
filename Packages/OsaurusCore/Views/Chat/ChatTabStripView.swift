@@ -235,7 +235,7 @@ struct ChatTabStripView: View {
     /// Width left for tabs and their separators once the "+" button is
     /// taken out.
     private func tabsBudget(stripWidth: CGFloat) -> CGFloat {
-        stripWidth - plusReserve
+        stripWidth - (windowState.offersNewChat ? plusReserve : 0)
     }
 
     // The strip keeps its own geometry. Family 43's shared `padding`, `gap`,
@@ -311,6 +311,7 @@ struct ChatTabStripView: View {
         let visibleIds = Set(shown.map(\.id))
         let hiddenTabs = windowState.stripTabs.filter { !visibleIds.contains($0.id) }
         let tabWidth = maxTabWidth(stripWidth: stripWidth)
+        let home = ChatWindowState.homeConversationId
         return HStack(spacing: theme.space.s0) {
             HStack(spacing: theme.space.s0) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, tab in
@@ -323,7 +324,9 @@ struct ChatTabStripView: View {
                                 || isProminent(shown[index - 1].id)
                         )
                     }
-                    tabItem(tab, hasSiblings: shown.count + hiddenTabs.count > 1, width: tabWidth)
+                    tabItem(
+                        tab, hasSiblings: shown.count + hiddenTabs.count > 1, width: tabWidth,
+                        isHome: home != nil && tab.session.sessionId == home)
                 }
             }
             .navigatorKeyboardScope(horizontal: true)
@@ -344,12 +347,14 @@ struct ChatTabStripView: View {
                     .padding(.leading, theme.space.s6)
             }
 
-            newTabButton
-                .padding(.leading, max(0, Self.edgeGap - headerPadding))
+            if home == nil {
+                newTabButton
+                    .padding(.leading, max(0, Self.edgeGap - headerPadding))
+            }
         }
     }
 
-    private func tabItem(_ tab: ChatTab, hasSiblings: Bool, width tabWidth: CGFloat) -> some View {
+    private func tabItem(_ tab: ChatTab, hasSiblings: Bool, width tabWidth: CGFloat, isHome: Bool) -> some View {
         ChatTabItemView(
             windowState: windowState,
             tabId: tab.id,
@@ -358,6 +363,7 @@ struct ChatTabStripView: View {
             isHovered: hoveredTabId == tab.id,
             hasSiblings: hasSiblings,
             isHibernated: tab.isHibernated,
+            isHome: isHome,
             kind: tab.kind,
             width: tabWidth,
             isDragging: draggingTabId == tab.id,
@@ -494,8 +500,11 @@ struct ChatTabStripView: View {
 
     private func overflowMenu(_ hiddenTabs: [ChatTab]) -> NSMenu {
         let menu = NSMenu()
+        let home = ChatWindowState.homeConversationId
         for tab in hiddenTabs {
-            let title = tab.workflowID.map { InstalledWorkflowStore.shared.workflow(id: $0)?.name ?? L("Workflow") }
+            let isHome = home != nil && tab.session.sessionId == home
+            let title = isHome ? ChatAgentBadge.of(ChatTabScope.of(tab.session)).name
+                : tab.workflowID.map { InstalledWorkflowStore.shared.workflow(id: $0)?.name ?? L("Workflow") }
                 ?? (tab.session.title.isEmpty ? L("New Chat") : tab.session.title)
             let item = NSMenuItem(
                 title: title,
@@ -550,10 +559,13 @@ private struct ChatTabItemView: View {
     /// the blank test reads session state only this view observes.
     let hasSiblings: Bool
     let isHibernated: Bool
+    /// Agent mode's one conversation, which its agent's name alone titles.
+    let isHome: Bool
     let kind: ChatTabKind
 
     private var canClose: Bool {
-        kind != .chat || hasSiblings || isHibernated || !session.turns.isEmpty || session.isStreaming
+        if isHome { return hasSiblings }
+        return kind != .chat || hasSiblings || isHibernated || !session.turns.isEmpty || session.isStreaming
             || session.awaitingClarify != nil
     }
     /// Fixed width computed by the strip: every tab renders the SAME width,
@@ -595,6 +607,7 @@ private struct ChatTabItemView: View {
     private static let agentNameMinWidth: CGFloat = 200
 
     private var title: String {
+        if isHome { return avatarName }
         if case .workflowRun(let workflowID, _) = kind {
             return InstalledWorkflowStore.shared.workflow(id: workflowID)?.name ?? L("Workflow")
         }
@@ -714,7 +727,7 @@ private struct ChatTabItemView: View {
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: isCompact ? .center : .leading)
                 .navigatorKeyboardRow(id: tabId, activate: onSelect)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: "\(title), \(avatarName)"))
+                .accessibilityLabel(Text(verbatim: isHome ? title : "\(title), \(avatarName)"))
                 .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { onSelect() }
                 .padding(.leading, isCompact ? 0 : theme.catalogLayoutMetric("component.library.43.elements.layout.chatTabChip.identityInset", inheriting: theme.space.s6)).catalogLayoutTarget("component.library.43.elements.layout.chatTabChip.identityInset")
@@ -785,7 +798,7 @@ private struct ChatTabItemView: View {
             }
 
             if !isNarrow {
-                if isActive, width >= Self.agentNameMinWidth {
+                if isActive, !isHome, width >= Self.agentNameMinWidth {
                     // The agent's name shows only when it and the title
                     // both fit whole. Otherwise the title has the room.
                     ViewThatFits(in: .horizontal) {
@@ -895,7 +908,7 @@ private struct ChatTabItemView: View {
     }
 
     private var helpText: String {
-        var parts = [title, avatarName]
+        var parts = isHome ? [title] : [title, avatarName]
         if let workspace = sharedAgent?.workspaceName { parts.append(workspace) }
         if let originLabel { parts.append(originLabel) }
         return parts.joined(separator: " · ")
