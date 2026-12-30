@@ -71,6 +71,8 @@ Both are in the menu of a topic's row, in the conversation and in the sidebar.
 - Chats that helper agents had on their own.
 - Copies on your other devices, until they next sync. A device you removed from your account keeps its copy.
 - What memory on another Mac has learned, and notifications already on a phone.
+- What Insights has recorded. Its activity log keeps the requests and replies, including those of removed messages. It can only be cleared as a whole: Insights → ⋯ → Clear Activity Log.
+- A detail that another topic repeats. It stays with that topic. The confirmations do not list this one.
 
 ## Capabilities
 

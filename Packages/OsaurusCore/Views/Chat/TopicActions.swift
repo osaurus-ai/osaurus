@@ -18,6 +18,7 @@ enum RemovalNotice {
             L("Chats that helper agents had on their own"),
             L("Copies on your other devices, until they next sync. A device you removed from your account keeps its copy."),
             L("What memory on another Mac has learned, and notifications already on a phone"),
+            L("What Insights has recorded. You can clear the activity log there."),
         ]
         if hasUnrecorded { lines.append(L("What memory learned from messages older than this feature")) }
         return L("This does not remove:") + "\n" + lines.map { "• " + $0 }.joined(separator: "\n")

@@ -193,6 +193,14 @@ struct AgentModeFreshStartTests {
 
     private let long = String(repeating: "A long line about nothing in particular. ", count: 60)
 
+    @Test func bothDialogsSayInsightsKeepsItsRecord() {
+        let line = L("What Insights has recorded. You can clear the activity log there.")
+        for hasUnrecorded in [false, true] {
+            #expect(RemovalNotice.discard(hasUnrecorded: hasUnrecorded).contains(line))
+            #expect(RemovalNotice.delete("Ghent", hasUnrecorded: hasUnrecorded).contains(line))
+        }
+    }
+
     @Test func agentModeOffersStartFreshAndNeverCompacts() async throws {
         try await AgentModeChat.run { window in
             let session = window.session
