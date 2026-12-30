@@ -77,7 +77,7 @@ public enum ChatLinkClassification: Equatable, Sendable {
     case artifact(filename: String)
     /// `osaurus-knowledge://` link.
     case knowledge(URL)
-    /// `file://` URL or scheme-less path/filename target (percent-decoded).
+    /// `file:` / `sandbox:` URL or scheme-less path/filename target (percent-decoded).
     case fileReference(path: String)
     /// Unknown or disallowed URL scheme (never passed to NSWorkspace).
     case unsupported(scheme: String, raw: String)
@@ -119,6 +119,11 @@ public enum ChatLinkResolver {
         "huggingface",
     ]
 
+    /// Schemes that name a local file. Some models write `sandbox:/path` for a
+    /// file they made, whether the path is on this Mac or inside the sandbox;
+    /// both resolve like `file:` and never reach `NSWorkspace` as written.
+    private static let fileSchemes: Set<String> = ["file", "sandbox"]
+
     /// Classify a raw `.link` attribute value (`URL` or `String`) from an `NSTextView`.
     public static func classify(rawLink: Any) -> ChatLinkClassification {
         if let url = rawLink as? URL {
@@ -143,8 +148,8 @@ public enum ChatLinkResolver {
         // Raw string failed URL(string:) — check if it starts with a scheme prefix
         // before any path separator.
         if let scheme = leadingScheme(in: trimmed) {
-            if scheme == "file" {
-                let afterScheme = String(trimmed.dropFirst("file:".count))
+            if fileSchemes.contains(scheme) {
+                let afterScheme = String(trimmed.dropFirst(scheme.count + 1))
                 let path = extractRawFilePath(from: afterScheme)
                 return .fileReference(path: path)
             }
@@ -177,7 +182,7 @@ public enum ChatLinkResolver {
         if scheme == KnowledgeLinkResolver.scheme {
             return .knowledge(url)
         }
-        if scheme == "file" {
+        if fileSchemes.contains(scheme) {
             let decodedPath = extractFileURLPath(from: url)
             return .fileReference(path: decodedPath)
         }
