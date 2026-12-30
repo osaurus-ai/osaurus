@@ -168,8 +168,64 @@
     "Proxy" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
     },
+    "Rename Topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema umbenennen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제 이름 변경"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переименовать тему"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重命名话题"
+          }
+        }
+      }
+    },
     "Sampling" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Saved topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeichertes Thema"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장된 주제"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранённая тема"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存的话题"
+          }
+        }
+      }
     },
     "Server Off" : {
       "comment" : "Settings and server UI text (ServerHealth.swift)."
@@ -244,6 +300,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "提问、交办任务或更改设置。所有内容都保留在这一个对话中。"
+          }
+        }
+      }
+    },
+    "Topic name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name des Themas"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제 이름"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название темы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "话题名称"
           }
         }
       }

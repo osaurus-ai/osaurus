@@ -27,7 +27,11 @@ final class BackgroundFold {
 
     private let conversation: HomeConversation
     private let pass: FoldPass
+    /// Called when a saved topic's summary is in.
+    var onSaved: () -> Void = {}
     private var prepared: FoldPass.Prepared?
+    /// What is written of the topic being saved.
+    private var saving: (id: UUID, draft: FoldPass.SavedDraft)?
     private var progress = Progress.writing
     /// The newest work, which may be stopped and still winding down.
     private var work: Task<Void, Never>?
@@ -116,22 +120,75 @@ final class BackgroundFold {
     // MARK: Work
 
     private func start(from mark: Int, isAway: Bool) {
-        guard !isTurnRunning, !isPreparing, conversation.historyTokens >= mark, mayFold() else { return }
-        if let base = prepared?.base, base != conversation.state { discard() }
-        guard progress != .enough else { return }
-        // A due pass always gets another try while the user is away.
-        let isForced = isAway && conversation.foldIsDue
-        if let failedAt {
-            guard isForced || conversation.historyTokens >= failedAt + conversation.budget.retryGrowthTokens else { return }
-            self.failedAt = nil
-            prepared?.problem = nil
-        }
-        guard isForced || prepared != nil || pass.mayRetry(conversation, from: mark) else { return }
-        progress = .writing
+        guard !isTurnRunning, !isPreparing, mayFold() else { return }
+        let folds = mayPrepare(from: mark, isAway: isAway)
+        guard folds || conversation.savingFold != nil else { return }
         let stopped = work
         work = Task {
             await stopped?.value
-            await write(isAway: isAway)
+            await writeSaved(isAway: isAway)
+            if folds { await write(isAway: isAway) } else if !Task.isCancelled { work = nil }
+        }
+    }
+
+    /// Whether the next pass may be worked on, which this makes ready for.
+    private func mayPrepare(from mark: Int, isAway: Bool) -> Bool {
+        guard conversation.historyTokens >= mark else { return false }
+        if let base = prepared?.base, base != conversation.state { discard() }
+        guard progress != .enough else { return false }
+        // A due pass always gets another try while the user is away.
+        let isForced = isAway && conversation.foldIsDue
+        if let failedAt {
+            guard isForced || conversation.historyTokens >= failedAt + conversation.budget.retryGrowthTokens else {
+                return false
+            }
+            self.failedAt = nil
+            prepared?.problem = nil
+        }
+        guard isForced || prepared != nil || pass.mayRetry(conversation, from: mark) else { return false }
+        progress = .writing
+        return true
+    }
+
+    /// The user saved a topic: what was being prepared no longer applies, and
+    /// the summary is written next.
+    func topicSaved() {
+        work?.cancel()
+        discard()
+        resumeSaving()
+    }
+
+    /// Goes on with a summary that isn't written yet.
+    func resumeSaving() {
+        guard conversation.savingFold != nil else { return }
+        start(from: conversation.budget.prepareWaterTokens, isAway: false)
+    }
+
+    /// Writes the summaries of saved topics, oldest first. One that fails is
+    /// tried again after the next turn, or when the user is away.
+    private func writeSaved(isAway: Bool) async {
+        while !Task.isCancelled, mayFold(), let fold = conversation.savingFold {
+            let draft = saving.flatMap { $0.id == fold.id ? $0.draft : nil } ?? .init()
+            do {
+                if let next = try await pass.writingMore(draft, for: fold, of: conversation, isAway: isAway) {
+                    saving = (fold.id, next)
+                    continue
+                }
+            } catch {
+                if !Task.isCancelled { foldLogger.error("saved topic has no summary yet: \(error, privacy: .public)") }
+                return
+            }
+            // A message that arrived meanwhile goes out as it was.
+            guard !isTurnRunning else { return }
+            saving = nil
+            // With nothing in it that a model reads, it stays as it is.
+            conversation.finishSaving(fold.id, as: draft.fold ?? fold)
+            if prepared != nil { discard() }
+            onSaved()
+            guard let saved = conversation.state.folds.first(where: { $0.id == fold.id }) else { continue }
+            let first = saved.coveredTurnIDs.first
+            let at = conversation.turns.first { $0.id == first }?.at ?? Date()
+            Task { [pass, id = conversation.id] in await pass.remember([(saved, at)], of: id) }
         }
     }
 

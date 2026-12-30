@@ -78,7 +78,7 @@ enum ContentBlockKind: Equatable {
     /// A topic the Orchestrator folded, in agent mode: one disclosure row in
     /// place of its turns. Expanded, the turns follow it as they were.
     /// Placed at display time (`FoldedTopicRows`).
-    case foldedTopic(title: String, messages: Int)
+    case foldedTopic(title: String, messages: Int, isSaving: Bool = false)
     /// `responseTurnId` is the assistant turn that answered this message (the
     /// first assistant turn that follows it), used by the overflow menu's
     /// "Inspect response" to open that reply's request/response log. Nil when the
@@ -190,8 +190,8 @@ enum ContentBlockKind: Equatable {
         case let (.toolCallGroup(lCalls), .toolCallGroup(rCalls)):
             return lCalls == rCalls
 
-        case let (.foldedTopic(lTitle, lMessages), .foldedTopic(rTitle, rMessages)):
-            return lTitle == rTitle && lMessages == rMessages
+        case let (.foldedTopic(lTitle, lMessages, lSaving), .foldedTopic(rTitle, rMessages, rSaving)):
+            return lTitle == rTitle && lMessages == rMessages && lSaving == rSaving
         case let (.activityGroup(lChildren), .activityGroup(rChildren)):
             return lChildren == rChildren
 

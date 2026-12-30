@@ -16,7 +16,9 @@ struct FoldedTopicRows {
 
     static func blockId(_ fold: TopicFold) -> String { "topic-\(fold.id.uuidString)" }
 
-    static func label(title: String, messages: Int) -> String { "\(title) · \(L("\(messages) messages"))" }
+    static func label(title: String, messages: Int, isSaving: Bool) -> String {
+        "\(title) · \(L("\(messages) messages"))" + (isSaving ? " · " + L("Saving…") : "")
+    }
 
     /// The messages a person sees: each of theirs, and one reply to it however
     /// many steps the reply took.
@@ -59,7 +61,9 @@ struct FoldedTopicRows {
                 waiting.append(
                     ContentBlock(
                         id: id, turnId: turn.id,
-                        kind: .foldedTopic(title: fold.title, messages: Self.messages(in: fold, byID)), position: .only))
+                        kind: .foldedTopic(
+                            title: fold.title, messages: Self.messages(in: fold, byID), isSaving: fold.isSaving == true),
+                        position: .only))
                 if expandedIds.contains(id) { fold.coveredTurnIDs.compactMap { byID[$0] }.forEach(draw) }
             }
             if !covered.contains(turn.id) { draw(turn) }

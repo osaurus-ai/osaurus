@@ -73,7 +73,7 @@ enum FoldPlanner {
     static func nextToShorten(_ state: FoldState) -> (index: Int, depth: FoldDepth)? {
         let newest = Set(state.topics.map(\.number))
         func first(_ depth: FoldDepth, where matches: (TopicFold) -> Bool) -> Int? {
-            state.folds.firstIndex { $0.depth == depth && matches($0) }
+            state.folds.firstIndex { $0.depth == depth && $0.isSaving != true && matches($0) }
         }
         if let index = first(.summary, where: { !newest.contains($0.number) }) { return (index, .title) }
         if let index = first(.summary, where: \.openItems.isEmpty) { return (index, .title) }

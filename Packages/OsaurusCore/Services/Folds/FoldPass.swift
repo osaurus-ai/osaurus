@@ -13,7 +13,7 @@
 import Foundation
 import os
 
-private let foldLogger = Logger(subsystem: "ai.osaurus", category: "topic_folds")
+let foldLogger = Logger(subsystem: "ai.osaurus", category: "topic_folds")
 
 @MainActor
 struct FoldPass {
@@ -93,6 +93,7 @@ struct FoldPass {
     /// Starts a pass by dropping unpacked content.
     func begin(_ conversation: HomeConversation, trigger: FoldPassRecord.Trigger, now: Date) -> Progress {
         var next = conversation.state
+        next.showChanges()
         var record = FoldPassRecord(
             number: next.passes.count + 1, trigger: trigger, at: now, tokensBefore: conversation.historyTokens, tokensAfter: 0)
         let unpacks = FoldPlanner.unpacks(conversation.exchanges, state: next)
@@ -203,18 +204,22 @@ struct FoldPass {
         _ piece: [FoldRequest.Exchange], of exchanges: [HomeConversation.Exchange], state: FoldState, budget: FoldBudget
     ) async throws -> FoldDraft {
         let tail = FoldPlanner.liveTailStart(exchanges, budget: budget)
-        let topics = state.topics
+        let topics = state.topics.filter { $0.isClosed != true }
         let request = FoldRequest(
             exchanges: piece, topics: topics,
             recent: exchanges[tail...].compactMap { $0.turns.first?.message.content }.map {
                 FoldRequest.clip($0, to: budget.config.foldResultCharacters)
             })
-        let numbers = Set(topics.map(\.number))
-        let candidates = piece.map(\.index)
+        return try await draft(request, config: budget.config)
+    }
+
+    func draft(_ request: FoldRequest, config: FoldConfig) async throws -> FoldDraft {
+        let numbers = Set(request.topics.map(\.number))
+        let candidates = request.exchanges.map(\.index)
         do {
-            return try FoldDraft.parse(try await writer.write(request, config: budget.config), candidates: candidates, topics: numbers)
+            return try FoldDraft.parse(try await writer.write(request, config: config), candidates: candidates, topics: numbers)
         } catch is FoldDraft.ParseError {
-            return try FoldDraft.parse(try await writer.write(request, config: budget.config), candidates: candidates, topics: numbers)
+            return try FoldDraft.parse(try await writer.write(request, config: config), candidates: candidates, topics: numbers)
         }
     }
 
@@ -233,7 +238,7 @@ struct FoldPass {
         _ group: FoldDraft.Group, exchanges: [HomeConversation.Exchange], state: FoldState, pass: Int
     ) -> TopicFold {
         TopicFold(
-            id: UUID(), number: (state.folds.map(\.number).max() ?? 0) + 1,
+            id: UUID(), number: nextNumber(state),
             topicID: group.continues.flatMap { state.fold(number: $0)?.topicID } ?? UUID(), title: group.title,
             line: group.line, summary: group.summary, decisions: group.decisions, openItems: group.openItems,
             references: group.references, coveredTurnIDs: group.exchanges.flatMap { exchanges[$0].ids }, createdInPass: pass)
@@ -246,10 +251,16 @@ struct FoldPass {
     @discardableResult
     static func idleRebuild(_ conversation: HomeConversation) -> Bool {
         var next = conversation.state
+        next.showChanges()
+        // A late summary is in its stub now, so the message that carried it
+        // doesn't have to.
+        if next != conversation.state {
+            next.droppedUnpackTurnIDs.formUnion(FoldPlanner.unpacks(conversation.exchanges, state: next))
+        }
         let config = conversation.budget.config
         let newest = Set(next.topics.map(\.number))
         let settled = Set(next.topics.filter(\.openItems.isEmpty).map(\.topicID))
-        for index in next.folds.indices {
+        for index in next.folds.indices where next.folds[index].isSaving != true {
             let fold = next.folds[index]
             let age = next.passes.count - fold.createdInPass
             var depth = fold.depth

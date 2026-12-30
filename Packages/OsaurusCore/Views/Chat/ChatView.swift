@@ -4031,6 +4031,29 @@ final class ChatSession: ObservableObject {
                     self?.windowState?.objectWillChange.send()
                 }
         }
+        // A topic the last session was still saving. After a turn it goes on
+        // by itself.
+        if !isStreaming, homeThread?.conversation.savingFold != nil {
+            syncHomeThread()
+            homeThread?.resumeSaving()
+        }
+    }
+
+    // MARK: Start fresh
+
+    /// There is something after the last fresh start, and no reply is running.
+    var canStartFresh: Bool {
+        guard let homeThread, !isSendActiveForComposer else { return false }
+        let filed = homeThread.conversation.filed
+        return turns.contains { !filed.contains($0.id) }
+    }
+
+    /// Files everything since the last fresh start as a topic. The context is
+    /// clear when this returns; the summary follows.
+    func saveAsTopic() {
+        guard canStartFresh else { return }
+        syncHomeThread()
+        homeThread?.saveAsTopic(turns)
     }
 
     private var homeThreadChanges: AnyCancellable?
@@ -4058,7 +4081,9 @@ final class ChatSession: ObservableObject {
         guard AgentManager.shared.effectiveOrchestratorMode(for: agentId) == .agent else { return await turn() }
         updateHomeThread()
         let source = homeThread.flatMap { thread in
-            turns.last { $0.role == .user }.map { MemorySource(conversation: thread.conversation.id, turn: $0.id) }
+            turns.last { $0.role == .user }.map {
+                MemorySource(conversation: thread.conversation.id, turn: $0.id, segment: thread.segment)
+            }
         }
         homeTurn = source
         if source != nil { MemorySource.running = source }
@@ -12204,7 +12229,8 @@ struct ChatView: View {
                         windowState.startNewChat(with: Agent.defaultId)
                         if let topic { showTopic(topic) } else { isPinnedToBottom = true }
                         closeCompactDrawer()
-                    })
+                    },
+                    actions: TopicActions(windowState))
             },
             sessions: windowState.filteredSessions,
             agentId: windowState.agentId,
@@ -13656,6 +13682,7 @@ struct ChatView: View {
                     windowState.showsConversation && windowState.session === session
                 },
                 onDeleteMessage: confirmDeleteAssistantMessage,
+                topicMenu: { TopicActions(windowState)?.menu(blockId: $0) },
                 editingTurnId: editingTurnId,
                 editText: $editText,
                 onConfirmEdit: confirmEditAndRegenerate,
@@ -13908,6 +13935,7 @@ private struct IsolatedThreadView: View {
     let onFollowUpTap: ((String) -> Void)?
     let suggestionTarget: SuggestionDraftTarget
     let onDeleteMessage: ((UUID) -> Void)?
+    let topicMenu: (String) -> NSMenu?
     let editingTurnId: UUID?
     let editText: Binding<String>?
     let onConfirmEdit: (() -> Void)?
@@ -13961,6 +13989,7 @@ private struct IsolatedThreadView: View {
             onFollowUpTap: onFollowUpTap,
             suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
+            topicMenu: topicMenu,
             editingTurnId: editingTurnId,
             editText: editText,
             onConfirmEdit: onConfirmEdit,

@@ -50,6 +50,8 @@ struct CellRenderingContext {
     /// to also delete the prompting user message. Distinct from `onDelete`,
     /// which truncates a user turn and everything after it.
     var onDeleteMessage: ((UUID) -> Void)? = nil
+    /// The right-click menu of a folded topic's row, by block id.
+    var topicMenu: ((String) -> NSMenu?)? = nil
     /// Read at menu-open time so late generation statistics do not leave a
     /// recycled action row showing a stale response's metrics.
     var responseStatsForTurn: ((UUID) -> String?)? = nil
@@ -2443,9 +2445,9 @@ final class NativeMessageCellView: NSTableCellView {
         case let .activityGroup(children):
             configureAsActivityGroup(block: block, children: children, context: context, sameKind: sameKind)
 
-        case let .foldedTopic(title, messages):
+        case let .foldedTopic(title, messages, isSaving):
             configureAsActivityGroup(
-                block: block, children: [], title: FoldedTopicRows.label(title: title, messages: messages),
+                block: block, children: [], title: FoldedTopicRows.label(title: title, messages: messages, isSaving: isSaving),
                 context: context, sameKind: sameKind)
 
         case let .userMessage(text, attachments, timestamp, responseTurnId, envelope, author):
@@ -3142,6 +3144,7 @@ final class NativeMessageCellView: NSTableCellView {
             nativeActivityGroupView = av
         }
         let av = nativeActivityGroupView!
+        av.menu = title == nil ? nil : context.topicMenu?(block.id)
         av.configure(
             children: children,
             title: title,

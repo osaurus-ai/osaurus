@@ -34,13 +34,13 @@ struct TopicFold: Codable, Sendable, Equatable, Identifiable {
     /// Folds a direct pass writes can share a topic; the background pass joins
     /// them.
     let topicID: UUID
-    let title: String
+    var title: String
     /// One line, for the title depth.
-    let line: String
-    let summary: String
-    let decisions: [String]
-    let openItems: [String]
-    let references: [FoldReference]
+    var line: String
+    var summary: String
+    var decisions: [String]
+    var openItems: [String]
+    var references: [FoldReference]
     /// In transcript order, whole exchanges only. Topics interleave, so these
     /// need not be next to each other; the stub stands where the first one was.
     let coveredTurnIDs: [UUID]
@@ -49,11 +49,23 @@ struct TopicFold: Codable, Sendable, Equatable, Identifiable {
     /// What earlier calls wrote about the topic, oldest first; the fields
     /// above are the newest. Nil for a fold that was never joined.
     var earlier: [FoldPiece]?
+    /// The user has started fresh since, so no later turn joins it.
+    var isClosed: Bool?
+    /// The user saved it and its summary isn't written yet.
+    var isSaving: Bool?
+    /// Its summary came after its stub was sent, and no message carries it yet.
+    var isUnannounced: Bool?
+    /// The user named it, so no model does.
+    var isRenamed: Bool?
+    /// The stub as it was sent, when the fold has changed since. Kept until
+    /// the next pass or idle rebuild, so nothing already sent changes.
+    var sentStub: String?
 
     var handle: String { "F\(number)" }
 
     /// What stands in for the covered turns; nil once out of context.
     var stub: String? {
+        if let sentStub, depth != .outOfContext { return sentStub }
         let head = "[Folded topic \(handle) · \(title) · \(coveredTurnIDs.count) messages]"
         switch depth {
         case .summary: return head + "\n" + details
@@ -120,6 +132,15 @@ struct FoldState: Codable, Sendable, Equatable {
     /// Turns whose unpacked fold content is no longer sent.
     var droppedUnpackTurnIDs: Set<UUID> = []
     var passes: [FoldPassRecord] = []
+    /// Turns from before the newest fresh start, and those of topics that
+    /// were there before the user could start fresh. Nil until a build that
+    /// tracks them has read the conversation.
+    var filed: Set<UUID>?
+    /// How often the user has started fresh.
+    var freshStarts: Int?
+    /// Turns up to here are from a build that didn't record what memory kept
+    /// of them.
+    var unrecordedUntil: Date?
 
     func fold(number: Int) -> TopicFold? { folds.first { $0.number == number } }
 

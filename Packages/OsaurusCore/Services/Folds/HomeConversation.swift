@@ -139,8 +139,10 @@ final class HomeConversation {
     static func render(_ turns: [HomeTurn], state: FoldState) -> [ChatMessage] {
         var stubAt: [UUID: TopicFold] = [:]
         var covered: Set<UUID> = []
+        // A saved topic also covers turns that are never sent.
+        let sent = Set(turns.map(\.id))
         for fold in state.folds {
-            if let first = fold.coveredTurnIDs.first { stubAt[first] = fold }
+            if let first = fold.coveredTurnIDs.first(where: sent.contains) { stubAt[first] = fold }
             covered.formUnion(fold.coveredTurnIDs)
         }
         let results = Dictionary(state.resultFolds.map { ($0.turnID, $0) }, uniquingKeysWith: { a, _ in a })

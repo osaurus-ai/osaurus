@@ -111,7 +111,8 @@ extension TopicFold {
             id: id, number: number, topicID: topicID, title: title, line: newest.line, summary: newest.summary,
             decisions: newest.decisions, openItems: newest.openItems, references: newest.references,
             coveredTurnIDs: (coveredTurnIDs + other.coveredTurnIDs).sorted { (order[$0] ?? 0) < (order[$1] ?? 0) },
-            createdInPass: max(createdInPass, other.createdInPass), earlier: all)
+            createdInPass: max(createdInPass, other.createdInPass), earlier: all,
+            isClosed: isClosed, isRenamed: isRenamed)
     }
 }
 

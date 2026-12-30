@@ -25,6 +25,8 @@ final class HomeThread: ObservableObject {
     private var attached: [UUID: String]
     private var isTurnRunning = false
     private var idleCheck: Task<Void, Never>?
+    /// Off in tests, where nobody uses the Mac.
+    var checksForIdle = true
 
     init(
         conversation: HomeConversation, model: String, contextWindow: Int, pass: FoldPass, recall: any FoldRecallProvider,
@@ -40,6 +42,7 @@ final class HomeThread: ObservableObject {
         attached = attachments.load(conversation.id)
         folds = conversation.state.folds
         Self.known[conversation.id] = conversation.state.topics
+        background.onSaved = { [weak self] in self?.publish() }
     }
 
     /// The topics of each conversation read so far, so a list can show them
@@ -94,6 +97,7 @@ final class HomeThread: ObservableObject {
                     tool: kind == .toolResult ? turn.toolCallId.flatMap { tools[$0] } : nil))
         }
         conversation.replaceTurns(read, existing: existing)
+        conversation.trackFiled()
         publish()
     }
 
@@ -106,8 +110,10 @@ final class HomeThread: ObservableObject {
         await background.messageArrived()
         publish()
         guard attached[turnID] == nil else { return }
-        guard let block = await FoldUnpacker.block(for: text, in: conversation, recall: recall).block else { return }
-        attached[turnID] = block
+        let recalled = await FoldUnpacker.block(for: text, in: conversation, recall: recall).block
+        let blocks = [conversation.announceSummaries(), recalled].compactMap(\.self)
+        guard !blocks.isEmpty else { return }
+        attached[turnID] = blocks.joined(separator: "\n")
         attachments.save(attached, for: conversation.id)
     }
 
@@ -118,10 +124,48 @@ final class HomeThread: ObservableObject {
         checkForIdle()
     }
 
+    // MARK: Topics
+
+    /// The number of fresh starts so far, which memory keeps with each turn.
+    var segment: Int { conversation.state.freshStarts ?? 0 }
+
+    /// Files what isn't in a topic as one, and clears the context. The summary
+    /// follows on its own. `all` are the chat's turns, in order.
+    func saveAsTopic(_ all: [ChatTurn]) {
+        guard !isTurnRunning else { return }
+        let covered = Set(conversation.state.folds.flatMap(\.coveredTurnIDs))
+        let first = all.first { $0.role == .user && !covered.contains($0.id) && !$0.contentIsBlank }
+        guard conversation.save(all.map(\.id), title: Self.provisionalTitle(first?.content ?? "")) else { return }
+        background.topicSaved()
+        publish()
+        checkForIdle()
+    }
+
+    /// Goes on with what a relaunch interrupted.
+    func resumeSaving() {
+        guard conversation.savingFold != nil else { return }
+        background.resumeSaving()
+        checkForIdle()
+    }
+
+    /// Shows at once. The prompt follows at the next fold or idle rebuild.
+    func rename(_ topic: TopicFold, to title: String) {
+        conversation.rename(topic.id, to: title)
+        publish()
+    }
+
+    /// Until the summary brings a name: how the topic began.
+    static func provisionalTitle(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let words = line.trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty else { return L("Saved topic") }
+        return words.count > 60 ? String(words.prefix(60)).trimmingCharacters(in: .whitespaces) + "…" : words
+    }
+
     /// Folds while the user is away, once per absence. While the model may not
     /// write folds, it keeps checking.
     private func checkForIdle() {
-        guard idleCheck == nil, let idle = AgentModeRuntimeConfig.bundled?.idle else { return }
+        guard checksForIdle, idleCheck == nil, let idle = AgentModeRuntimeConfig.bundled?.idle else { return }
         idleCheck = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(idle.checkSeconds))

@@ -33,6 +33,8 @@ enum FoldReader {
     enum ReadError: Error, Equatable {
         case unknown([String])
         case noSuchPart(Int)
+        /// A saved topic's summary.
+        case notWritten
         /// The embedder gave no reading, so nothing could be ranked.
         case noReading([String])
     }
@@ -50,6 +52,7 @@ enum FoldReader {
         let turns: [HomeTurn]
         if let fold = state.folds.first(where: { $0.handle == handle }) {
             if level == .summary {
+                guard fold.isSaving != true else { throw ReadError.notWritten }
                 let parts = Self.pieces(
                     of: fold.title + "\n" + fold.fullDetails, limit: conversation.budget.config.readMaxCharacters)
                 let index = (part ?? 1) - 1
@@ -258,6 +261,9 @@ final class ReadFoldTool: OsaurusTool, @unchecked Sendable {
             return ToolEnvelope.failure(
                 kind: .invalidArgs, message: "No fold \(handle). Folds: \(known.joined(separator: ", ")).", field: "fold",
                 tool: name)
+        } catch FoldReader.ReadError.notWritten {
+            return ToolEnvelope.failure(
+                kind: .unavailable, message: "Its summary isn't written yet. Read its turns instead.", field: "level", tool: name)
         } catch FoldReader.ReadError.noSuchPart(let count) {
             return ToolEnvelope.failure(
                 kind: .invalidArgs, message: "It has \(count) parts.", field: "part", tool: name)
@@ -343,14 +349,19 @@ enum FoldUnpacker {
     static func block(
         for message: String, in conversation: HomeConversation, recall: any FoldRecallProvider
     ) async -> (block: String?, scores: [Int: Double]) {
-        let hidden = conversation.state.folds.filter(\.isPartlyHidden)
+        // A summary that has yet to be announced comes with the message anyway.
+        let hidden = conversation.state.folds.filter { $0.isPartlyHidden && $0.isUnannounced != true }
         let scores = await recall.score(message, folds: hidden)
         guard let best = scores.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }),
             best.value >= conversation.budget.config.unpackMinSimilarity,
             let fold = conversation.state.fold(number: best.key)
         else { return (nil, scores) }
         let text = await details(of: fold, for: message, recall: recall, limit: conversation.budget.config.readMaxCharacters)
-        return ("[Earlier topic \(fold.handle) · \(fold.title)]\n\(text)\n\(end)", scores)
+        return (block(fold, text), scores)
+    }
+
+    static func block(_ fold: TopicFold, _ text: String) -> String {
+        "[Earlier topic \(fold.handle) · \(fold.title)]\n\(text)\n\(end)"
     }
 
     /// Everything written about the topic if it fits, or its closest pieces.

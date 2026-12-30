@@ -94,6 +94,16 @@ struct FoldRequest: Sendable {
     let topics: [TopicFold]
     /// The user's side of the live tail, for whether a topic is still active.
     let recent: [String]
+    /// The user saved these exchanges as one topic.
+    var isOneTopic = false
+
+    var instructions: String { isOneTopic ? Self.systemPrompt + "\n\n" + Self.oneTopic : Self.systemPrompt }
+
+    static let oneTopic = """
+        The user has saved these exchanges as a single topic. Reply with exactly one entry that holds every exchange, \
+        whatever they are about, and give it a name that fits all of them. If an earlier topic is listed, it is the \
+        first part of the same topic: continue it, and name the whole.
+        """
 
     static let systemPrompt = """
         You fold older parts of a long conversation between a user and an assistant into topics, so the \
@@ -171,7 +181,7 @@ struct ChatModelFoldWriter: FoldWriter {
         var options: [String: ModelOptionValue] = [:]
         if let stored = ModelProfileRegistry.thinkingOffStoredOption(for: model) { options[stored.id] = stored.value }
         return try await CoreModelService.shared.generate(
-            prompt: request.prompt, systemPrompt: FoldRequest.systemPrompt, maxTokens: config.foldMaxTokens,
+            prompt: request.prompt, systemPrompt: request.instructions, maxTokens: config.foldMaxTokens,
             timeout: config.foldTimeoutSeconds, fallbackModel: model, intent: .background, modelOverride: model,
             modelOptions: options, purpose: "topic_folds")
     }

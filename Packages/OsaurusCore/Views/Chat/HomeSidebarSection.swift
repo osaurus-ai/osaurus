@@ -3,7 +3,7 @@
 //  osaurus
 //
 //  The sidebar's top in agent mode: the Orchestrator's one conversation and
-//  the topics it has folded. The user doesn't create or manage them.
+//  the topics it has folded or the user has saved.
 //
 
 import SwiftUI
@@ -14,6 +14,8 @@ struct HomeSidebar {
     let isShown: Bool
     /// Opens the conversation, at a topic if one is given.
     let onOpen: (TopicFold?) -> Void
+    /// Nil while the conversation isn't open in the window.
+    let actions: TopicActions?
 }
 
 struct HomeSidebarSection: View {
@@ -31,7 +33,12 @@ struct HomeSidebarSection: View {
             icon: "bubble.left.and.bubble.right", title: Agent.default.displayName, isSelected: home.isShown
         ) { home.onOpen(nil) }
         ForEach(topics) { topic in
-            NavigatorLinkRow(icon: "text.alignleft", title: topic.title) { home.onOpen(topic) }
+            NavigatorLinkRow(icon: "text.alignleft", title: topic.title, action: { home.onOpen(topic) }) {
+                if topic.isSaving == true {
+                    Text("Saving…", bundle: .module).textStyle(.caption).foregroundStyle(theme.text.tertiary)
+                }
+            }
+            .contextMenu { home.actions?.menuItems(topic) }
         }
         if home.topics.isEmpty {
             Text("Topics appear here as the conversation grows.", bundle: .module)
