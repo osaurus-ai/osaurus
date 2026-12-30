@@ -24,6 +24,15 @@ struct ChatMinimap: View {
         let preview: String
     }
 
+    /// One marker per user message, previewing the text its bubble shows.
+    @MainActor
+    static func markers(for turns: [ChatTurn], sessionSource: SessionSource) -> [Marker] {
+        turns.compactMap { turn in
+            guard turn.role == .user else { return nil }
+            return Marker(id: turn.id, preview: turn.displayContent(sessionSource: sessionSource))
+        }
+    }
+
     let markers: [Marker]
     let activeMarkerId: UUID?
     /// Height of the area the minimap floats in. Both states cap to it
