@@ -26,16 +26,16 @@ enum OrchestratorNotes {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
-    static func add(_ text: String, limit: Int) throws -> String {
-        try edit(limit: limit) { notes in
+    static func add(_ text: String, limit: Int, source: MemorySource? = nil) throws -> String {
+        try edit(limit: limit, source: source) { notes in
             let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return notes.isEmpty ? line : notes + "\n" + line
         }
     }
 
     /// Replaces the one place `old` occurs; an empty `new` removes it.
-    static func replace(_ old: String, with new: String, limit: Int) throws -> String {
-        try edit(limit: limit) { notes in
+    static func replace(_ old: String, with new: String, limit: Int, source: MemorySource? = nil) throws -> String {
+        try edit(limit: limit, source: source) { notes in
             let parts = notes.components(separatedBy: old)
             guard !old.isEmpty, parts.count > 1 else { throw EditError.notFound }
             guard parts.count == 2 else { throw EditError.ambiguous }
@@ -43,25 +43,74 @@ enum OrchestratorNotes {
         }
     }
 
-    private static func edit(limit: Int, _ change: (String) throws -> String) throws -> String {
+    private static func edit(
+        limit: Int, source: MemorySource?, _ change: (String) throws -> String
+    ) throws -> String {
         lock.lock()
         defer { lock.unlock() }
-        let lines = try change(read()).components(separatedBy: .newlines)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        let notes = lines.joined(separator: "\n")
+        let before = lines(read())
+        let after = lines(try change(before.joined(separator: "\n")))
+        let notes = after.joined(separator: "\n")
         guard notes.count <= limit else { throw EditError.tooLong(limit: limit, length: notes.count) }
+        try write(after)
+        if let source, let edit = Edit(from: before, to: after, source: source) { try write(edits() + [edit]) }
+        return notes
+    }
+
+    private static func lines(_ notes: String) -> [String] {
+        notes.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    private static func write(_ lines: [String]) throws {
         let file = OsaurusPaths.orchestratorNotesFile()
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data((notes + "\n").utf8).write(to: file, options: .atomic)
-        return notes
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file, options: .atomic)
+    }
+
+    // MARK: Sources
+
+    /// One change to the notes and the exchange it was made in.
+    struct Edit: Codable, Equatable {
+        let conversation: UUID
+        let turn: UUID
+        /// The line it starts at.
+        let line: Int
+        var removed: [String]
+        var added: [String]
+
+        /// Nil when nothing changed.
+        init?(from before: [String], to after: [String], source: MemorySource) {
+            let same = zip(before, after).prefix { $0 == $1 }.count
+            let sameAtEnd = zip(before.dropFirst(same).reversed(), after.dropFirst(same).reversed())
+                .prefix { $0 == $1 }.count
+            conversation = source.conversation
+            turn = source.turn
+            line = same
+            removed = Array(before[same ..< before.count - sameAtEnd])
+            added = Array(after[same ..< after.count - sameAtEnd])
+            guard !removed.isEmpty || !added.isEmpty else { return nil }
+        }
+    }
+
+    /// Every change with a known exchange, oldest first.
+    static func edits() -> [Edit] {
+        guard let data = try? Data(contentsOf: OsaurusPaths.orchestratorNotesSourcesFile()) else { return [] }
+        return (try? JSONDecoder().decode([Edit].self, from: data)) ?? []
+    }
+
+    private static func write(_ edits: [Edit]) throws {
+        try JSONEncoder().encode(edits).write(to: OsaurusPaths.orchestratorNotesSourcesFile(), options: .atomic)
     }
 }
 
 /// The notes file for an eval case, which starts and ends without one.
 public enum OrchestratorNotesFixture {
     public static func read() -> String { OrchestratorNotes.read() }
-    public static func clear() { try? FileManager.default.removeItem(at: OsaurusPaths.orchestratorNotesFile()) }
+    public static func clear() {
+        try? FileManager.default.removeItem(at: OsaurusPaths.orchestratorNotesFile())
+        try? FileManager.default.removeItem(at: OsaurusPaths.orchestratorNotesSourcesFile())
+    }
 }
 
 final class WorkingNotesTool: OsaurusTool, @unchecked Sendable {
@@ -119,9 +168,10 @@ final class WorkingNotesTool: OsaurusTool, @unchecked Sendable {
                 guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     return invalid("`text` is required for add.", field: "text")
                 }
-                notes = try OrchestratorNotes.add(text, limit: limit)
+                notes = try OrchestratorNotes.add(text, limit: limit, source: ChatExecutionContext.homeTurn)
             case .replace:
-                notes = try OrchestratorNotes.replace(args["old"]?.stringValue ?? "", with: text, limit: limit)
+                notes = try OrchestratorNotes.replace(
+                    args["old"]?.stringValue ?? "", with: text, limit: limit, source: ChatExecutionContext.homeTurn)
             }
             await CapabilityIndexIdleRebuilder.shared.installedSetChanged()
             return ToolEnvelope.success(tool: name, text: "Saved. The notes now read:\n" + notes)

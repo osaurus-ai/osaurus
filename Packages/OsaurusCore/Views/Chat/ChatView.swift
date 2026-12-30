@@ -4057,10 +4057,21 @@ final class ChatSession: ObservableObject {
     private func withAgentMode(_ agentId: UUID, _ turn: @MainActor () async -> Void) async {
         guard AgentManager.shared.effectiveOrchestratorMode(for: agentId) == .agent else { return await turn() }
         updateHomeThread()
+        let source = homeThread.flatMap { thread in
+            turns.last { $0.role == .user }.map { MemorySource(conversation: thread.conversation.id, turn: $0.id) }
+        }
+        homeTurn = source
+        if source != nil { MemorySource.running = source }
+        defer { if source != nil, MemorySource.running == source { MemorySource.running = nil } }
         await OrchestratorCapabilityExposure.$current.withValue(.gateway) {
-            await ReadFoldTool.$conversation.withValue(homeThread?.conversation) { await turn() }
+            await ReadFoldTool.$conversation.withValue(homeThread?.conversation) {
+                await ChatExecutionContext.$homeTurn.withValue(source) { await turn() }
+            }
         }
     }
+
+    /// The exchange of the last run on `homeThread`, for what memory keeps of it.
+    private var homeTurn: MemorySource?
 
     /// Gives the thread this chat's turns, or those before `turnID`.
     private func syncHomeThread(
@@ -6325,7 +6336,8 @@ final class ChatSession: ObservableObject {
             writesAgentTranscript: !memoryOff,
             distill: bufferForMemory
                 ? .session(context.memorySource == .delegation ? .delegated : .user)
-                : .none
+                : .none,
+            source: homeThread == nil ? nil : homeTurn
         )
         Task.detached {
             do {

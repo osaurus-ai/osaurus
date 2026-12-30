@@ -292,6 +292,9 @@ struct MemoryFoldEpisodes: FoldEpisodeSink {
         var episode = Self.episode(fold, conversation: conversation, agentId: agentId, model: model, at: at)
         do {
             episode.id = try database.insertEpisode(episode)
+            try database.recordSources(
+                fold.coveredTurnIDs.map { MemorySource(conversation: conversation, turn: $0) }, of: .episode,
+                item: String(episode.id))
             await MemorySearchService.shared.indexEpisode(episode)
         } catch {
             foldLogger.error("fold \(fold.number) has no episode: \(error.localizedDescription, privacy: .public)")

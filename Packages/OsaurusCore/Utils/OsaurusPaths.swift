@@ -98,6 +98,11 @@ public enum OsaurusPaths {
         config().appendingPathComponent("orchestrator-notes.md")
     }
 
+    /// Which exchange of the agent-mode conversation changed which note.
+    public static func orchestratorNotesSourcesFile() -> URL {
+        config().appendingPathComponent("orchestrator-notes.sources.json")
+    }
+
     /// How often the agent-mode Orchestrator runs each installed tool.
     public static func capabilityUseFile() -> URL {
         config().appendingPathComponent("capability-use.json")

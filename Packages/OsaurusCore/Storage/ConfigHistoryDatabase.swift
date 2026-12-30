@@ -196,7 +196,7 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
     @discardableResult
     public func append(
         yaml: String, caller: ConfigChangeCaller, approvalId: UUID? = nil, requestText: String? = nil,
-        takenAt: Date = Date(), askedBy: ConfigChangeCaller? = nil
+        takenAt: Date = Date(), askedBy: ConfigChangeCaller? = nil, source: MemorySource? = nil
     ) throws -> ConfigSnapshot? {
         dispatchPrecondition(condition: .notOnQueue(queue))
         ensureOpen()
@@ -208,6 +208,7 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
                 sectionsChanged: ConfigSnapshot.sectionsChanged(from: latest?.yaml, to: yaml),
                 caller: caller, approvalId: approvalId, requestText: requestText, askedBy: askedBy)
             try insertLocked(snapshot)
+            if let source { try recordTurnLocked(source, of: snapshot) }
             try pruneLocked()
             return snapshot
         }
@@ -366,6 +367,63 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
                     throw ConfigHistoryDatabaseError.failedToExecute("insert snapshot")
                 }
             })
+    }
+
+    /// Which exchange of the agent-mode conversation asked for a change. A
+    /// side table that only agent mode creates: the schema stays readable for
+    /// older builds, and with agent mode off the file stays as it was.
+    private func recordTurnLocked(_ source: MemorySource, of snapshot: ConfigSnapshot) throws {
+        try executeRaw(
+            """
+            CREATE TABLE IF NOT EXISTS config_snapshot_turns (
+                snapshot_id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL,
+                turn_id TEXT NOT NULL,
+                is_removed INTEGER NOT NULL DEFAULT 0
+            )
+            """)
+        try executeRaw("DELETE FROM config_snapshot_turns WHERE snapshot_id NOT IN (SELECT id FROM config_snapshots)")
+        try statementLocked(
+            "INSERT OR REPLACE INTO config_snapshot_turns (snapshot_id, conversation_id, turn_id) VALUES (?1, ?2, ?3)",
+            bind: { stmt in
+                Self.bindText(stmt, 1, snapshot.id.uuidString)
+                Self.bindText(stmt, 2, source.conversation.uuidString)
+                Self.bindText(stmt, 3, source.turn.uuidString)
+            },
+            process: { stmt in
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw ConfigHistoryDatabaseError.failedToExecute("record turn")
+                }
+            })
+    }
+
+    /// The exchange behind each snapshot that has one.
+    func turns() throws -> [UUID: UUID] {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        ensureOpen()
+        return try queue.sync {
+            guard try hasTurnsLocked() else { return [:] }
+            var found: [UUID: UUID] = [:]
+            try statementLocked(
+                "SELECT snapshot_id, turn_id FROM config_snapshot_turns", bind: { _ in },
+                process: { stmt in
+                    while sqlite3_step(stmt) == SQLITE_ROW {
+                        guard let id = Self.text(stmt, 0).flatMap(UUID.init(uuidString:)),
+                            let turn = Self.text(stmt, 1).flatMap(UUID.init(uuidString:))
+                        else { continue }
+                        found[id] = turn
+                    }
+                })
+            return found
+        }
+    }
+
+    private func hasTurnsLocked() throws -> Bool {
+        var found = false
+        try statementLocked(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'config_snapshot_turns'", bind: { _ in },
+            process: { found = sqlite3_step($0) == SQLITE_ROW })
+        return found
     }
 
     private func pruneLocked() throws {

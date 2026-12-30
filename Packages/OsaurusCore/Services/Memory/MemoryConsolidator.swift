@@ -257,6 +257,10 @@ public actor MemoryConsolidator {
                             keep.id == withShingles[i].0.id ? withShingles[j].0 : withShingles[i].0
                         do {
                             try MemoryDatabase.shared.deleteEpisode(id: drop.id)
+                            if DefaultAgentConfigurationStore.currentOrchestratorMode == .agent {
+                                try MemoryDatabase.shared.mergeSources(
+                                    of: .episode, from: String(drop.id), into: String(keep.id))
+                            }
                             await MemorySearchService.shared.removeDocument(
                                 id: TextSimilarity.deterministicUUID(from: "episode:\(drop.id)").uuidString
                             )

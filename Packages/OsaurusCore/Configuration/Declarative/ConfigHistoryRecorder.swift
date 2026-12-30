@@ -65,10 +65,12 @@ enum ConfigHistoryRecorder {
             return nil
         }
         let database = database
+        let source = caller.isObserved ? nil : ChatExecutionContext.homeTurn
         let outcome: Result<ConfigSnapshot?, Error> = await onBackground {
             Result {
                 try database.append(
-                    yaml: yaml, caller: caller, approvalId: approvalId, requestText: requestText, askedBy: askedBy)
+                    yaml: yaml, caller: caller, approvalId: approvalId, requestText: requestText, askedBy: askedBy,
+                    source: source)
             }
         }
         switch outcome {

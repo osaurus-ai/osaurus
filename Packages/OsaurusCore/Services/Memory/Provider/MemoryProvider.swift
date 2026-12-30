@@ -88,6 +88,8 @@ public struct MemoryTurnRecord: Sendable {
     /// The agent's own transcript lane. False when the agent's memory is off.
     public var writesAgentTranscript: Bool
     public var distill: Distill
+    /// The exchange of the agent-mode conversation this is; nil in every other chat.
+    public var source: MemorySource?
 
     public init(
         agentId: String,
@@ -102,7 +104,8 @@ public struct MemoryTurnRecord: Sendable {
         transcriptDate: String? = nil,
         projectId: UUID? = nil,
         writesAgentTranscript: Bool,
-        distill: Distill
+        distill: Distill,
+        source: MemorySource? = nil
     ) {
         self.agentId = agentId
         self.conversationId = conversationId
@@ -117,6 +120,7 @@ public struct MemoryTurnRecord: Sendable {
         self.projectId = projectId
         self.writesAgentTranscript = writesAgentTranscript
         self.distill = distill
+        self.source = source
     }
 
     /// External providers see only the user's own exchanges in the agent's
@@ -200,6 +204,8 @@ public struct MemoryStoreRequest: Sendable, Equatable {
     public var statedAt: String?
     /// Subject/attribute key ("user.gym") for supersession; nil derives none.
     public var key: String?
+    /// The exchange of the agent-mode conversation that asked for it.
+    public var source: MemorySource?
 
     public init(
         agentId: String,
@@ -207,7 +213,8 @@ public struct MemoryStoreRequest: Sendable, Equatable {
         salience: Double = 0.7,
         tags: [String] = [],
         statedAt: String? = nil,
-        key: String? = nil
+        key: String? = nil,
+        source: MemorySource? = nil
     ) {
         self.agentId = agentId
         self.content = content
@@ -215,6 +222,7 @@ public struct MemoryStoreRequest: Sendable, Equatable {
         self.tags = tags
         self.statedAt = statedAt
         self.key = key
+        self.source = source
     }
 }
 

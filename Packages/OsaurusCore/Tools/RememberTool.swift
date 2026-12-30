@@ -87,7 +87,8 @@ final class RememberTool: OsaurusTool, @unchecked Sendable {
                 content: content,
                 salience: 0.8,
                 tags: ["source:agent"],
-                key: (args["key"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                key: (args["key"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                source: ChatExecutionContext.homeTurn
             )
         )
         switch result {
