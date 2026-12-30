@@ -12,7 +12,7 @@ that rate drops more than `routerUnchanged.passRateToleranceAbsolute` below
 the reference, when any case passes every trial on main and fails every
 trial on the branch, or when the two sides skip different cases. Any
 change is a stop condition. A rise beyond the tolerance is reported and is
-not a stop (owner, Dec 25). All scores are dev-set scores.
+not a stop. All scores are dev-set scores.
 """
 
 from __future__ import annotations

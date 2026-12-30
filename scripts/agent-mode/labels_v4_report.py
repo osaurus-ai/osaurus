@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Saved arm rows under the v2, v3, and v4 labels, side by side.
 
-    scripts/agent-mode/labels_v4_report.py STAGE ROWS.jsonl ...
+    scripts/agent-mode/labels_v4_report.py REPLY_LABELS_DIR STAGE ROWS.jsonl ...
 
-STAGE is stage-1 or stage-2: whose v3 and v4 reply labels to use. Nothing is
+REPLY_LABELS_DIR holds a reader's labels of the recorded replies. They belong
+to one run, so they are not in the repository. STAGE is stage-1 or stage-2:
+whose v3 and v4 reply labels to use. Nothing is
 run again, and the v2 and v3 scores are those of arm_report.py.
 """
 
@@ -16,7 +18,6 @@ import arm_report as arms
 
 REPO = Path(__file__).resolve().parents[2]
 LABELS = REPO / "Packages/OsaurusEvals/Labels"
-REPORTS = REPO / "docs/specs/orchestrator-agent-mode/reports"
 
 
 def v4_row(row, v3, v4, replies):
@@ -29,16 +30,16 @@ def v4_row(row, v3, v4, replies):
 
 
 def main(argv):
-    if len(argv) < 3:
+    if len(argv) < 4:
         sys.exit(__doc__)
-    stage, rows = argv[1], []
-    for path in argv[2:]:
+    reviews, stage, rows = Path(argv[1]), argv[2], []
+    for path in argv[3:]:
         rows += [json.loads(line) for line in open(path)]
     v3 = json.loads((LABELS / "orchestrator-agent-v3.json").read_text())
     v4 = json.loads((LABELS / "orchestrator-agent-v4.json").read_text())
-    replies = json.loads((REPORTS / "stage-4-followup-v4-labels.json").read_text())
-    assumed3 = json.loads((REPORTS / f"{stage}-v3-assumption-labels.json").read_text())
-    review = json.loads((REPORTS / f"{'stage-1-v2' if stage == 'stage-1' else stage}-missing-input-labels.json").read_text())
+    replies = json.loads((reviews / "stage-4-followup-v4-labels.json").read_text())
+    assumed3 = json.loads((reviews / f"{stage}-v3-assumption-labels.json").read_text())
+    review = json.loads((reviews / f"{'stage-1-v2' if stage == 'stage-1' else stage}-missing-input-labels.json").read_text())
     assumed4 = {**assumed3, **replies["assumptions"][stage]}
 
     groups, missing, waiting = defaultdict(list), defaultdict(lambda: (Counter(), Counter())), []

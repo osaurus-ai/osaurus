@@ -1,5 +1,5 @@
 {
-  "_comment": "Cases excluded from strict-isolation (agent-mode) runs. They are not edited or deleted; the runner reports each as skipped with its tag, and skipped rows stay in the denominator. Decided by the owner on 2026-12-18 (standing-rules.md, answers after the Stage 0 stop). EvalStrictIsolationExclusionTests fails if a case that structurally reaches one of these surfaces is missing here.",
+  "_comment": "Cases excluded from strict-isolation (agent-mode) runs. They are not edited or deleted; the runner reports each as skipped with its tag, and skipped rows stay in the denominator. EvalStrictIsolationExclusionTests fails if a case that structurally reaches one of these surfaces is missing here.",
   "tags": {
     "webkit": "Starts WebKit, whose system helper processes write outside the throwaway root and cannot be confined by the eval sandbox.",
     "computer-use": "Drives computer use, which acts on the user's real screen and apps.",

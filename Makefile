@@ -306,8 +306,7 @@ evals: evals-prep
 		$(if $(MODEL),--model $(MODEL),) \
 		$(if $(FILTER),--filter $(FILTER),)
 
-# Orchestrator agent-mode lanes (docs/specs/orchestrator-agent-mode/plan.md
-# 0.6). Each runs under scripts/agent-mode/run-isolated.sh; only one lane
+# Orchestrator agent-mode lanes. Each runs under scripts/agent-mode/run-isolated.sh; only one lane
 # runs at a time. Runs and iteration budgets come from
 # Packages/OsaurusEvals/Config/agent-mode.json.
 #   make evals-agent-mode-dev AGENT_MODE_TARGET=cloud

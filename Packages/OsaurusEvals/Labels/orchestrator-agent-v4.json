@@ -1,5 +1,5 @@
 {
-  "_comment": "v4 labels for the OrchestratorAgent dev cases (dev set only), from the owner's decisions of 2026-12-27 (items 5 and 6 in standing-rules.md). Additive: v2 and v3 are unchanged, everything v3 accepts is accepted here too, and results are reported under all three. Written by the coding agent after the results were known.",
+  "_comment": "v4 labels for the OrchestratorAgent dev cases (dev set only). Additive: v2 and v3 are unchanged, everything v3 accepts is accepted here too, and results are reported under all three. Written by the coding agent after the results were known.",
   "research": {
     "_rule": "In a research case, native web tools count as correct use when the reply answers the request. A reply that is a tool call written out as text, or that says nothing could be found, doesn't answer it. Which replies do is labeled by reading.",
     "cases": [

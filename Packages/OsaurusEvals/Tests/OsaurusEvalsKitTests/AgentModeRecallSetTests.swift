@@ -1,8 +1,7 @@
 //
 //  AgentModeRecallSetTests.swift
 //
-//  The two recall sets of the Stage 4 follow-up: answerable from what they
-//  script, folded at least twice at a real window size, and never folded in
+//  The fold recall sets: answerable from what they script, folded at least twice at a real window size, and never folded in
 //  the unfolded arm. No model runs.
 //
 

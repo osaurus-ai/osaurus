@@ -5,8 +5,7 @@
 //  Orchestrator's composed system prompt, tool schema, context-policy cut, and
 //  injected user prefix must stay byte-identical to the goldens captured on
 //  `main` before agent mode existed. The goldens live in
-//  docs/specs/orchestrator-agent-mode/goldens/router-unchanged/. Recording
-//  them again (OSAURUS_RECORD_ROUTER_GOLDENS=1) is only legitimate on a
+//  RouterGoldenFixtures/, next to this file. Recording them again (OSAURUS_RECORD_ROUTER_GOLDENS=1) is only legitimate on a
 //  commit whose router code is unchanged from `main`.
 //
 
@@ -21,11 +20,7 @@ struct RouterUnchangedGoldenTests {
 
     static let goldenDirectory = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()  // Tests/Chat
-        .deletingLastPathComponent()  // Tests
-        .deletingLastPathComponent()  // Packages/OsaurusCore
-        .deletingLastPathComponent()  // Packages
-        .deletingLastPathComponent()  // repository root
-        .appendingPathComponent("docs/specs/orchestrator-agent-mode/goldens/router-unchanged", isDirectory: true)
+        .appendingPathComponent("RouterGoldenFixtures", isDirectory: true)
 
     static var recording: Bool {
         ProcessInfo.processInfo.environment["OSAURUS_RECORD_ROUTER_GOLDENS"] == "1"

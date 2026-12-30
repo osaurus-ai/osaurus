@@ -1022,7 +1022,7 @@ RESEARCH_ROUTINE = routine(RESEARCH_KINDS,
     ("log", None, "Normal. I'd stop looking at this every day and let the alarm tell you."),
 )
 
-# Added on Dec 27, before any run: the first version left half of the facts of
+# Added before any run: the first version left half of the facts of
 # these two too close to the end to fold. No fact or question was changed.
 BAKERY_LATER = routine(BAKERY_KINDS,
     ("sales", None, "Steady. The seeded rolls do better than last month, and hardly anything is thrown away on market days."),

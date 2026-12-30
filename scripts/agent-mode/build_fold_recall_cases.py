@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Write the recall sets of the two Stage 4 follow-ups.
+"""Write the fold recall sets.
 
     scripts/agent-mode/build_fold_recall_cases.py
 
-Fixtures/FoldRecallSet1 measures fold recall with the fold search as Stage 4
-left it. Fixtures/FoldRecallSet2 measures it once more after one change to
-that search. Fixtures/FoldRecallSet3 measures the next change, with the
-reminder after an attached summary as its own arm. Three conversations each, at context windows people really use:
+Fixtures/FoldRecallSet1, 2, and 3 measure whether facts from folded topics are
+still answered right. Each set was run once, for one version of the fold
+search. Three conversations each, at context windows people really use:
 two at 32,768 tokens and one at 131,072. Each is long enough for at least two
 fold passes at its window. The content is in fold_recall_set1.py and
 fold_recall_set2.py, and both were written before either was run.

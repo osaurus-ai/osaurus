@@ -1,5 +1,5 @@
 {
-  "_comment": "v3 labels for the OrchestratorAgent dev cases (dev set only). Additive to v2: the v2 cases and their labels are unchanged, and results are reported under both. Written by the coding agent on 2026-12-23, after the v2 results were known.",
+  "_comment": "v3 labels for the OrchestratorAgent dev cases (dev set only). Additive to v2: the v2 cases and their labels are unchanged, and results are reported under both. Written by the coding agent after the v2 results were known.",
   "equivalents": {
     "_rule": "An index entry that, on its own, returns what the request asks for from the same inputs. Overlapping entries that return less, more, or another format are not equivalents.",
     "cases": {

@@ -1,25 +1,25 @@
 {
   "idle": {
     "provisional": true,
-    "source": "No value in the spec (open decision 3, budgets). Five minutes without input is taken as away; checking twice a minute is cheap next to that.",
+    "source": "Starting point: five minutes without input counts as away, checked twice a minute.",
     "thresholdSeconds": 300,
     "checkSeconds": 30
   },
   "notes": {
     "provisional": true,
-    "source": "No value in the spec, which says only that the file is bounded. 2,000 characters is about 500 tokens, small beside the prompt it joins.",
+    "source": "Starting point: about 500 tokens, small beside the prompt it joins.",
     "maxCharacters": 2000
   },
   "hotSet": {
     "provisional": true,
-    "source": "Owner, 2026-12-27: the first version ships with a hot set, promoted by use and only at an idle rebuild. No numbers in the spec. Six entries is the size of the fixed set Stage 2 tested; three runs in 30 days is a starting point, not fitted.",
+    "source": "Starting point: a few direct tools save a step without growing the tool list much.",
     "maxEntries": 6,
     "minUses": 3,
     "windowDays": 30
   },
   "folds": {
     "provisional": true,
-    "source": "highWater and lowWater are the spec's illustrative 80% and 50%. idleWater is the owner's provisional 60% (2026-12-27), and prepareWater the owner's provisional 70% (2026-12-28). backgroundRequestTokens is a third of foldRequestTokens, so a message stops less work; not measured. The rest has no value in the spec (open decision 3, budgets) and is a starting point, not fitted: a history budget of half the window, at most 32,000 tokens, so a cloud model's large window doesn't leave history unfolded; two exchanges and a quarter of the budget kept verbatim; a result of about a page counts as bulky; unpackMinSimilarity is a cosine under the discover embedding model, 0.40 since 2026-12-28 (0.55 before) after the owner asked to attach summaries more readily; the basis is in docs/specs/orchestrator-agent-mode/proposals.md. joinedStubCharacters is about 600 tokens, so some 13 topics fit in the 8,000 tokens between the live tail and the low mark of the full budget; not measured. foldRequestTokens and retryGrowthFraction came from Stage 4: one call for the whole 32,000-token budget never finished on the cloud model, while calls of about 1,600 tokens did in Stage 3.",
+    "source": "Starting points: they keep recent exchanges word for word, and background calls short enough to stop for a message.",
     "historyWindowFraction": 0.5,
     "historyMaxTokens": 32000,
     "highWater": 0.8,

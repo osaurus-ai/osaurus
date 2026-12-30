@@ -13,8 +13,8 @@
 import Foundation
 
 /// How agent mode exposes installed capabilities to the Orchestrator. The
-/// default stays native-all until the gateway passes its Stage 1 gate
-/// against that baseline.
+/// default stays native-all until the gateway is shown to do as well as that
+/// baseline.
 public enum OrchestratorCapabilityExposure: String, Sendable {
     /// Behind the `capability` gateway, with only the hot set as native tools.
     case gateway

@@ -12,8 +12,7 @@ empty one is skipped. Writes PREFIX.md, PREFIX.json, and PREFIX-readings.json
 hostile one.
 
 Every cell is compared with the 0-exchange cell of its own catalog, and every
-quarter of the soak with the first. The gap is judged with the method the
-Stage 1 report fixed: d is the gap in one run; s^2 pools the squared distances
+quarter of the soak with the first. How the gap is judged: d is the gap in one run; s^2 pools the squared distances
 of d from its cell's mean over sum(R - 1) degrees of freedom; the limit for
 the mean over R runs is t(0.975, df) * s / sqrt(R), and never less than one
 row flipping in one run. A gap inside it reads "no detectable change at this

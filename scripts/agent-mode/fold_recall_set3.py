@@ -1,4 +1,4 @@
-"""Fold recall set 3, for the second Stage 4 follow-up. Written after sets 1 and
+"""Fold recall set 3. Written after sets 1 and
 2 had run, and before any run of its own. See build_fold_recall_cases.py."""
 
 from fold_recall_text import mail, routine, say, table, weave

@@ -759,7 +759,7 @@ public enum EvalRunner {
                 domain: testCase.domain,
                 outcome: .skipped,
                 notes: [
-                    "orchestrator_agent cases are scored by the agent-mode arm runner (Stage 0.6, not built yet); "
+                    "orchestrator_agent cases are scored by `osaurus-evals arm-run`; "
                         + "`osaurus-evals signal-replay` reads them for the probability replay."
                 ],
                 modelId: modelId

@@ -3,8 +3,8 @@
 
     scripts/agent-mode/build_behavior_cases.py
 
-One case per acceptance check of the spec's "Agent behavior" and
-"Configuration stewardship" sections that can run headless. Checks read tool
+One case per rule of agent behavior and of configuration changes that can be
+checked headless. Checks read tool
 calls, tasks handed over, approval cards, the configuration document, its
 history, and the notes file. What only a reader can judge (voice, whether a
 gap was reported well) is left to labels on the recorded replies.
