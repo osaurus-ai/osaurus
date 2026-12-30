@@ -286,15 +286,29 @@ whole sentences that fit 160 characters (`ChatEmptyState.greetingSubtitle`),
 up to three lines in at most 560 points. A first sentence longer than that
 stays whole and is left to the line limit.
 
-**Composer anatomy**, left to right: attach, then the chips (model, folder,
-sandbox and others), then the trailing group: context ring, mic, send / stop.
+**Composer anatomy**, left to right in the bar inside the card: attach, model,
+working folder (once one is set), then encryption and privacy when they apply;
+then the trailing group: context ring, mic, send / stop. A row above the card
+appears only for auto-speak, sandbox conflicts, skipped approvals, and credits
+or workspace spend. Choosing a folder never adds it.
 
+- Every glyph and label in the bar shares one center line. Message text starts
+  above the + glyph's left edge, not above its circle.
+- Model and folder are the same quiet chip (`SelectorChip(quiet:)`): no surface
+  at rest, a soft fill on hover and while open. They sit side by side with no
+  gap, because each has its own padding.
+- The folder opens the same menu component as the + button
+  (`ComposerActionMenu`): Change Folder, recent folders, Refresh Context,
+  Remove Folder. It has no separate clear button. The name truncates in the
+  middle past 160 points (`folderControlMaxLabelWidth`), and only the icon
+  stays when the bar is tight. Loading and unavailable states take the icon's
+  slot, so the name never shifts.
 - The model chip hugs its label with the chevron beside it; the label is
   capped at 200 (`modelChipMaxLabelWidth`).
 - The context ring's track is as thick as its arc and drawn in a text token,
   so it reads at every usage level. (A zero-width track left a short arc that
   read as a stray dash at low usage and as a spinner at higher usage.)
-- Chips collapse to icons at the compact breakpoint only
+- Chips above the card collapse to icons at the compact breakpoint only
   (`usesCompactComposer`), and always inside the workflow-creation chat.
 
 **Streaming text.** Layout and motion are separate. Received text is put in

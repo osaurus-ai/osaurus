@@ -75,8 +75,7 @@ struct OrchestratorModeChip: View {
             isOpen.toggle()
         } content: {
             HStack(spacing: theme.space.s4) {
-                Image(systemName: mode.switchIcon)
-                    .composerChipTextStyle(.caption, property: "caption")
+                ComposerGlyph(mode.switchIcon)
                     .composerChipInk("secondary", fallback: theme.text.tertiary)
                 if !compact {
                     Text(verbatim: mode.switchTitle)

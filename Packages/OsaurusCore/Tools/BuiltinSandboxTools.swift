@@ -318,7 +318,7 @@ internal func hostPathRedirectHint(path: String) -> String? {
 private func hostPathOutsideSandboxMessage(path: String) -> String {
     "`\(path)` looks like a path on the user's Mac. This chat works inside the sandbox, which cannot see "
         + "the Mac, and no tool here can reach that path. If the user wants it used, ask them to attach "
-        + "that folder with the Folder chip."
+        + "that folder with Add folder in the chat input's + menu."
 }
 
 /// Refusal envelope for a raw sandbox read of a binary document package

@@ -517,7 +517,7 @@ struct PerChatFolderIsolationTests {
             let result = try await binding.withScope {
                 try await ToolRegistry.shared.execute(name: "file_read", argumentsJSON: #"{"path":"proof.txt"}"#)
             }
-            #expect(result.contains("unavailable") && !result.contains("Folder chip"))
+            #expect(result.contains("unavailable") && !result.contains("Add folder"))
             #expect(!result.contains("prompt_working_folder"))
             let envelope = try JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any]
             #expect(envelope?["retryable"] as? Bool == true)

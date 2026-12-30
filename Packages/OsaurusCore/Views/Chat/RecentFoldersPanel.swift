@@ -2,10 +2,9 @@
 //  RecentFoldersPanel.swift
 //  osaurus
 //
-//  Recently attached working folders as a vertical list. Used at the bottom
-//  of the composer's + attach menu (Add Folder keeps opening the open panel;
-//  these rows are one-click shortcuts) and under the agent editor's Working
-//  Folder row.
+//  Recently attached working folders as a vertical list, shown under the
+//  Working Folder rows of the agent, project and Orchestrator settings. The
+//  composer lists the same folders in its folder menu.
 //
 
 import SwiftUI
