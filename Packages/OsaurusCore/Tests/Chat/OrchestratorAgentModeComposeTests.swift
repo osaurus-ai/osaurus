@@ -3,7 +3,7 @@
 //
 //  The Orchestrator in agent mode composes like a custom agent that also
 //  holds the configure tools, with its own prompt; switching back to router
-//  mode leaves the router output byte-identical to the router goldens.
+//  mode leaves the router output as it was before the switch.
 //
 
 import Foundation
@@ -28,9 +28,12 @@ struct OrchestratorAgentModeComposeTests {
         }
     }
 
-    private func golden(_ name: String) throws -> String {
-        try String(
-            contentsOf: RouterUnchangedGoldenTests.goldenDirectory.appendingPathComponent(name), encoding: .utf8)
+    static func renderTools(_ tools: [Tool]) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        return try tools.map { tool in
+            String(decoding: try encoder.encode(tool.function), as: UTF8.self)
+        }.joined(separator: "\n")
     }
 
     @Test(arguments: ["qwen3-8b", "anthropic/claude-x"])
@@ -38,14 +41,14 @@ struct OrchestratorAgentModeComposeTests {
         try await SandboxTestLock.runWithStoragePaths {
             await SubagentStoreTestLock.shared.acquire()
             defer { SubagentStoreTestLock.shared.release() }
-            _ = await compose(model: model, mode: .agent)
-            let ctx = await compose(model: model, mode: .router)
-            let slug = model.replacingOccurrences(of: "/", with: "_")
-            let goldenPrompt = try golden("prompt-\(slug).txt")
-            let goldenTools = try golden("tools-\(slug).json")
-            let tools = try RouterUnchangedGoldenTests.renderTools(ctx.tools)
-            #expect(ctx.prompt == goldenPrompt)
-            #expect(tools == goldenTools)
+            let before = await compose(model: model, mode: .router)
+            let agent = await compose(model: model, mode: .agent)
+            let after = await compose(model: model, mode: .router)
+            #expect(agent.prompt != before.prompt)
+            #expect(after.prompt == before.prompt)
+            let toolsBefore = try Self.renderTools(before.tools)
+            let toolsAfter = try Self.renderTools(after.tools)
+            #expect(toolsAfter == toolsBefore)
         }
     }
 

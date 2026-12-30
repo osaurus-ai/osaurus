@@ -97,12 +97,12 @@ struct OrchestratorTargetsTests {
             }
             let during = await compose(.gateway)
             #expect(during.prompt == before.prompt)
-            #expect(try RouterUnchangedGoldenTests.renderTools(during.tools) == RouterUnchangedGoldenTests.renderTools(before.tools))
+            #expect(try OrchestratorAgentModeComposeTests.renderTools(during.tools) == OrchestratorAgentModeComposeTests.renderTools(before.tools))
 
             CapabilityIndexStore.idleRebuild()
             let after = await compose(.gateway)
             #expect(after.prompt.contains("- Zz weekly digest (workflow)"))
-            #expect(try RouterUnchangedGoldenTests.renderTools(after.tools) == RouterUnchangedGoldenTests.renderTools(before.tools))
+            #expect(try OrchestratorAgentModeComposeTests.renderTools(after.tools) == OrchestratorAgentModeComposeTests.renderTools(before.tools))
             let contract = try await asOrchestrator(
                 CapabilityGatewayTool(), #"{"action":"describe","name":"Zz weekly digest"}"#)
             #expect(contract.contains("echo"), "the contract lists the steps: \(contract)")
