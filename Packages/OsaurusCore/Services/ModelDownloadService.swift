@@ -2007,6 +2007,10 @@ final class ModelDownloadService: ObservableObject {
         "safetensors", "bin", "gguf", "npz", "pt", "pth", "mlx",
     ]
 
+    /// Seconds an automatic top-up waits for the remote file list. A model load waits for the top-up and goes on with the
+    /// local files if there is no answer, so a connection that hangs must not hold it up.
+    nonisolated static let automaticListingTimeout: TimeInterval = 5
+
     /// Checks for missing files and downloads them if the sentinel is absent.
     /// Writes the sentinel only when the remote check succeeds. Passing
     /// `clearSentinel: true` forces a fresh remote check (used by Repair).
@@ -2015,14 +2019,15 @@ final class ModelDownloadService: ObservableObject {
         for model: MLXModel,
         directory: URL,
         clearSentinel: Bool = false,
-        intent: CompletenessIntent = .automatic
+        intent: CompletenessIntent = .automatic,
+        service: HuggingFaceService = .shared
     ) async -> Bool {
         let sentinel = directory.appendingPathComponent(sentinelFilename)
         if clearSentinel {
             try? FileManager.default.removeItem(at: sentinel)
         }
         guard !FileManager.default.fileExists(atPath: sentinel.path) else { return true }
-        let success = await downloadMissingFiles(for: model, to: directory, intent: intent)
+        let success = await downloadMissingFiles(for: model, to: directory, intent: intent, service: service)
         if success {
             FileManager.default.createFile(atPath: sentinel.path, contents: nil)
         }
@@ -2082,12 +2087,14 @@ final class ModelDownloadService: ObservableObject {
     static func downloadMissingFiles(
         for model: MLXModel,
         to directory: URL,
-        intent: CompletenessIntent = .automatic
+        intent: CompletenessIntent = .automatic,
+        service: HuggingFaceService = .shared
     ) async -> Bool {
-        let remoteFiles = await HuggingFaceService.shared.fetchMatchingFiles(
+        let remoteFiles = await service.fetchMatchingFiles(
             repoId: model.id,
             patterns: downloadFilePatterns,
-            excludedFiles: downloadExcludedFiles
+            excludedFiles: downloadExcludedFiles,
+            timeout: intent == .automatic ? automaticListingTimeout : nil
         )
         guard let remoteFiles else { return false }
 
