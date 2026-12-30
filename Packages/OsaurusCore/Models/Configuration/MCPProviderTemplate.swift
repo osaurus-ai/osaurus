@@ -694,6 +694,11 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
             setupHelp: "https://docs.slack.dev/ai/slack-mcp-server/"
         ),
         .oauth(
+            "thine", "Thine", "https://mcp.thine.com/mcp", .productivity,
+            icon: "waveform", tagline: "Conversations, notes, and transcripts from Thine",
+            subscription: true
+        ),
+        .oauth(
             "todoist", "Todoist", "https://ai.todoist.net/mcp", .productivity,
             icon: "checkmark.square.fill", tagline: "Tasks and projects in Todoist"
         ),
