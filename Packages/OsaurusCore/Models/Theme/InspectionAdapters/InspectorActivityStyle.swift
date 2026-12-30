@@ -9,13 +9,6 @@ enum ActivityInspectionStyle {
     static func metric(_ property: String, _ fallback: CGFloat, _ theme: any ThemeProtocol) -> CGFloat {
         theme.assignedMetric(key + property, fallback: fallback)
     }
-    static func headerHeight(_ theme: any ThemeProtocol, fallback: CGFloat = 48, property: String = "label") -> CGFloat {
-        return max(metric("height", fallback, theme), max(28, fieldHeight(property, theme), fieldHeight("caption", theme)) + 2 * layout(property == "heading" ? "headerPaddingY" : "toolHeaderPaddingY", "padding", 0, theme))
-    }
-    static func fieldHeight(_ property: String, _ theme: any ThemeProtocol, fallback: CGFloat = 18) -> CGFloat {
-        let font = theme.assignedNativeFont(key + property, fallback: theme.nsFont(.caption))
-        return max(ceil(font.ascender - font.descender + font.leading), theme.assignedLineHeight(key + property, fallback: fallback))
-    }
     static func label(_ field: NSTextField, property: String, theme: any ThemeProtocol) {
         // Preserve semantic colors and links already present in composite titles.
         // The leading run is the title; trailing metadata (source, duration,

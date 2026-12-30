@@ -193,10 +193,7 @@ private struct SettingsThemePreviewBody: View {
                 .padding(.vertical, theme.space.s8)
                 .background(theme.chat.assistantBackground, in: RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous))
             VStack(alignment: .leading, spacing: theme.space.s2) {
-                hoverRow("activity", fill: AgentContentSurfaceAssignments.color(34, "activityHeader", theme, state: "hover")) {
-                    Image(systemName: "chevron.right")
-                    Text("Worked for 12s", bundle: .module)
-                }
+                PreviewActivityRow(theme: theme)
                 hoverRow("list", fill: theme.surface.hover) {
                     NavigatorActivityIndicator(status: .working)
                     Text("Planning a trip", bundle: .module)
@@ -260,6 +257,33 @@ private struct SettingsThemePreviewBody: View {
             StatusChip(L("New"), tone: .accent)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The chat's own activity row, so the preview can't drift from it.
+private struct PreviewActivityRow: NSViewRepresentable {
+    let theme: any ThemeProtocol
+
+    func makeNSView(context: Context) -> ActivityHeaderView { ActivityHeaderView() }
+
+    func updateNSView(_ row: ActivityHeaderView, context: Context) {
+        row.apply(
+            metrics: .group(theme),
+            fill: AgentContentSurfaceAssignments.rowFill(34, "activityHeader", theme),
+            hoverFill: NSColor(AgentContentSurfaceAssignments.color(34, "activityHeader", theme, state: "hover")),
+            theme: theme)
+        row.setIcon("sparkles", color: NSColor(theme.text.tertiary))
+        row.setTitle(L("Worked for 12s"), running: false, family: 34, property: "heading", theme: theme)
+        var detail = ActivityDetail(family: 34, theme: theme)
+        detail.add("notes.md")
+        detail.addCounts(added: 12, removed: 3)
+        row.setDetail(detail.text)
+        row.setExpanded(false)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ActivityHeaderView, context: Context) -> CGSize? {
+        CGSize(
+            width: proposal.replacingUnspecifiedDimensions().width, height: ActivityRowMetrics.group(theme).height)
     }
 }
 

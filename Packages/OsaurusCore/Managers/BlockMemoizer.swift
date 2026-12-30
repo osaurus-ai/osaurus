@@ -345,7 +345,7 @@ final class BlockMemoizer {
     private func limited(streaming: Bool) -> [ContentBlock] {
         // synthetic stress thread for profiling — must not truncate (see MockChatData)
         if ProcessEnvironment.value("USE_MOCK_CHAT_DATA") == "1" {
-            return rolledUp(ContentBlock.coalesceToolGroups(cached))
+            return rolledUp(cached)
         }
         // during streaming, cap tightly to prevent layout thrash on every delta.
         // when streaming ends the cap widens in one step, prepending older rows
@@ -353,17 +353,17 @@ final class BlockMemoizer {
         // that insert doesn't move the reading position.
         let target = max(streaming ? streamingMaxBlocks : nonStreamingMaxBlocks, revealedSpan(in: cached))
         let windowed = cached.count > target ? Array(cached.suffix(target)) : cached
-        // Coalesce adjacent tool groups for display. `cached` keeps the original
-        // per-turn group blocks (stable ids for incremental regen); the view sees
-        // a single connected timeline, stitched even across the regeneration seam.
-        return rolledUp(ContentBlock.coalesceToolGroups(windowed))
+        return rolledUp(windowed)
     }
 
-    /// Display-time activity rollup, gated by the Chat settings toggle. Same
-    /// contract as coalescing: applied to the array handed to the view, never
-    /// stored in `cached`, so incremental regeneration keeps stable ids.
-    private func rolledUp(_ blocks: [ContentBlock]) -> [ContentBlock] {
-        ContentBlock.ActivityRollupSetting.isEnabled
+    /// Display-time shaping: adjacent tool groups join, a file write becomes
+    /// one row, and (with the Chat settings toggle on) each run of activity
+    /// rolls up. Applied to the array handed to the view and never stored in
+    /// `cached`, which keeps the original per-turn blocks and their stable ids
+    /// for incremental regeneration.
+    private func rolledUp(_ cached: [ContentBlock]) -> [ContentBlock] {
+        let blocks = ContentBlock.foldFileWrites(ContentBlock.coalesceToolGroups(cached))
+        return ContentBlock.ActivityRollupSetting.isEnabled
             ? ContentBlock.rollupActivityBlocks(blocks)
             : blocks
     }

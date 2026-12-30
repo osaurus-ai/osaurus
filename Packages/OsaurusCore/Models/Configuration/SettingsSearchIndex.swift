@@ -704,10 +704,10 @@ public enum SettingsSearchIndex {
             title: "Activity Hover",
             keywords: [
                 "working hover", "tool call hover", "thought hover", "hover color", "hover colour",
-                "activity row", "worked for",
+                "activity row", "worked for", "file change hover",
             ],
             subTab: GeneralSubPage.themes.rawValue,
-            disambiguation: "In the theme editor: the fill behind the Working group, tool calls and thoughts in a chat while hovered."
+            disambiguation: "In the theme editor: the fill behind work summaries, tool calls, thoughts and file changes in a chat while hovered."
         ),
         .init(
             id: "settings.general.themes.activityHoverOpacity",

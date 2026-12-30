@@ -51,10 +51,20 @@ struct FileDiff: Equatable {
     /// still streaming — content is a partial prefix of the file, so the
     /// renderer skips syntax highlighting and shows a "writing" badge.
     var isStreamingPreview: Bool = false
+    /// Carried over from the write's tool row, which the file row replaces on
+    /// screen (`ContentBlock.foldFileWrites`).
+    var duration: TimeInterval?
+    var repeatCount: Int = 1
+    var approvalSkip: ToolApprovalSkipReason?
 
     /// File name component for the card header.
     var fileName: String {
         (path as NSString).lastPathComponent
+    }
+
+    /// Title while the write is still running.
+    var liveTitle: String {
+        fileName.isEmpty ? L("Writing a file") : L("Writing \(fileName)")
     }
 
     // MARK: - Parsing

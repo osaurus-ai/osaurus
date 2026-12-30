@@ -694,7 +694,7 @@ struct SelectableTextView: NSViewRepresentable {
 
     private func spacingBefore(block: SelectableTextBlock, previousBlock: SelectableTextBlock?) -> CGFloat {
         guard previousBlock != nil else { return 0 }
-        return RichTextInspectionStyle.metric("gap", originalSpacingBefore(block: block, previousBlock: previousBlock), theme)
+        return RichTextInspectionStyle.blockGap(originalSpacingBefore(block: block, previousBlock: previousBlock), theme)
     }
     private func originalSpacingBefore(block: SelectableTextBlock, previousBlock: SelectableTextBlock?) -> CGFloat {
         guard previousBlock != nil else { return 0 }
