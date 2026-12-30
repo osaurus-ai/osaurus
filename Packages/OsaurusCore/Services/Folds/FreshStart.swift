@@ -5,7 +5,8 @@
 //  What the user does with the part of the Orchestrator's conversation that
 //  isn't in a topic yet. Saving files it as one topic at once; the summary is
 //  written later and reaches the prompt with the next message, then in its
-//  stub at the next fold. Nothing sent before that changes.
+//  stub at the next fold. Nothing sent before that changes. Discarding takes
+//  it out of the chat, with the topics that folded from it.
 //
 
 import Foundation
@@ -72,6 +73,18 @@ extension HomeConversation {
         return true
     }
 
+    /// Takes out everything since the last fresh start, and returns it. `all`
+    /// are the chat's turns, in order.
+    func discard(_ all: [UUID]) -> Set<UUID> {
+        let gone = Set(all).subtracting(filed)
+        guard !gone.isEmpty else { return [] }
+        var next = state
+        next.remove(gone)
+        next.startFresh(all.filter { !gone.contains($0) })
+        remove(gone, leaving: next)
+        return gone
+    }
+
     /// The oldest topic whose summary isn't written yet.
     var savingFold: TopicFold? { state.folds.first { $0.isSaving == true } }
 
@@ -114,6 +127,15 @@ extension HomeConversation {
 }
 
 extension FoldState {
+    /// Forgets turns. A topic keeps what was written about its other turns.
+    mutating func remove(_ gone: Set<UUID>) {
+        lastNumber = FoldPass.nextNumber(self) - 1
+        folds = folds.compactMap { $0.without(gone) }
+        resultFolds.removeAll { gone.contains($0.turnID) }
+        droppedUnpackTurnIDs.subtract(gone)
+        filed?.subtract(gone)
+    }
+
     /// Everything up to now is filed, and no topic goes on past this point.
     mutating func startFresh(_ all: [UUID]) {
         filed = (filed ?? []).union(all)
@@ -167,5 +189,7 @@ extension FoldPass {
     }
 
     /// One more than any fold has had.
-    static func nextNumber(_ state: FoldState) -> Int { (state.folds.map(\.number).max() ?? 0) + 1 }
+    nonisolated static func nextNumber(_ state: FoldState) -> Int {
+        max(state.folds.map(\.number).max() ?? 0, state.lastNumber ?? 0) + 1
+    }
 }

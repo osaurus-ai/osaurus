@@ -45,6 +45,7 @@ extension MemoryDatabase {
             PRIMARY KEY (entry, replaced)
         )
         """,
+        removedTurnsTable,
     ]
 
     /// Runs `body` in a transaction, with the source tables in place.
@@ -161,8 +162,10 @@ extension MemoryDatabase {
 
     // MARK: - Writes that carry a source
 
+    /// Nothing when the user has the exchange forgotten already.
     func insertPendingSignal(_ signal: PendingSignal, source: MemorySource) throws {
         try withSourceTables { connection in
+            guard try !Self.isRemoved(source.turn.uuidString, forgotten: true, on: connection) else { return }
             try Self.executeUpdate(
                 on: connection,
                 """
@@ -185,12 +188,14 @@ extension MemoryDatabase {
 
     /// Adds transcript rows at free chunk indexes. A chunk index is also the
     /// row's name in the vector index, and the count it comes from shrinks
-    /// when turns are removed. Returns the first index used.
+    /// when turns are removed. Returns the first index used, or nil when the
+    /// user has removed the exchange already.
     func insertTranscript(
         _ rows: [(role: String, content: String, tokens: Int)], from chunk: Int, agentId: String, conversationId: String,
         title: String?, createdAt: String?, source: MemorySource
-    ) throws -> Int {
+    ) throws -> Int? {
         try withSourceTables { connection in
+            guard try !Self.isRemoved(source.turn.uuidString, forgotten: false, on: connection) else { return nil }
             var first = chunk
             try Self.prepareAndExecute(
                 on: connection, "SELECT MAX(chunk_index) FROM transcript WHERE conversation_id = ?1",

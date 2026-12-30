@@ -140,7 +140,11 @@ struct ConfigHistorySection: View {
         } else if !row.sectionsChanged.isEmpty {
             parts.append(row.sectionsChanged.map(\.rawValue).joined(separator: ", "))
         }
-        if let request = row.requestText { parts.append("“\(request)”") }
+        if row.isConversationRemoved {
+            parts.append(L("Conversation removed"))
+        } else if let request = row.requestText {
+            parts.append("“\(request)”")
+        }
         return parts.joined(separator: " · ")
     }
 

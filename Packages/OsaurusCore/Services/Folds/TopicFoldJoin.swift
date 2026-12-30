@@ -90,6 +90,26 @@ extension TopicFold {
         items.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
+    /// This topic without some of its turns, and without what was written
+    /// about them. Nil when nothing is left of it.
+    func without(_ gone: Set<UUID>) -> TopicFold? {
+        guard coveredTurnIDs.contains(where: gone.contains) else { return self }
+        var left = pieces.filter { $0.lastTurnID.map { !gone.contains($0) } ?? true }
+        guard let newest = left.popLast() else { return nil }
+        var fold = self
+        fold.coveredTurnIDs.removeAll(where: gone.contains)
+        guard !fold.coveredTurnIDs.isEmpty else { return nil }
+        fold.line = newest.line
+        fold.summary = newest.summary
+        fold.decisions = newest.decisions
+        fold.openItems = newest.openItems
+        fold.references = newest.references
+        fold.earlier = left.isEmpty ? nil : left
+        fold.sentStub = nil
+        fold.isUnannounced = nil
+        return fold
+    }
+
     /// This fold and another of its topic as one. It keeps its number and
     /// title, because the model and the user have seen them. `order` is each
     /// turn's place in the transcript.

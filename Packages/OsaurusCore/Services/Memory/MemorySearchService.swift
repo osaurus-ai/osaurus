@@ -353,6 +353,20 @@ public actor MemorySearchService {
         }
     }
 
+    /// Takes entries out of an agent's index. It embeds nothing, so unlike
+    /// `removeTranscriptDocs` it also runs while a local model is loaded.
+    func removeVectors(_ removed: RemovedMemory, conversation: String, agentId: String) async {
+        let episodes = removed.episodes.map { TextSimilarity.deterministicUUID(from: "episode:\($0)") }
+        let transcript = removed.chunks.map { TextSimilarity.deterministicUUID(from: "transcript:\(conversation):\($0)") }
+        let ids = removed.facts.compactMap(UUID.init(uuidString:)) + episodes + transcript
+        for id in episodes { episodeKeyMap[id.uuidString] = nil }
+        for id in transcript { transcriptKeyMap[id.uuidString] = nil }
+        guard !ids.isEmpty, let db = await ensureVectorDB(for: agentId) else { return }
+        do { try await db.deleteDocuments(ids: ids) } catch {
+            MemoryLogger.search.error("removeVectors failed: \(error)")
+        }
+    }
+
     // MARK: - Search
 
     public func searchPinnedFacts(

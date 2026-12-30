@@ -107,6 +107,15 @@ final class HomeConversation {
         if kept != state { _ = apply(kept) }
     }
 
+    /// Takes turns out together with what folding knew of them.
+    func remove(_ gone: Set<UUID>, leaving next: FoldState) {
+        let sent = verbatimResultCalls
+        turns.removeAll { gone.contains($0.id) }
+        for id in gone { release(id) }
+        _ = apply(next)
+        CapabilityDescribedLog.forget(callIds: sent.subtracting(verbatimResultCalls))
+    }
+
     @discardableResult
     private func append(_ turn: HomeTurn) -> UUID {
         turns.append(turn)

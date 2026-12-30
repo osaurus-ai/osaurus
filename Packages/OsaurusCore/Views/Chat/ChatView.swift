@@ -4056,6 +4056,47 @@ final class ChatSession: ObservableObject {
         homeThread?.saveAsTopic(turns)
     }
 
+    /// Takes everything since the last fresh start out of the chat, and what
+    /// memory, the notes, and search have of it.
+    func discardUnfiled() {
+        guard canStartFresh, let homeThread else { return }
+        syncHomeThread()
+        remove(homeThread.discard(turns), from: homeThread, forgets: true)
+    }
+
+    private func remove(_ gone: Set<UUID>, from thread: HomeThread, forgets: Bool) {
+        guard !gone.isEmpty else { return }
+        let unrecordedUntil = thread.conversation.state.unrecordedUntil ?? .distantPast
+        let unrecorded = turns.filter {
+            gone.contains($0.id) && $0.createdAt <= unrecordedUntil && ($0.role == .user || $0.role == .assistant)
+        }
+        let memory = MemoryRemoval(
+            agentId: Agent.defaultId.uuidString, conversation: thread.conversation.id, turns: gone, forgets: forgets,
+            unrecorded: unrecorded.map { .init(role: $0.role.rawValue, content: $0.content, at: $0.createdAt) })
+        turns.removeAll { gone.contains($0.id) }
+        clearFollowUpSuggestions()
+        currentTodo = nil
+        lastCompletionSummary = nil
+        lastCompletionWasBlocked = false
+        isDirty = true
+        rebuildVisibleBlocks()
+        save(isEmptied: true)
+        syncHomeThread()
+        let earlier = removal
+        let todo = expectedTodoSessionId
+        removal = Task {
+            await earlier?.value
+            await AgentTodoStore.shared.clear(for: todo)
+            guard await !ConversationRemoval(memory: memory).run() else { return }
+            ToastManager.shared.error(
+                L("Some of it could not be removed"),
+                message: L("The messages are gone from the chat, but memory, the notes, or the configuration history may still hold parts of them."))
+        }
+    }
+
+    /// Runs after the turns have left the chat. The next message waits for it.
+    private(set) var removal: Task<Void, Never>?
+
     private var homeThreadChanges: AnyCancellable?
 
     /// Not on a model that only stands in for the chosen one.
@@ -4080,6 +4121,7 @@ final class ChatSession: ObservableObject {
     private func withAgentMode(_ agentId: UUID, _ turn: @MainActor () async -> Void) async {
         guard AgentManager.shared.effectiveOrchestratorMode(for: agentId) == .agent else { return await turn() }
         updateHomeThread()
+        await removal?.value
         let source = homeThread.flatMap { thread in
             turns.last { $0.role == .user }.map {
                 MemorySource(conversation: thread.conversation.id, turn: $0.id, segment: thread.segment)
@@ -4486,9 +4528,9 @@ final class ChatSession: ObservableObject {
     }
 
     /// Save current session state
-    func save() {
+    func save(isEmptied: Bool = false) {
         // Only save if there are turns
-        guard !turns.isEmpty else { return }
+        guard !turns.isEmpty || isEmptied else { return }
 
         // Create session ID if this is a new session
         if sessionId == nil {
@@ -4514,6 +4556,7 @@ final class ChatSession: ObservableObject {
 
         syncStream?.commitIfSuperseded()
         var data = toSessionData()
+        data.isEmptied = isEmptied && turns.isEmpty
         if let streaming = syncStream?.streamingTurnId { data.turns.removeAll { $0.id == streaming } }
         // Persist off the main actor: serializing a long conversation and
         // running the DB transaction synchronously here (this runs on the main

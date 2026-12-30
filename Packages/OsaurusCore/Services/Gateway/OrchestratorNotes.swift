@@ -75,7 +75,7 @@ enum OrchestratorNotes {
         let conversation: UUID
         let turn: UUID
         /// The line it starts at.
-        let line: Int
+        var line: Int
         var removed: [String]
         var added: [String]
 
@@ -97,6 +97,63 @@ enum OrchestratorNotes {
     static func edits() -> [Edit] {
         guard let data = try? Data(contentsOf: OsaurusPaths.orchestratorNotesSourcesFile()) else { return [] }
         return (try? JSONDecoder().decode([Edit].self, from: data)) ?? []
+    }
+
+    /// Undoes what these exchanges wrote, newest first, and returns whether
+    /// the notes changed. A line that a later exchange wrote over is that
+    /// one's and stays; undoing the later one no longer brings theirs back.
+    @discardableResult
+    static func remove(_ turns: Set<UUID>) throws -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        var edits = edits()
+        guard edits.contains(where: { turns.contains($0.turn) }) else { return false }
+        let before = lines(read())
+        var notes = before
+        for index in edits.indices.reversed() where turns.contains(edits[index].turn) {
+            let edit = edits.remove(at: index)
+            let growth = edit.removed.count - edit.added.count
+            /// Where its lines are now, following the edits after it.
+            var place = edit.line
+            var isInNotes = true
+            for later in edits.indices[index...] {
+                let end = edits[later].line + edits[later].removed.count
+                if edits[later].line >= place + edit.added.count {
+                    edits[later].line += growth
+                } else if end <= place {
+                    place += edits[later].added.count - edits[later].removed.count
+                } else {
+                    if let range = range(of: edit.added, in: edits[later].removed, near: place - edits[later].line) {
+                        edits[later].removed.replaceSubrange(range, with: edit.removed)
+                    } else {
+                        edits[later].removed.removeAll(where: edit.added.contains)
+                        notes.removeAll(where: edit.added.contains)
+                    }
+                    isInNotes = false
+                    break
+                }
+            }
+            guard isInNotes else { continue }
+            // The user may have edited the file by hand.
+            if let range = range(of: edit.added, in: notes, near: place) {
+                notes.replaceSubrange(range, with: edit.removed)
+            } else {
+                notes.removeAll(where: edit.added.contains)
+            }
+        }
+        if notes != before { try write(notes) }
+        try write(edits)
+        return notes != before
+    }
+
+    /// The place closest to `near` where `block` stands.
+    private static func range(of block: [String], in lines: [String], near: Int) -> Range<Int>? {
+        guard !block.isEmpty else { return min(max(near, 0), lines.count) ..< min(max(near, 0), lines.count) }
+        guard lines.count >= block.count else { return nil }
+        return (0 ... lines.count - block.count)
+            .filter { Array(lines[$0 ..< $0 + block.count]) == block }
+            .min { abs($0 - near) < abs($1 - near) }
+            .map { $0 ..< $0 + block.count }
     }
 
     private static func write(_ edits: [Edit]) throws {

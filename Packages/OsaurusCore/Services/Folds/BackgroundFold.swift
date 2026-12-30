@@ -150,9 +150,9 @@ final class BackgroundFold {
         return true
     }
 
-    /// The user saved a topic: what was being prepared no longer applies, and
-    /// the summary is written next.
-    func topicSaved() {
+    /// The user started fresh or removed a topic: what was being prepared no
+    /// longer applies, and the summary of a saved topic is written next.
+    func turnsMoved() {
         work?.cancel()
         discard()
         resumeSaving()

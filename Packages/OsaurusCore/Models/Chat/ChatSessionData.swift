@@ -55,6 +55,9 @@ public struct ChatSessionData: Codable, Identifiable, Sendable {
     /// LLM context-compaction summary covering the oldest turns, or nil
     /// when the session has never been compacted. See `ConversationSummary`.
     public var conversationSummary: ConversationSummary?
+    /// The user removed every turn. Without it a session with no turns is one
+    /// whose turns weren't loaded, and saving it keeps those that are stored.
+    var isEmptied = false
     /// The project this session belongs to. nil = not in any project.
     /// Orthogonal to `agentId`: a project can group chats across agents.
     public var projectId: UUID?

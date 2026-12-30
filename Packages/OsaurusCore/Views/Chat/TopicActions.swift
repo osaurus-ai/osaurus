@@ -9,6 +9,29 @@
 import AppKit
 import SwiftUI
 
+/// What the user is told before messages go for good.
+enum RemovalNotice {
+    /// Copies that are out of reach.
+    static func kept(hasUnrecorded: Bool) -> String {
+        var lines = [
+            L("What an external memory provider has stored"),
+            L("Chats that helper agents had on their own"),
+            L("Copies on your other devices, until they next sync. A device you removed from your account keeps its copy."),
+            L("What memory on another Mac has learned, and notifications already on a phone"),
+        ]
+        if hasUnrecorded { lines.append(L("What memory learned from messages older than this feature")) }
+        return L("This does not remove:") + "\n" + lines.map { "• " + $0 }.joined(separator: "\n")
+    }
+
+    static func discard(hasUnrecorded: Bool) -> String {
+        [
+            L("Every message since your last fresh start goes, with the topics made from them and what memory and the notes learned from them. This cannot be undone."),
+            L("Configuration created in these messages stays."),
+            kept(hasUnrecorded: hasUnrecorded),
+        ].joined(separator: "\n\n")
+    }
+}
+
 @MainActor
 struct TopicActions {
     let session: ChatSession
@@ -22,6 +45,21 @@ struct TopicActions {
         else { return nil }
         self.session = session
         scope = .chat(window.windowId)
+    }
+
+    /// Asks, then takes out everything since the last fresh start.
+    func requestDiscard() {
+        guard session.canStartFresh, let conversation = session.homeThread?.conversation else { return }
+        let until = conversation.state.unrecordedUntil ?? .distantPast
+        let filed = conversation.filed
+        let hasUnrecorded = session.turns.contains { !filed.contains($0.id) && $0.createdAt <= until }
+        let id = UUID()
+        ThemedAlertCenter.shared.present(
+            ThemedAlertRequest(
+                id: id, title: L("Discard these messages?"), message: RemovalNotice.discard(hasUnrecorded: hasUnrecorded),
+                buttons: [.cancel(L("Cancel")), .destructive(L("Discard")) { [session] in session.discardUnfiled() }],
+                width: 460, onDismiss: { [scope] in ThemedAlertCenter.shared.dismiss(scope: scope, id: id) }),
+            scope: scope)
     }
 
     func requestRename(_ topic: TopicFold) {

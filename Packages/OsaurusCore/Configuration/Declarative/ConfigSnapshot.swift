@@ -100,6 +100,8 @@ public struct ConfigSnapshot: Sendable, Identifiable, Equatable {
     /// The user's verbatim message when a chat asked; nil on observed rows.
     public let requestText: String?
     public var label: String?
+    /// The user has removed the messages that asked for it. The change stays.
+    public var isConversationRemoved = false
 
     public init(
         id: UUID = UUID(), sequence: Int, takenAt: Date = Date(), yaml: String,

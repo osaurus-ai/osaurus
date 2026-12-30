@@ -81,4 +81,57 @@ struct AgentModeFreshStartTests {
             #expect(!FileManager.default.fileExists(atPath: OsaurusPaths.orchestratorFoldsDirectory().path))
         }
     }
+
+    @Test func discardedTurnsAreGoneFromTheChatMemoryAndNotes() async throws {
+        try await AgentModeChat.run { window in
+            let session = window.session
+            let id = try #require(session.sessionId)
+            let engine = ScriptedChatEngine { _, step in
+                step == 2 ? .call("working_notes", #"{"action": "add", "text": "The boat is Peregrine."}"#) : nil
+            }
+            func rows() throws -> Int {
+                try MemoryDatabase.shared.loadTranscriptForConversation(conversationId: id.uuidString).count
+            }
+            try await AgentModeChat.send(["The dentist is Dr. Vale.", "The boat is Peregrine."], to: session, engine: engine)
+            try await AgentModeChat.wait("the turns") { try rows() == 4 }
+            let users = AgentModeChat.userTurns(session)
+            try MemoryDatabase.shared.insertPinnedFact(
+                PinnedFact(agentId: Agent.defaultId.uuidString, content: "The user's boat is named Peregrine."))
+            let fact = try #require(try MemoryDatabase.shared.loadPinnedFacts(agentId: Agent.defaultId.uuidString).first)
+            try MemoryDatabase.shared.recordSources(
+                [MemorySource(conversation: id, turn: users[1])], of: .fact, item: fact.id)
+
+            session.discardUnfiled()
+            #expect(session.turns.isEmpty && !session.canStartFresh)
+            await session.removal?.value
+            #expect(try rows() == 0)
+            #expect(try MemoryDatabase.shared.loadPinnedFacts(agentId: Agent.defaultId.uuidString).isEmpty)
+            #expect(OrchestratorNotes.read().isEmpty)
+            #expect(CapabilityIndexStore.notes() == nil, "the prompt has no copy")
+            try await AgentModeChat.wait("the stored chat") { ChatSessionStore.load(id: id)?.turns.isEmpty == true }
+
+            try await AgentModeChat.send(["What is new?"], to: session, engine: engine)
+            let last = try #require(await engine.requests.last)
+            #expect(!last.messages.compactMap(\.content).joined().contains("Peregrine"))
+            #expect(session.turns.count == 2)
+        }
+    }
+
+    @Test func onlyADiscardEmptiesAStoredChat() async throws {
+        try await AgentModeChat.run { window in
+            let session = window.session
+            let id = try #require(session.sessionId)
+            try await AgentModeChat.send(["Hello."], to: session, engine: ScriptedChatEngine())
+            try await AgentModeChat.wait("the chat's own save") { ChatSessionStore.pendingSave(id: id) == nil }
+            #expect(ChatSessionStore.load(id: id)?.turns.count == 2)
+            // A sidebar row has no turns, because it didn't load them.
+            var row = session.toSessionData()
+            row.turns = []
+            ChatSessionStore.save(row)
+            #expect(ChatSessionStore.load(id: id)?.turns.count == 2)
+            row.isEmptied = true
+            ChatSessionStore.save(row)
+            #expect(ChatSessionStore.load(id: id)?.turns.isEmpty == true)
+        }
+    }
 }

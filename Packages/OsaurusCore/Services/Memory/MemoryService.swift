@@ -863,6 +863,26 @@ public actor MemoryService {
         return Set(signals.map { sources[$0.id]?.segment }).count
     }
 
+    private func forgotten(_ turns: [MemorySource?]) throws -> Set<UUID> {
+        try db.removedTurns(of: turns.compactMap { $0?.turn }, forgotten: true)
+    }
+
+    /// Takes exchanges of the agent-mode conversation out of memory and its
+    /// search index.
+    @discardableResult
+    func remove(_ removal: MemoryRemoval, from database: MemoryDatabase? = nil) async throws -> RemovedMemory {
+        let database = database ?? db
+        if !database.isOpen { try database.open() }
+        let removed = try database.remove(removal)
+        await MemorySearchService.shared.removeVectors(
+            removed, conversation: removal.conversation.uuidString, agentId: removal.agentId)
+        for fact in try database.loadPinnedFactsByIds(removed.restoredFacts) {
+            await MemorySearchService.shared.indexPinnedFact(fact)
+        }
+        await MemoryContextAssembler.shared.invalidateCache(agentId: removal.agentId)
+        return removed
+    }
+
     /// One distiller call, for turns on the same side of every fresh start.
     private func distillBatch(
         agentId: String,
@@ -991,6 +1011,12 @@ public actor MemoryService {
                 userMessages: signals.map(\.userMessage)
             )
             let durationMs = Int(Date().timeIntervalSince(startTime) * 1000)
+
+            // The user removed some of these turns while the model read them,
+            // so nothing it wrote counts. The others are read again.
+            if isTracked, try !forgotten(turns).isEmpty {
+                return await distillBatch(agentId: agentId, conversationId: conversationId, sessionDate: sessionDate)
+            }
 
             guard let episode = parsed.episode else {
                 // Terminal: the model ran but produced no usable episode.
@@ -1135,6 +1161,13 @@ public actor MemoryService {
                     model: coreModelId,
                     support: { support(parsed.identityTurns[$0]) }
                 )
+            }
+            // Or while this wrote it down.
+            if isTracked, let conversation = turns.compactMap({ $0?.conversation }).first {
+                let gone = try forgotten(turns)
+                if !gone.isEmpty {
+                    try await remove(MemoryRemoval(agentId: agentId, conversation: conversation, turns: gone, forgets: true))
+                }
             }
 
             logProcessing(

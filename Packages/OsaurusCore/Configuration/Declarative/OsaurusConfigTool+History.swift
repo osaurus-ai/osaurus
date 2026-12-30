@@ -97,7 +97,11 @@ extension OsaurusConfigTool {
         ]
         if let askedBy = snapshot.askedBy { row["asked_by"] = askedBy.displayName }
         if let previous { row["previous_version"] = previous }
-        if let request = snapshot.requestText { row["request"] = request }
+        if snapshot.isConversationRemoved {
+            row["request"] = "Conversation removed"
+        } else if let request = snapshot.requestText {
+            row["request"] = request
+        }
         if let label = snapshot.label { row["label"] = label }
         if snapshot.sequence == 0 { row["note"] = "The configuration as first found; not a change." }
         return row

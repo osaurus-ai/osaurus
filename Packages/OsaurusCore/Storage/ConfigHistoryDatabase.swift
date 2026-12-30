@@ -418,6 +418,44 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
         }
     }
 
+    /// Drops the quoted requests of exchanges the user removed. The changes
+    /// they made stay, and so do their rows.
+    func removeRequests(of turns: Set<UUID>) throws {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        ensureOpen()
+        try queue.sync {
+            guard try hasTurnsLocked() else { return }
+            for turn in turns {
+                for sql in [
+                    """
+                    UPDATE config_snapshots SET request_text = NULL
+                    WHERE id IN (SELECT snapshot_id FROM config_snapshot_turns WHERE turn_id = ?1)
+                    """,
+                    "UPDATE config_snapshot_turns SET is_removed = 1 WHERE turn_id = ?1",
+                ] {
+                    try statementLocked(sql, bind: { Self.bindText($0, 1, turn.uuidString) }) { stmt in
+                        guard sqlite3_step(stmt) == SQLITE_DONE else {
+                            throw ConfigHistoryDatabaseError.failedToExecute("remove request")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func removedLocked() throws -> Set<UUID> {
+        guard try hasTurnsLocked() else { return [] }
+        var removed: Set<UUID> = []
+        try statementLocked(
+            "SELECT snapshot_id FROM config_snapshot_turns WHERE is_removed = 1", bind: { _ in },
+            process: { stmt in
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    if let id = Self.text(stmt, 0).flatMap(UUID.init(uuidString:)) { removed.insert(id) }
+                }
+            })
+        return removed
+    }
+
     private func hasTurnsLocked() throws -> Bool {
         var found = false
         try statementLocked(
@@ -455,6 +493,8 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
                     if let row = Self.row(stmt) { rows.append(row) }
                 }
             })
+        let removed = try removedLocked()
+        for index in rows.indices where removed.contains(rows[index].id) { rows[index].isConversationRemoved = true }
         return rows
     }
 

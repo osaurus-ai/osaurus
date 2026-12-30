@@ -366,7 +366,7 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
     private func save(_ session: ChatSessionData, seen: Seen?) throws {
         let core = try requireCore()
         let existingScope = scope(for: session.id, core: core)
-        guard !session.turns.isEmpty else {
+        guard !session.turns.isEmpty || (session.isEmptied && existingScope != nil) else {
             if let existingScope {
                 try updateMetadata(of: session, scope: existingScope, core: core)
             } else {

@@ -43,7 +43,7 @@ struct TopicFold: Codable, Sendable, Equatable, Identifiable {
     var references: [FoldReference]
     /// In transcript order, whole exchanges only. Topics interleave, so these
     /// need not be next to each other; the stub stands where the first one was.
-    let coveredTurnIDs: [UUID]
+    var coveredTurnIDs: [UUID]
     let createdInPass: Int
     var depth: FoldDepth = .summary
     /// What earlier calls wrote about the topic, oldest first; the fields
@@ -141,6 +141,9 @@ struct FoldState: Codable, Sendable, Equatable {
     /// Turns up to here are from a build that didn't record what memory kept
     /// of them.
     var unrecordedUntil: Date?
+    /// The highest number any topic has had, once one was removed, so its
+    /// handle never comes to mean another.
+    var lastNumber: Int?
 
     func fold(number: Int) -> TopicFold? { folds.first { $0.number == number } }
 

@@ -63,8 +63,176 @@
         }
       }
     },
+    "Chats that helper agents had on their own" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Chats von Hilfsagenten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "도우미 에이전트가 따로 진행한 채팅"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собственные чаты агентов-помощников"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "助手智能体各自的聊天"
+          }
+        }
+      }
+    },
     "Chosen in each chat" : {
 
+    },
+    "Configuration created in these messages stays." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die in diesen Nachrichten erstellte Konfiguration bleibt erhalten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 메시지에서 만든 구성은 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Созданная в этих сообщениях конфигурация сохранится."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这些消息中创建的配置会保留。"
+          }
+        }
+      }
+    },
+    "Conversation removed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterhaltung entfernt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화가 삭제됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разговор удалён"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对话已移除"
+          }
+        }
+      }
+    },
+    "Copies on your other devices, until they next sync. A device you removed from your account keeps its copy." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopien auf deinen anderen Geräten, bis sie das nächste Mal synchronisieren. Ein Gerät, das du aus deinem Account entfernt hast, behält seine Kopie."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 기기에 있는 사본(다음에 동기화할 때까지). 계정에서 제거한 기기에는 사본이 그대로 남습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копии на других ваших устройствах до следующей синхронизации. Устройство, удалённое из аккаунта, сохранит свою копию."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他设备上的副本，直到它们下次同步。已从账户中移除的设备会保留其副本。"
+          }
+        }
+      }
+    },
+    "Discard these messages?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Nachrichten verwerfen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 메시지를 폐기할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить эти сообщения?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要丢弃这些消息吗？"
+          }
+        }
+      }
+    },
+    "Every message since your last fresh start goes, with the topics made from them and what memory and the notes learned from them. This cannot be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Nachrichten seit deinem letzten Neustart werden entfernt, samt den daraus entstandenen Themen und dem, was Gedächtnis und Notizen daraus gelernt haben. Das lässt sich nicht rückgängig machen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막으로 새로 시작한 이후의 모든 메시지와 그 메시지로 만들어진 주제, 메모리와 노트가 학습한 내용이 삭제됩니다. 이 작업은 취소할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Будут удалены все сообщения с последнего нового начала, созданные из них темы и всё, что узнали из них память и заметки. Это действие нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自上次重新开始以来的所有消息都会被移除，包括由它们生成的主题，以及记忆和笔记从中学到的内容。此操作无法撤销。"
+          }
+        }
+      }
     },
     "Off. Chat in Osaurus and Sync with your iPhone still work." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
@@ -236,8 +404,64 @@
     "Server is off" : {
       "comment" : "Settings and server UI text (MenuBarPanelView.swift)."
     },
+    "Some of it could not be removed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einiges konnte nicht entfernt werden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일부를 삭제하지 못했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не всё удалось удалить"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分内容未能移除"
+          }
+        }
+      }
+    },
     "Speculative" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "The messages are gone from the chat, but memory, the notes, or the configuration history may still hold parts of them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Nachrichten sind aus dem Chat entfernt, aber Gedächtnis, Notizen oder Konfigurationsverlauf enthalten möglicherweise noch Teile davon."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메시지는 채팅에서 삭제되었지만 메모리, 노트 또는 구성 기록에 일부가 남아 있을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сообщения удалены из чата, но их части могут остаться в памяти, заметках или истории конфигурации."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消息已从聊天中移除，但记忆、笔记或配置历史中可能仍保留部分内容。"
+          }
+        }
+      }
     },
     "The model needs more memory than Memory Safety allows. Use a smaller model, or change Server → Memory & Power → Memory Safety." : {
       "comment" : "Settings and server UI text (WorkflowFailure.swift)."
@@ -272,6 +496,34 @@
     },
     "The server is not exposed to the network yet. Set Who Can Connect to Your Network in Server → Network & Access, then come back." : {
       "comment" : "Settings and server UI text (N8nSettingsView.swift)."
+    },
+    "This does not remove:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht entfernt werden:"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음은 삭제되지 않습니다:"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не будет удалено:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以下内容不会被移除："
+          }
+        }
+      }
     },
     "This Mac and devices on your network, at %@." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
@@ -368,6 +620,90 @@
     },
     "Unlimited" : {
       "comment" : "Settings and server UI text (MemorySafetySection.swift)."
+    },
+    "What an external memory provider has stored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was ein externer Gedächtnisanbieter gespeichert hat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "외부 메모리 제공자가 저장한 내용"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что сохранил внешний поставщик памяти"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外部记忆服务已存储的内容"
+          }
+        }
+      }
+    },
+    "What memory learned from messages older than this feature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was das Gedächtnis aus Nachrichten gelernt hat, die älter als diese Funktion sind"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기능이 나오기 전의 메시지에서 메모리가 학습한 내용"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что память узнала из сообщений, написанных до появления этой функции"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记忆从此功能推出之前的消息中学到的内容"
+          }
+        }
+      }
+    },
+    "What memory on another Mac has learned, and notifications already on a phone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was das Gedächtnis auf einem anderen Mac gelernt hat, und Mitteilungen, die schon auf einem Telefon sind"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 Mac의 메모리가 학습한 내용과 이미 휴대폰에 도착한 알림"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что запомнила память на другом Mac, и уведомления, уже пришедшие на телефон"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另一台 Mac 上的记忆已学到的内容，以及手机上已收到的通知"
+          }
+        }
+      }
     },
     "Your Network" : {
       "comment" : "Settings and server UI text (ServerView.swift)."

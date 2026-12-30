@@ -136,9 +136,23 @@ final class HomeThread: ObservableObject {
         let covered = Set(conversation.state.folds.flatMap(\.coveredTurnIDs))
         let first = all.first { $0.role == .user && !covered.contains($0.id) && !$0.contentIsBlank }
         guard conversation.save(all.map(\.id), title: Self.provisionalTitle(first?.content ?? "")) else { return }
-        background.topicSaved()
+        background.turnsMoved()
         publish()
         checkForIdle()
+    }
+
+    /// Takes what isn't in a saved topic out of the conversation, and returns
+    /// the turns for the chat to remove. `all` are its turns, in order.
+    func discard(_ all: [ChatTurn]) -> Set<UUID> {
+        guard !isTurnRunning else { return [] }
+        let gone = conversation.discard(all.map(\.id))
+        guard !gone.isEmpty else { return [] }
+        background.turnsMoved()
+        attached = attached.filter { !gone.contains($0.key) }
+        attachments.save(attached, for: conversation.id)
+        publish()
+        checkForIdle()
+        return gone
     }
 
     /// Goes on with what a relaunch interrupted.
@@ -179,6 +193,9 @@ final class HomeThread: ObservableObject {
             }
         }
     }
+
+    /// Waits for the folds being written.
+    func settled() async { await background.settled() }
 
     /// Stops all work: the user turned agent mode off or closed the chat.
     func stop() {

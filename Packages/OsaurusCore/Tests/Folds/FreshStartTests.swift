@@ -110,6 +110,17 @@ final class ThreadFixture {
 
     func save() { thread.saveAsTopic(turns) }
 
+    @discardableResult
+    func discard() -> Set<UUID> {
+        let gone = thread.discard(turns)
+        turns.removeAll { gone.contains($0.id) }
+        sync()
+        return gone
+    }
+
+    /// Lets the folds under way finish.
+    func settled() async { await thread.settled() }
+
     func saved() async throws {
         for _ in 0..<5000 where thread.conversation.savingFold != nil { try await Task.sleep(for: .milliseconds(2)) }
         try #require(thread.conversation.savingFold == nil)
@@ -301,5 +312,71 @@ struct FreshStartTests {
         let new = try ThreadFixture(writer: GatedTopicWriter(isOpen: false))
         await new.exchange("Hello.")
         #expect(new.state.filed == [] && new.state.unrecordedUntil == nil)
+    }
+
+    // MARK: Discard
+
+    @Test func discardTakesWhatFoldedFromItAndKeepsSavedTopics() async throws {
+        let chat = try ThreadFixture(writer: GatedTopicWriter(), budget: 3000)
+        for text in ["Plan a trip to Lisbon.", "In May."] { await chat.exchange(text) }
+        chat.save()
+        try await chat.saved()
+        let kept = chat.turns.map(\.id)
+        // Enough for folds of its own.
+        for index in 0..<14 {
+            await chat.exchange("Question \(index)? " + String(repeating: "word ", count: 120), String(repeating: "reply ", count: 120))
+            await chat.settled()
+        }
+        let folded = chat.state.folds.count
+        #expect(folded > 1, "nothing folded on its own")
+        let last = try #require(chat.state.folds.map(\.number).max())
+        chat.discard()
+        #expect(chat.turns.map(\.id) == kept)
+        #expect(chat.state.folds.map(\.coveredTurnIDs) == [kept])
+        #expect(chat.state.resultFolds.isEmpty && chat.state.filed == Set(kept))
+        #expect(chat.thread.folds == chat.state.folds && chat.stubs.count == 1)
+        await #expect(throws: FoldReader.ReadError.unknown(["F1"])) {
+            try await FoldReader.read("F\(last)", level: .summary, query: nil, part: nil, in: chat.thread.conversation)
+        }
+
+        // Requests extend each other again, and no handle means two topics.
+        let first = chat.requests.count
+        for text in ["What is new?", "And now?"] { await chat.exchange(text) }
+        #expect(chat.extends(from: first))
+        chat.save()
+        #expect(chat.state.folds.last?.number == last + 1)
+        chat.reopen()
+        #expect(chat.state.folds.count == 2)
+    }
+
+    @Test func discardLeavesAnOlderTopicWhatItHadBefore() {
+        let (old, new) = ([UUID(), UUID()], [UUID(), UUID()])
+        func fold(_ covered: [UUID], _ name: String) -> TopicFold {
+            TopicFold(
+                id: UUID(), number: 1, topicID: UUID(), title: name, line: name, summary: name + " summary.", decisions: [name],
+                openItems: [], references: [], coveredTurnIDs: covered, createdInPass: 1)
+        }
+        let order = Dictionary(uniqueKeysWithValues: (old + new).enumerated().map { ($1, $0) })
+        let both = fold(old, "Old").joined(with: fold(new, "New"), order: order, stubCharacters: 1000)
+        #expect(both.coveredTurnIDs == old + new && both.fullDetails.contains("New"))
+        let left = both.without(Set(new))
+        #expect(left?.coveredTurnIDs == old && left?.summary == "Old summary." && left?.earlier == nil)
+        #expect(left?.fullDetails.contains("New") == false)
+        #expect(both.without(Set(old + new)) == nil)
+        #expect(both.without([UUID()]) == both)
+    }
+
+    @Test func discardRightAfterASaveHasNothingToTake() async throws {
+        let chat = try ThreadFixture(writer: GatedTopicWriter(isOpen: false))
+        await chat.exchange("Plan a trip to Lisbon.")
+        chat.save()
+        #expect(chat.discard().isEmpty && chat.turns.count == 2)
+        // A summary that is still being written isn't lost by a later discard.
+        await chat.exchange("Something else.")
+        #expect(chat.discard().count == 2)
+        #expect(chat.state.folds.first?.isSaving == true)
+        await (chat.writer as? GatedTopicWriter)?.open()
+        try await chat.saved()
+        #expect(chat.state.folds.first?.title.hasPrefix("Saved") == true)
     }
 }

@@ -264,14 +264,20 @@ public struct BuiltInMemoryProvider: MemoryProvider {
         source: MemorySource
     ) async throws {
         guard let chunk = rows.first?.chunk else { return }
-        let first = try MemoryDatabase.shared.insertTranscript(
+        let inserted = try MemoryDatabase.shared.insertTranscript(
             rows.map { ($0.role, $0.content, $0.tokens) }, from: chunk, agentId: turn.agentId, conversationId: transcriptId,
             title: turn.title, createdAt: turn.transcriptDate, source: source)
+        guard let first = inserted else { return }
         for (offset, row) in rows.enumerated() {
             await MemorySearchService.shared.indexTranscriptTurn(
                 TranscriptTurn(
                     conversationId: transcriptId, chunkIndex: first + offset, role: row.role, content: row.content,
                     tokenCount: row.tokens, agentId: turn.agentId))
+        }
+        // Removed while its rows were being indexed.
+        if try !MemoryDatabase.shared.removedTurns(of: [source.turn], forgotten: false).isEmpty {
+            await MemorySearchService.shared.removeVectors(
+                RemovedMemory(chunks: rows.indices.map { first + $0 }), conversation: transcriptId, agentId: turn.agentId)
         }
     }
 

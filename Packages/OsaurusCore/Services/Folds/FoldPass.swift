@@ -301,12 +301,23 @@ struct MemoryFoldEpisodes: FoldEpisodeSink {
 
     func record(_ fold: TopicFold, conversation: UUID, at: Date) async {
         var episode = Self.episode(fold, conversation: conversation, agentId: agentId, model: model, at: at)
+        /// Whether the user has discarded all of it meanwhile.
+        func isForgotten() throws -> Bool {
+            try database.removedTurns(of: fold.coveredTurnIDs, forgotten: true).count == Set(fold.coveredTurnIDs).count
+        }
         do {
+            guard try !isForgotten() else { return }
             episode.id = try database.insertEpisode(episode)
             try database.recordSources(
                 fold.coveredTurnIDs.map { MemorySource(conversation: conversation, turn: $0) }, of: .episode,
                 item: String(episode.id))
             await MemorySearchService.shared.indexEpisode(episode)
+            if try isForgotten() {
+                try await MemoryService.shared.remove(
+                    MemoryRemoval(
+                        agentId: agentId, conversation: conversation, turns: Set(fold.coveredTurnIDs), forgets: true),
+                    from: database)
+            }
         } catch {
             foldLogger.error("fold \(fold.number) has no episode: \(error.localizedDescription, privacy: .public)")
         }
