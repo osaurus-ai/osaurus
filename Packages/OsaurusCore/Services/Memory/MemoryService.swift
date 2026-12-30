@@ -91,7 +91,8 @@ public actor MemoryService {
         conversationId: String,
         sessionDate: String? = nil,
         projectId: UUID? = nil,
-        provenance: TurnProvenance = .user
+        provenance: TurnProvenance = .user,
+        source: MemorySource? = nil
     ) async {
         await bufferTurnCore(
             userMessage: userMessage,
@@ -101,7 +102,8 @@ public actor MemoryService {
             sessionDate: sessionDate,
             projectId: projectId,
             startsSession: true,
-            delegated: provenance == .delegated
+            delegated: provenance == .delegated,
+            source: source
         )
     }
 
@@ -138,7 +140,8 @@ public actor MemoryService {
         sessionDate: String?,
         projectId: UUID? = nil,
         startsSession: Bool,
-        delegated: Bool = false
+        delegated: Bool = false,
+        source: MemorySource? = nil
     ) async {
         // Telemetry intentionally precedes the early-return guards so
         // "attempts" reflects every caller invocation. The diagnostics
@@ -165,14 +168,17 @@ public actor MemoryService {
             if delegated {
                 try db.markDelegatedConversation(conversationId)
             }
-            try db.insertPendingSignal(
-                PendingSignal(
-                    agentId: agentId,
-                    conversationId: conversationId,
-                    userMessage: userMessage,
-                    assistantMessage: assistantMessage
-                )
+            let signal = PendingSignal(
+                agentId: agentId,
+                conversationId: conversationId,
+                userMessage: userMessage,
+                assistantMessage: assistantMessage
             )
+            if let source {
+                try db.insertPendingSignal(signal, source: source)
+            } else {
+                try db.insertPendingSignal(signal)
+            }
             telemetry.insertSuccesses += 1
             telemetry.lastSuccessAt = Date()
             telemetry.lastError = nil
@@ -832,6 +838,57 @@ public actor MemoryService {
         conversationId: String,
         sessionDate: String? = nil
     ) async -> DistillOutcome {
+        let batches = segments(conversationId)
+        var outcome = await distillBatch(agentId: agentId, conversationId: conversationId, sessionDate: sessionDate)
+        for _ in 0 ..< max(0, batches - 1) where !Task.isCancelled {
+            outcome = await distillBatch(agentId: agentId, conversationId: conversationId, sessionDate: sessionDate)
+        }
+        return outcome
+    }
+
+    /// The exchange each signal came from. Only agent mode records any, and
+    /// only agent mode reads them.
+    private func sources(of signals: [PendingSignal]) -> [Int: MemorySource] {
+        guard DefaultAgentConfigurationStore.currentOrchestratorMode == .agent else { return [:] }
+        let found = (try? db.sources(of: .signal, items: signals.map { String($0.id) })) ?? [:]
+        return signals.reduce(into: [:]) { $0[$1.id] = found[String($1.id)]?.first }
+    }
+
+    /// In how many parts the user's fresh starts split what is waiting.
+    private func segments(_ conversationId: String) -> Int {
+        guard DefaultAgentConfigurationStore.currentOrchestratorMode == .agent,
+            let signals = try? db.loadPendingSignals(conversationId: conversationId)
+        else { return 1 }
+        let sources = sources(of: signals)
+        return Set(signals.map { sources[$0.id]?.segment }).count
+    }
+
+    private func forgotten(_ turns: [MemorySource?]) throws -> Set<UUID> {
+        try db.removedTurns(of: turns.compactMap { $0?.turn }, forgotten: true)
+    }
+
+    /// Takes exchanges of the agent-mode conversation out of memory and its
+    /// search index.
+    @discardableResult
+    func remove(_ removal: MemoryRemoval, from database: MemoryDatabase? = nil) async throws -> RemovedMemory {
+        let database = database ?? db
+        if !database.isOpen { try database.open() }
+        let removed = try database.remove(removal)
+        await MemorySearchService.shared.removeVectors(
+            removed, conversation: removal.conversation.uuidString, agentId: removal.agentId)
+        for fact in try database.loadPinnedFactsByIds(removed.restoredFacts) {
+            await MemorySearchService.shared.indexPinnedFact(fact)
+        }
+        await MemoryContextAssembler.shared.invalidateCache(agentId: removal.agentId)
+        return removed
+    }
+
+    /// One distiller call, for turns on the same side of every fresh start.
+    private func distillBatch(
+        agentId: String,
+        conversationId: String,
+        sessionDate: String?
+    ) async -> DistillOutcome {
         let config = MemoryConfigurationStore.load()
         guard config.enabled else { return .skipped(reason: "memory_disabled") }
         guard await hasCoreModel() else {
@@ -857,12 +914,23 @@ public actor MemoryService {
         let coreModelId = await coreModelIdentifier()
         let startTime = Date()
 
-        let signals: [PendingSignal]
+        var signals: [PendingSignal]
         do { signals = try db.loadPendingSignals(conversationId: conversationId) } catch {
             MemoryLogger.service.error("distill: failed to load signals for \(conversationId): \(error)")
             return .error(error.localizedDescription)
         }
         guard !signals.isEmpty else { return .noSignals }
+        let signalSources = sources(of: signals)
+        let segment = signalSources[signals[0].id]?.segment
+        signals = signals.filter { signalSources[$0.id]?.segment == segment }
+        let turns = signals.map { signalSources[$0.id] }
+        let isTracked = turns.contains { $0 != nil }
+        /// The turns an entry names, or all of them when it names none.
+        func support(_ numbers: [Int]?) -> MemorySupport {
+            guard isTracked else { return .outside(agentId: agentId) }
+            let named = (numbers ?? []).compactMap { turns.indices.contains($0 - 1) ? turns[$0 - 1] : nil }
+            return .turns(named.isEmpty ? turns.compactMap { $0 } : named)
+        }
         // Snapshot the ids so we only ever mark *these* signals processed —
         // turns buffered while the LLM call is in flight stay pending (D2).
         let signalIds = signals.map(\.id)
@@ -916,17 +984,19 @@ public actor MemoryService {
             identity: identity,
             recentEpisodes: recentEpisodes,
             sessionDate: resolvedDate,
-            requesterLabel: delegated ? "Delegating agent" : "User"
+            requesterLabel: delegated ? "Delegating agent" : "User",
+            isNumbered: isTracked
         )
+        let systemPrompt = isTracked ? distillSystemPrompt + distillSourcesPrompt : distillSystemPrompt
 
         do {
             let response: String
             if let distillGenerateOverride {
-                response = try await distillGenerateOverride(prompt, distillSystemPrompt)
+                response = try await distillGenerateOverride(prompt, systemPrompt)
             } else {
                 response = try await CoreModelService.shared.generate(
                     prompt: prompt,
-                    systemPrompt: distillSystemPrompt,
+                    systemPrompt: systemPrompt,
                     // Distillation is housekeeping — it runs on ingest and at launch,
                     // unprompted. It must never evict the model the user is chatting
                     // with (or cancel the one they're waiting on) to summarise history.
@@ -937,10 +1007,16 @@ public actor MemoryService {
             // Screen once, before the episode / pinned / project-mirror /
             // identity fan-out, so every sink sees the same distillate.
             let parsed = MemoryDistillateScreen.screen(
-                parseDistillResponse(response),
+                parseDistillResponse(response, withTurns: isTracked),
                 userMessages: signals.map(\.userMessage)
             )
             let durationMs = Int(Date().timeIntervalSince(startTime) * 1000)
+
+            // The user removed some of these turns while the model read them,
+            // so nothing it wrote counts. The others are read again.
+            if isTracked, try !forgotten(turns).isEmpty {
+                return await distillBatch(agentId: agentId, conversationId: conversationId, sessionDate: sessionDate)
+            }
 
             guard let episode = parsed.episode else {
                 // Terminal: the model ran but produced no usable episode.
@@ -1009,8 +1085,17 @@ public actor MemoryService {
                 return !AgentManager.shared.effectiveMemoryDisabled(for: uuid)
             }
 
+            // In agent mode the Orchestrator's one conversation leaves an
+            // episode for each fold (`MemoryFoldEpisodes`) instead of one for
+            // each session. Its facts are still kept here.
+            let isHomeConversation = await MainActor.run {
+                let config = DefaultAgentConfigurationStore.load()
+                return config.orchestratorMode == .agent
+                    && config.agentModeConversations?.home.uuidString == conversationId
+            }
+
             let episodeId: Int
-            if agentMemoryOn {
+            if agentMemoryOn, !isHomeConversation {
                 do {
                     // Id-scoped marking (D2): only the snapshotted ids are
                     // cleared inside the same transaction as the episode insert.
@@ -1032,9 +1117,10 @@ public actor MemoryService {
                 stored.id = episodeId
                 await MemorySearchService.shared.indexEpisode(stored)
             } else {
-                // Agent memory off: clear the snapshotted signals so they
-                // don't redistill, and write nothing to the agent namespace.
-                // The project mirror below is the only durable write.
+                // Agent memory off, or an episode comes from folds: clear the
+                // snapshotted signals so they don't redistill, and write no
+                // episode to the agent namespace. With memory off the project
+                // mirror below is the only durable write.
                 try? db.markSignals(ids: signalIds, status: "processed")
                 episodeId = 0
             }
@@ -1047,7 +1133,8 @@ public actor MemoryService {
                     parsed.pinnedCandidates,
                     agentId: agentId,
                     episodeId: episodeId,
-                    sessionDate: resolvedDate
+                    sessionDate: resolvedDate,
+                    support: { support($0.turns) }
                 )
                 : 0
 
@@ -1070,9 +1157,17 @@ public actor MemoryService {
             if identityFactsApplied > 0 {
                 applyIdentityDelta(
                     facts: parsed.identityFacts,
-                    currentIdentity: identity,
-                    model: coreModelId
+                    currentIdentity: isTracked ? (try? db.loadIdentity()) ?? identity : identity,
+                    model: coreModelId,
+                    support: { support(parsed.identityTurns[$0]) }
                 )
+            }
+            // Or while this wrote it down.
+            if isTracked, let conversation = turns.compactMap({ $0?.conversation }).first {
+                let gone = try forgotten(turns)
+                if !gone.isEmpty {
+                    try await remove(MemoryRemoval(agentId: agentId, conversation: conversation, turns: gone, forgets: true))
+                }
             }
 
             logProcessing(
@@ -1338,7 +1433,8 @@ public actor MemoryService {
         _ candidates: [DistillResult.PinnedCandidate],
         agentId: String,
         episodeId: Int,
-        sessionDate: String? = nil
+        sessionDate: String? = nil,
+        support: (DistillResult.PinnedCandidate) -> MemorySupport = { _ in .unrecorded }
     ) async -> Int {
         guard !candidates.isEmpty else { return 0 }
         var stored = 0
@@ -1350,7 +1446,8 @@ public actor MemoryService {
                 tags: candidate.tags,
                 sourceEpisodeId: episodeId,
                 statedAt: sessionDate,
-                key: candidate.key
+                key: candidate.key,
+                support: support(candidate)
             )
             switch outcome {
             case .stored, .superseded, .historical: stored += 1
@@ -1382,7 +1479,8 @@ public actor MemoryService {
         salience: Double = 0.7,
         tags: [String] = [],
         statedAt: String? = nil,
-        key: String? = nil
+        key: String? = nil,
+        support: MemorySupport = .unrecorded
     ) async -> PinnedStoreOutcome {
         guard MemoryConfigurationStore.load().enabled else { return .rejected(reason: "memory_disabled") }
         let outcome = await screenAndInsertPinned(
@@ -1392,7 +1490,8 @@ public actor MemoryService {
             tags: tags,
             sourceEpisodeId: nil,
             statedAt: statedAt,
-            key: PinnedFactKey.normalize(key)
+            key: PinnedFactKey.normalize(key),
+            support: support
         )
         switch outcome {
         case .stored, .superseded:
@@ -1415,7 +1514,8 @@ public actor MemoryService {
         tags: [String],
         sourceEpisodeId: Int?,
         statedAt: String? = nil,
-        key: String? = nil
+        key: String? = nil,
+        support: MemorySupport = .unrecorded
     ) async -> PinnedStoreOutcome {
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count > 5 else { return .rejected(reason: "too_short") }
@@ -1433,6 +1533,7 @@ public actor MemoryService {
                 : similarity > 0.6
             if isRepeat {
                 MemoryLogger.service.debug("pinned: skip dup '\(trimmed.prefix(60))'")
+                record("support") { try db.addSupport(support, of: .fact, item: fact.id) }
                 return .duplicate(existingId: fact.id)
             }
         }
@@ -1450,6 +1551,8 @@ public actor MemoryService {
             tagsCSV: tags.isEmpty ? nil : tags.joined(separator: ", ")
         )
         do {
+            // Sources first: a fact without them is never removed.
+            if case .turns(let turns) = support { try db.recordSources(turns, of: .fact, item: fact.id) }
             try db.insertPinnedFact(fact)
         } catch {
             MemoryLogger.service.error("pinned: insert failed: \(error)")
@@ -1490,20 +1593,31 @@ public actor MemoryService {
     private func applyIdentityDelta(
         facts: [String],
         currentIdentity: Identity,
-        model: String
+        model: String,
+        support: (String) -> MemorySupport = { _ in .unrecorded }
     ) {
         var updated = currentIdentity
         var added = 0
         for raw in facts {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty,
-                !updated.overrides.contains(where: { $0.lowercased() == trimmed.lowercased() })
-            else { continue }
+            guard !trimmed.isEmpty else { continue }
+            if let known = updated.overrides.first(where: { $0.lowercased() == trimmed.lowercased() }) {
+                record("support") { try db.addSupport(support(raw), of: .identity, item: known) }
+                continue
+            }
+            var replaced: [String] = []
             if let slot = MemoryDistillateScreen.identitySlot(trimmed) {
+                replaced = updated.overrides.filter { MemoryDistillateScreen.identitySlot($0) == slot }
                 updated.overrides.removeAll { MemoryDistillateScreen.identitySlot($0) == slot }
             }
             updated.overrides.append(trimmed)
             added += 1
+            if case .turns(let turns) = support(raw) {
+                record("identity sources") {
+                    try db.recordSources(turns, of: .identity, item: trimmed)
+                    try db.recordReplacedIdentity(replaced, by: trimmed)
+                }
+            }
         }
         guard added > 0 else { return }
         updated.model = model
@@ -1512,6 +1626,11 @@ public actor MemoryService {
             MemoryLogger.service.error("identity: save failed: \(error)")
         }
         MemoryLogger.service.info("identity: appended \(added) new fact(s)")
+    }
+
+    /// Bookkeeping about an entry that itself is safely stored.
+    private func record(_ what: String, _ write: () throws -> Void) {
+        do { try write() } catch { MemoryLogger.service.error("sources: \(what) not recorded: \(error)") }
     }
 
     // MARK: - Core Model Identifier
@@ -1550,12 +1669,20 @@ public actor MemoryService {
         Do NOT invent facts. Use only what the conversation actually contains.
         """
 
+    /// Added for the agent-mode conversation, whose topics the user can delete
+    /// with what memory learned from them.
+    private let distillSourcesPrompt = """
+         The conversation turns are numbered. Add "turns" (number array) to each pinned candidate: the numbers \
+        of the turns it came from. Write each identity fact as {"content": string, "turns": number array}.
+        """
+
     private func buildDistillPrompt(
         signals: [PendingSignal],
         identity: Identity,
         recentEpisodes: [Episode],
         sessionDate: String,
-        requesterLabel: String = "User"
+        requesterLabel: String = "User",
+        isNumbered: Bool = false
     ) -> String {
         var prompt = "Conversation date: \(sessionDate)\n\n"
 
@@ -1596,7 +1723,9 @@ public actor MemoryService {
             if omittedCount > 0, i == headCount {
                 prompt += "\n[... \(omittedCount) middle turn(s) omitted to fit the core model's context ...]\n"
             }
-            prompt += "\n\(requesterLabel): \(Self.clampTurnText(signal.userMessage))"
+            let number = i < headCount || omittedCount == 0 ? i + 1 : i + 1 + omittedCount
+            prompt += "\n" + (isNumbered ? "[\(number)] " : "")
+            prompt += "\(requesterLabel): \(Self.clampTurnText(signal.userMessage))"
             if let asst = signal.assistantMessage {
                 prompt += "\nAssistant: \(Self.clampTurnText(asst))"
             }
@@ -1632,12 +1761,16 @@ public actor MemoryService {
             /// Subject/attribute key ("user.home_city"); a later fact with
             /// the same key and a different value supersedes this one.
             var key: String? = nil
+            /// The numbers of the turns it came from, where turns are numbered.
+            var turns: [Int]? = nil
         }
 
         var episode: EpisodeData?
         var entities: [String] = []
         var pinnedCandidates: [PinnedCandidate] = []
         var identityFacts: [String] = []
+        /// The turns behind an identity fact, where turns are numbered.
+        var identityTurns: [String: [Int]] = [:]
     }
 
     nonisolated func extractJSON(from response: String) -> Data? {
@@ -1676,7 +1809,7 @@ public actor MemoryService {
         return nil
     }
 
-    nonisolated func parseDistillResponse(_ response: String) -> DistillResult {
+    nonisolated func parseDistillResponse(_ response: String, withTurns: Bool = false) -> DistillResult {
         guard let data = extractJSON(from: response),
             let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
@@ -1729,13 +1862,21 @@ public actor MemoryService {
                     content: content,
                     salience: salience,
                     tags: tags,
-                    key: PinnedFactKey.normalize(obj["key"] as? String)
+                    key: PinnedFactKey.normalize(obj["key"] as? String),
+                    turns: withTurns ? obj["turns"] as? [Int] : nil
                 )
             }
         }
 
         if let facts = dict["identity_facts"] as? [String] {
             result.identityFacts = facts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        } else if withTurns, let facts = dict["identity_facts"] as? [[String: Any]] {
+            for fact in facts {
+                let content = (fact["content"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+                guard !content.isEmpty else { continue }
+                result.identityFacts.append(content)
+                result.identityTurns[content] = fact["turns"] as? [Int]
+            }
         }
 
         return result

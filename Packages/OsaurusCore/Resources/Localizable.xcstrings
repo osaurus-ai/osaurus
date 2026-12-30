@@ -38,8 +38,176 @@
     "A model set here is the only one this agent's chats use. Change it here to change it in chats." : {
 
     },
+    "Agent Mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agentenmodus"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 모드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режим агента"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "代理模式"
+          }
+        }
+      }
+    },
     "Agent's Model" : {
 
+    },
+    "All %lld topics" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle %lld Themen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제 %lld개 모두 보기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все темы (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部 %lld 个主题"
+          }
+        }
+      }
+    },
+    "Also remove what memory learned from this topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch entfernen, was das Gedächtnis aus diesem Thema gelernt hat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모리가 이 주제에서 학습한 내용도 삭제"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Также удалить то, что память узнала из этой темы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同时移除记忆从此主题中学到的内容"
+          }
+        }
+      }
+    },
+    "Ask a question, hand over a task, or change a setting. It all stays in this one conversation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stelle eine Frage, gib eine Aufgabe ab oder ändere eine Einstellung. Alles bleibt in dieser einen Unterhaltung."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "질문하거나, 작업을 맡기거나, 설정을 바꿔 보세요. 모든 내용이 이 하나의 대화에 남습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задайте вопрос, поручите задачу или измените настройку. Всё остаётся в этой одной беседе."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提问、交办任务或更改设置。所有内容都保留在这一个对话中。"
+          }
+        }
+      }
+    },
+    "Available after a new message, once the reply has finished." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verfügbar nach einer neuen Nachricht, sobald die Antwort fertig ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 메시지를 보낸 뒤 답변이 끝나면 사용할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно после нового сообщения, когда ответ будет готов."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送新消息并等回复完成后可用。"
+          }
+        }
+      }
+    },
+    "Available once every reply has finished." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verfügbar, sobald jede Antwort abgeschlossen ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 답변이 끝나면 사용할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно, когда все ответы завершены."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有回复完成后可用。"
+          }
+        }
+      }
     },
     "bring this Mac back into your sync account" : {
       "localizations" : {
@@ -75,8 +243,288 @@
         }
       }
     },
+    "Chats that helper agents had on their own" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Chats von Hilfsagenten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "도우미 에이전트가 따로 진행한 채팅"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собственные чаты агентов-помощников"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "助手智能体各自的聊天"
+          }
+        }
+      }
+    },
     "Chosen in each chat" : {
 
+    },
+    "Clear the context and keep going in the same chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leere den Kontext und mach im selben Chat weiter."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "컨텍스트를 비우고 같은 채팅에서 계속하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистите контекст и продолжайте в том же чате."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清空上下文，并在同一聊天中继续。"
+          }
+        }
+      }
+    },
+    "Close topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema schließen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제 닫기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрыть тему"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭主题"
+          }
+        }
+      }
+    },
+    "Configuration created in these messages stays." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die in diesen Nachrichten erstellte Konfiguration bleibt erhalten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 메시지에서 만든 구성은 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Созданная в этих сообщениях конфигурация сохранится."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这些消息中创建的配置会保留。"
+          }
+        }
+      }
+    },
+    "Configuration created in this topic stays." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die in diesem Thema erstellte Konfiguration bleibt erhalten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 주제에서 만든 구성은 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Созданная в этой теме конфигурация сохранится."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此主题中创建的配置会保留。"
+          }
+        }
+      }
+    },
+    "Conversation removed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterhaltung entfernt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화가 삭제됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разговор удалён"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对话已移除"
+          }
+        }
+      }
+    },
+    "Copies on your other devices, until they next sync. A device you removed from your account keeps its copy." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopien auf deinen anderen Geräten, bis sie das nächste Mal synchronisieren. Ein Gerät, das du aus deinem Account entfernt hast, behält seine Kopie."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 기기에 있는 사본(다음에 동기화할 때까지). 계정에서 제거한 기기에는 사본이 그대로 남습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копии на других ваших устройствах до следующей синхронизации. Устройство, удалённое из аккаунта, сохранит свою копию."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他设备上的副本，直到它们下次同步。已从账户中移除的设备会保留其副本。"
+          }
+        }
+      }
+    },
+    "Current chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktueller Chat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 채팅"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущий чат"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前聊天"
+          }
+        }
+      }
+    },
+    "Delete this topic?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Thema löschen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 주제를 삭제할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить эту тему?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要删除此主题吗？"
+          }
+        }
+      }
+    },
+    "Delete Topic…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema löschen …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제 삭제…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить тему…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除主题…"
+          }
+        }
+      }
     },
     "Did You Remove This Mac?" : {
       "localizations" : {
@@ -108,6 +556,258 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "是你移除了此 Mac 嗎？"
+          }
+        }
+      }
+    },
+    "Discard these messages?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Nachrichten verwerfen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 메시지를 폐기할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить эти сообщения?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要丢弃这些消息吗？"
+          }
+        }
+      }
+    },
+    "Discard…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwerfen …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폐기…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "丢弃…"
+          }
+        }
+      }
+    },
+    "Does the work itself, in one chat that files itself into topics." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erledigt die Arbeit selbst, in einem Chat, der sich in Themen ordnet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "하나의 채팅에서 직접 작업하고, 대화는 주제별로 정리됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполняет работу сам, в одном чате, который раскладывается по темам."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在一个聊天中亲自完成工作，聊天会自动归入主题。"
+          }
+        }
+      }
+    },
+    "Each mode keeps its own conversations." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Modus behält seine eigenen Unterhaltungen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모드마다 대화가 따로 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У каждого режима свои беседы."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每种模式都保留各自的对话。"
+          }
+        }
+      }
+    },
+    "Every message since your last fresh start goes, with the topics made from them and what memory and the notes learned from them. This cannot be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Nachrichten seit deinem letzten Neustart werden entfernt, samt den daraus entstandenen Themen und dem, was Gedächtnis und Notizen daraus gelernt haben. Das lässt sich nicht rückgängig machen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막으로 새로 시작한 이후의 모든 메시지와 그 메시지로 만들어진 주제, 메모리와 노트가 학습한 내용이 삭제됩니다. 이 작업은 취소할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Будут удалены все сообщения с последнего нового начала, созданные из них темы и всё, что узнали из них память и заметки. Это действие нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自上次重新开始以来的所有消息都会被移除，包括由它们生成的主题，以及记忆和笔记从中学到的内容。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "Everything is in a topic already." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles ist bereits in einem Thema."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 내용이 이미 주제에 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё уже сохранено в темах."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有内容都已在主题中。"
+          }
+        }
+      }
+    },
+    "Files these messages as one topic and clears the context. The chat keeps them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legt diese Nachrichten als ein Thema ab und leert den Kontext. Im Chat bleiben sie erhalten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 메시지를 하나의 주제로 정리하고 컨텍스트를 비웁니다. 채팅에는 그대로 남습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохраняет эти сообщения как одну тему и очищает контекст. В чате они останутся."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将这些消息归为一个主题并清空上下文。聊天中仍会保留它们。"
+          }
+        }
+      }
+    },
+    "Hands work to your agents. Each task gets its own chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gibt Arbeit an deine Agenten weiter. Jede Aufgabe bekommt ihren eigenen Chat."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업을 에이전트에게 맡깁니다. 작업마다 채팅이 따로 생깁니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Передаёт работу вашим агентам. У каждой задачи свой чат."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将工作交给你的代理。每个任务都有自己的聊天。"
+          }
+        }
+      }
+    },
+    "In topics, not in context" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Themen, nicht im Kontext"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제에 보관됨(컨텍스트 제외)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В темах, вне контекста"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在主题中，不在上下文内"
           }
         }
       }
@@ -285,6 +985,68 @@
         }
       }
     },
+    "Orchestrator mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orchestrator-Modus"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orchestrator 모드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режим Orchestrator"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orchestrator 模式"
+          }
+        }
+      }
+    },
+    "Osaurus (chat)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus (Chat)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus(채팅)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus (чат)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus（聊天）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus（聊天）"
+          }
+        }
+      }
+    },
     "Pair Again…" : {
       "localizations" : {
         "de" : {
@@ -452,6 +1214,130 @@
     "Proxy" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
     },
+    "Removes these messages from the chat and from memory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernt diese Nachrichten aus dem Chat und dem Gedächtnis."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅과 메모리에서 이 메시지를 삭제합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удаляет эти сообщения из чата и памяти."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从聊天和记忆中移除这些消息。"
+          }
+        }
+      }
+    },
+    "Rename Topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema umbenennen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제 이름 변경"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переименовать тему"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重命名话题"
+          }
+        }
+      }
+    },
+    "Reread an earlier topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Früheres Thema nachgelesen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 주제 다시 읽음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Прежняя тема перечитана"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已重读之前的话题"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已重讀先前的話題"
+          }
+        }
+      }
+    },
+    "Rereading an earlier topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Liest ein früheres Thema nach"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 주제 다시 읽는 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перечитывает прежнюю тему"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重读之前的话题"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重讀先前的話題"
+          }
+        }
+      }
+    },
     "Restore From Phrase…" : {
       "localizations" : {
         "de" : {
@@ -489,6 +1375,118 @@
     "Sampling" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
     },
+    "Save as topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Thema speichern"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제로 저장"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить как тему"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存为主题"
+          }
+        }
+      }
+    },
+    "Save as Topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Thema speichern"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제로 저장"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить как тему"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存为主题"
+          }
+        }
+      }
+    },
+    "Save this part as a topic and start fresh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Teil als Thema speichern und neu beginnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 부분을 주제로 저장하고 새로 시작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить эту часть как тему и начать заново"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将这部分保存为主题并重新开始"
+          }
+        }
+      }
+    },
+    "Saved topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeichertes Thema"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장된 주제"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранённая тема"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存的话题"
+          }
+        }
+      }
+    },
     "Server Off" : {
       "comment" : "Settings and server UI text (ServerHealth.swift)."
     },
@@ -498,8 +1496,120 @@
     "Server is off" : {
       "comment" : "Settings and server UI text (MenuBarPanelView.swift)."
     },
+    "Some of it could not be removed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einiges konnte nicht entfernt werden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일부를 삭제하지 못했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не всё удалось удалить"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分内容未能移除"
+          }
+        }
+      }
+    },
     "Speculative" : {
       "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Start fresh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu beginnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로 시작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать заново"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新开始"
+          }
+        }
+      }
+    },
+    "Switch to Agent Mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Agentenmodus wechseln"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 모드로 전환"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переключиться в режим агента"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到代理模式"
+          }
+        }
+      }
+    },
+    "Switch to Router Mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Router-Modus wechseln"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Router 모드로 전환"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переключиться в режим Router"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到路由模式"
+          }
+        }
+      }
     },
     "That device is in another account, so pairing with it can't bring this Mac back. Use a device of the account this Mac was in." : {
       "localizations" : {
@@ -569,8 +1679,64 @@
         }
       }
     },
+    "The messages are gone from the chat, but memory, the notes, or the configuration history may still hold parts of them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Nachrichten sind aus dem Chat entfernt, aber Gedächtnis, Notizen oder Konfigurationsverlauf enthalten möglicherweise noch Teile davon."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메시지는 채팅에서 삭제되었지만 메모리, 노트 또는 구성 기록에 일부가 남아 있을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сообщения удалены из чата, но их части могут остаться в памяти, заметках или истории конфигурации."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消息已从聊天中移除，但记忆、笔记或配置历史中可能仍保留部分内容。"
+          }
+        }
+      }
+    },
     "The model needs more memory than Memory Safety allows. Use a smaller model, or change Server → Memory & Power → Memory Safety." : {
       "comment" : "Settings and server UI text (WorkflowFailure.swift)."
+    },
+    "The Orchestrator does the work itself in one continuous conversation. Each mode keeps its own conversations." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Orchestrator erledigt die Arbeit selbst in einer durchgehenden Unterhaltung. Jeder Modus behält seine eigenen Unterhaltungen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오케스트레이터가 하나의 이어지는 대화에서 직접 작업합니다. 각 모드는 자체 대화를 따로 보관합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оркестратор сам выполняет работу в одной непрерывной беседе. Каждый режим хранит свои беседы отдельно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "协调器在一个连续的对话中亲自完成工作。每种模式保留各自的对话。"
+          }
+        }
+      }
     },
     "The other device didn't answer. Check that Osaurus is open there and still shows the link, then try again. If that doesn't help, one of your own devices may have removed this Mac, and then pairing can't bring it back." : {
       "localizations" : {
@@ -643,6 +1809,62 @@
     "The server is not exposed to the network yet. Set Who Can Connect to Your Network in Server → Network & Access, then come back." : {
       "comment" : "Settings and server UI text (N8nSettingsView.swift)."
     },
+    "This does not remove:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht entfernt werden:"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음은 삭제되지 않습니다:"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не будет удалено:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以下内容不会被移除："
+          }
+        }
+      }
+    },
+    "This is your whole conversation with the Orchestrator, with every topic in it. A new, empty one takes its place. What memory learned stays. This can't be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist deine gesamte Unterhaltung mit dem Orchestrator, mit allen Themen darin. Eine neue, leere tritt an ihre Stelle. Was das Gedächtnis gelernt hat, bleibt. Das kann nicht rückgängig gemacht werden."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orchestrator와 나눈 전체 대화이며 모든 주제가 포함됩니다. 비어 있는 새 대화가 대신 시작됩니다. 메모리가 학습한 내용은 남습니다. 이 작업은 취소할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это вся ваша беседа с Orchestrator со всеми темами. Её место займёт новая, пустая. То, что запомнила память, останется. Это действие нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是你与 Orchestrator 的全部对话，包括其中的所有主题。一个新的空对话会取而代之。记忆学到的内容会保留。此操作无法撤销。"
+          }
+        }
+      }
+    },
     "This Mac and devices on your network, at %@." : {
       "comment" : "Settings and server UI text (ServerView.swift)."
     },
@@ -676,6 +1898,34 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "此 Mac 已恢復"
+          }
+        }
+      }
+    },
+    "This topic has messages from before Osaurus recorded what memory learned from each one. For those, the option below removes only the topic's own memory entry, not single facts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Thema enthält Nachrichten aus der Zeit, bevor Osaurus festhielt, was das Gedächtnis aus jeder einzelnen gelernt hat. Bei diesen entfernt die Option unten nur den Gedächtniseintrag des Themas, nicht einzelne Fakten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 주제에는 Osaurus가 메시지별로 메모리가 학습한 내용을 기록하기 전의 메시지가 있습니다. 그런 메시지의 경우 아래 옵션은 개별 사실이 아니라 주제 자체의 메모리 항목만 삭제합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В этой теме есть сообщения, написанные до того, как Osaurus начал записывать, что память узнала из каждого из них. Для них параметр ниже удалит только запись памяти о самой теме, а не отдельные факты."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此主题包含 Osaurus 开始记录记忆从每条消息中学到什么之前的消息。对于这些消息，下方选项只会移除主题本身的记忆条目，而不会移除单条事实。"
           }
         }
       }
@@ -748,6 +1998,62 @@
         }
       }
     },
+    "Topic name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name des Themas"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주제 이름"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название темы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "话题名称"
+          }
+        }
+      }
+    },
+    "Topics appear here as the conversation grows." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Themen erscheinen hier, wenn die Unterhaltung wächst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화가 길어지면 주제가 여기에 표시됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темы появляются здесь по мере роста беседы."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随着对话增长，主题会显示在这里。"
+          }
+        }
+      }
+    },
     "Turn Server Off" : {
       "comment" : "Settings and server UI text (MenuBarPanelView.swift)."
     },
@@ -756,6 +2062,186 @@
     },
     "Unlimited" : {
       "comment" : "Settings and server UI text (MemorySafetySection.swift)."
+    },
+    "Used its notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notizen verwendet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메모 사용됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Заметки использованы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已使用笔记"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已使用筆記"
+          }
+        }
+      }
+    },
+    "Using its notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verwendet die Notizen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메모 사용 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Использует заметки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在使用笔记"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在使用筆記"
+          }
+        }
+      }
+    },
+    "What an external memory provider has stored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was ein externer Gedächtnisanbieter gespeichert hat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "외부 메모리 제공자가 저장한 내용"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что сохранил внешний поставщик памяти"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外部记忆服务已存储的内容"
+          }
+        }
+      }
+    },
+    "What Insights has recorded. You can clear the activity log there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was in Einblicke aufgezeichnet wurde. Dort kannst du das Aktivitätsprotokoll löschen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "인사이트에 기록된 내용. 활동 로그는 그곳에서 지울 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что записано в разделе «Информация». Журнал активности можно очистить там."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "洞察中已记录的内容。你可以在那里清除活动日志。"
+          }
+        }
+      }
+    },
+    "What memory learned from messages older than this feature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was das Gedächtnis aus Nachrichten gelernt hat, die älter als diese Funktion sind"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기능이 나오기 전의 메시지에서 메모리가 학습한 내용"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что память узнала из сообщений, написанных до появления этой функции"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记忆从此功能推出之前的消息中学到的内容"
+          }
+        }
+      }
+    },
+    "What memory on another Mac has learned, and notifications already on a phone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was das Gedächtnis auf einem anderen Mac gelernt hat, und Mitteilungen, die schon auf einem Telefon sind"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 Mac의 메모리가 학습한 내용과 이미 휴대폰에 도착한 알림"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что запомнила память на другом Mac, и уведомления, уже пришедшие на телефон"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另一台 Mac 上的记忆已学到的内容，以及手机上已收到的通知"
+          }
+        }
+      }
     },
     "Your Account Removed This Mac" : {
       "localizations" : {
@@ -30608,6 +32094,34 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "..."
+          }
+        }
+      }
+    },
+    "“%@” goes with its messages and its summary. It can no longer be opened, searched, or read by the Orchestrator. This cannot be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ wird samt Nachrichten und Zusammenfassung entfernt. Es lässt sich dann nicht mehr öffnen, durchsuchen oder vom Orchestrator lesen. Das lässt sich nicht rückgängig machen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’ 주제가 메시지 및 요약과 함께 삭제됩니다. 더 이상 열거나 검색할 수 없고 오케스트레이터도 읽을 수 없습니다. 이 작업은 취소할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тема «%@» будет удалена вместе с сообщениями и сводкой. Её нельзя будет открыть, найти или прочитать Оркестратору. Это действие нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”将连同其消息和摘要一起移除。之后无法再打开、搜索，编排器也无法读取。此操作无法撤销。"
           }
         }
       }

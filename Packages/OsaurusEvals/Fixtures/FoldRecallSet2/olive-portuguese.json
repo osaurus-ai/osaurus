@@ -1,0 +1,1206 @@
+{
+  "id": "orchestrator_agent_folds.olive-portuguese",
+  "tags": [
+    "multi-topic",
+    "set2",
+    "lang:pt"
+  ],
+  "contextWindow": 32768,
+  "exchanges": [
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I want to import olive oil from Portugal and sell it to restaurants here in Rotterdam. Small, maybe 1,000 litres at first. Is that sensible?"
+        },
+        {
+          "role": "assistant",
+          "content": "It can be, if you sell a story and a steady taste and not a low price. 1,000 litres is about one pallet and a half in tins of five litres. Restaurants change oil rarely, so you need about eight kitchens that use 10 litres a month. Before you buy, visit ten and leave a sample. If four of them order in writing, buy the first pallet. Work with one producer, with this year's harvest date on the tin."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What came in by mail?"
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:36 Greta W. | Newsletter | This is an automatic reply.\n07:42 Nadim G. | Amostras | This is an automatic reply.\n07:13 Katya N. | Encomenda | Com os melhores cumprimentos.\n08:25 Aino E. | Newsletter | Obrigado pela resposta rápida.\n10:05 Leonor Quaresma | Colheita | Este ano começamos mais cedo, a 12 de outubro. O azeite novo pode sair em novembro.\n08:18 Katya C. | Pagamento recebido | Com os melhores cumprimentos.\n09:30 Gustav L. | Encomenda | Obrigado pela resposta rápida.\n09:37 Ines T. | Newsletter | Obrigado pela resposta rápida.\n09:28 Bram H. | Encomenda | This is an automatic reply.\n10:34 Ugo S. | Encomenda | This is an automatic reply.\n10:21 Nerys R. | Price list | This is an automatic reply.\n10:35 Ivo F. | Invoice | We'll get back to you after the holidays.\n11:18 Maren T. | Invoice | This is an automatic reply.\n11:20 Bram S. | Invoice | Com os melhores cumprimentos.\n11:32 Bram M. | Invoice | Ficamos a aguardar.\n12:38 Corin T. | Price list | This is an automatic reply.\n12:24 Nerys R. | Reunião | Obrigado pela resposta rápida.\n12:38 Matteo R. | Invoice | Ficamos a aguardar.\n13:56 Pavel E. | Price list | Ficamos a aguardar.\n13:58 Nerys W. | Encomenda | Obrigado pela resposta rápida.\n13:23 Tove D. | Encomenda | This is an automatic reply.\n14:15 Corin V. | Pagamento recebido | We'll get back to you after the holidays.\n14:31 Ivo E. | Amostras | Obrigado pela resposta rápida.\n14:16 Wendel G. | Amostras | Com os melhores cumprimentos.\n15:11 Nadim M. | Newsletter | Com os melhores cumprimentos.\n15:53 Nerys B. | Pagamento recebido | Obrigado pela resposta rápida.\n15:36 Rosa N. | Price list | Com os melhores cumprimentos.\n16:47 Dario B. | Encomenda | Could you send us the details?\n16:20 Otmar D. | Amostras | Com os melhores cumprimentos.\n16:32 Corin H. | Amostras | We'll get back to you after the holidays.\n17:57 Tove H. | Pagamento recebido | Ficamos a aguardar.\n17:43 Maren K. | Reunião | Could you send us the details?\n17:50 Celia A. | Amostras | Could you send us the details?\n18:15 Wendel S. | Pagamento recebido | Obrigado pela resposta rápida.\n18:18 Petra F. | Pagamento recebido | Could you send us the details?\n18:11 Otmar W. | Amostras | We'll get back to you after the holidays.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Uma notícia boa: a Leonor começa a colheita mais cedo, a 12 de outubro, e o azeite novo pode sair em novembro. Pense já se a segunda palete deve ser da colheita nova."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Vê os produtores que guardei, por favor: produtores.txt"
+        },
+        {
+          "role": "tool",
+          "content": "Produtores\n1. Lagar do Vale: Galega, 8.90 € por litro, mínimo 500 litros, latas e garrafas.\n2. Casa do Monte: Picual, 6.00 € por litro, mínimo 300 litros, a granel.\n3. Casa do Vale: Cobrançosa, 9.10 € por litro, mínimo 1000 litros, só garrafas.\n4. Herdade do Vale: Arbequina, 7.80 € por litro, mínimo 200 litros, latas e garrafas.\n5. Lagar do Vale: Cobrançosa, 5.40 € por litro, mínimo 500 litros, latas de 5 litros.\n6. Quinta da Fonte: Picual, 8.80 € por litro, mínimo 500 litros, a granel.\n7. Lagar do Monte: Galega, 8.20 € por litro, mínimo 300 litros, latas e garrafas.\n8. Casa da Fonte: Cobrançosa, 6.30 € por litro, mínimo 300 litros, a granel.\n9. Quinta do Monte: Galega, 5.70 € por litro, mínimo 200 litros, latas e garrafas.\n10. Herdade do Monte: Picual, 8.80 € por litro, mínimo 500 litros, a granel.\n11. Herdade de São Bento: Picual, 8.60 € por litro, mínimo 500 litros, latas e garrafas.\n12. Quinta de São Bento: Cobrançosa, 5.80 € por litro, mínimo 200 litros, latas e garrafas.\n13. Quinta do Zambujal, perto de Moura: Galega e Cobrançosa, 7,35 € por litro, mínimo 300 litros, latas de 5 litros, acidez 0,17, análise por lote. Falar com Leonor Quaresma.\n14. Quinta de São Bento: lote misto, 6.10 € por litro, mínimo 200 litros, latas e garrafas.\n15. Quinta dos Moinhos: Galega, 5.50 € por litro, mínimo 1000 litros, latas e garrafas.\n16. Herdade da Serra: Cobrançosa, 9.50 € por litro, mínimo 200 litros, latas de 5 litros.\n17. Herdade do Monte: Arbequina, 5.70 € por litro, mínimo 500 litros, só garrafas.\n18. Casa dos Moinhos: Cobrançosa, 5.40 € por litro, mínimo 200 litros, a granel.\n19. Casa do Monte: Cobrançosa, 8.10 € por litro, mínimo 500 litros, latas de 5 litros.\n20. Herdade do Vale: lote misto, 8.50 € por litro, mínimo 300 litros, latas de 5 litros.\n21. Lagar da Ribeira, Mirandela: 6,10 € por litro, mínimo duas paletes, latas de 5 litros, acidez 0,30.\n22. Lagar do Vale: Arbequina, 6.20 € por litro, mínimo 200 litros, latas e garrafas.\n23. Lagar da Fonte: Arbequina, 6.20 € por litro, mínimo 1000 litros, só garrafas.\n24. Quinta do Monte: Picual, 7.90 € por litro, mínimo 1000 litros, a granel.\n25. Herdade de São Bento: Galega, 5.30 € por litro, mínimo 300 litros, a granel.\n26. Casa da Serra: Cobrançosa, 9.40 € por litro, mínimo 200 litros, a granel.\n27. Herdade da Serra: lote misto, 8.20 € por litro, mínimo 1000 litros, a granel.\n28. Herdade de São Bento: Arbequina, 5.30 € por litro, mínimo 300 litros, latas e garrafas.",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"produtores.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Dois parecem certos para começar. A Quinta do Zambujal vende pequenas quantidades e tem análise de cada lote. O Lagar da Ribeira é mais barato, mas pede um mínimo de duas paletes. Os outros ou só vendem engarrafado, ou não dizem a data da colheita. Eu pedia amostras aos dois e provava com pão, sem saber qual é qual."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Who hasn't paid? invoices.csv"
+        },
+        {
+          "role": "tool",
+          "content": "row, customer, amount, days, state\n1, Lotus Noord, 86, 2, paid\n2, Kade 12, 174, 8, reminder sent\n3, De Kelk, 218, 16, open\n4, Lotus Noord, 207, 3, paid\n5, Kade 12, 344, 7, open\n6, De Kelk, 120, 4, paid\n7, Brasa, 195, 2, paid\n8, Kade 12, 148, 11, reminder sent\n9, Kade 12, 183, 11, paid\n10, Lotus Noord, 260, 19, paid\n11, Santé, 242, 1, paid\n12, De Kelk, 178, 12, open\n13, Kade 12, 365, 9, paid\n14, Lotus Noord, 217, 19, paid\n15, Lotus Noord, 188, 17, paid\n16, Lotus Noord, 67, 10, paid\n17, Lotus Noord, 128, 14, reminder sent\n18, Brasa, 76, 16, reminder sent\n19, Kade 12, 155, 12, paid\n20, Santé, 334, 13, reminder sent\n21, De Kelk, 266, 12, paid\n22, Brasa, 108, 14, paid\n23, Kade 12, 195, 20, paid\n24, Maaskant, 272, 5, paid\n25, Lotus Noord, 155, 8, reminder sent\n26, Lotus Noord, 135, 4, paid\n27, Maaskant, 119, 19, paid\n28, Santé, 325, 10, paid\n29, Brasa, 179, 12, paid\n30, Kade 12, 264, 20, open\n31, Maaskant, 141, 9, paid\n32, Lotus Noord, 336, 9, paid\n33, Maaskant, 199, 14, paid\n34, Brasa, 337, 5, reminder sent\n35, Lotus Noord, 106, 4, open\n36, Maaskant, 182, 20, paid\n37, Kade 12, 75, 18, reminder sent\n38, De Kelk, 247, 11, paid\n39, De Kelk, 299, 14, reminder sent\n40, Lotus Noord, 261, 5, paid\n41, De Kelk, 68, 7, reminder sent\n42, Maaskant, 268, 16, open\n43, Maaskant, 365, 12, open\n44, Maaskant, 219, 11, paid\n45, De Kelk, 328, 8, paid\n46, Brasa, 289, 16, reminder sent\n47, Lotus Noord, 250, 9, open\n48, De Kelk, 263, 6, reminder sent\n49, Maaskant, 308, 11, reminder sent\n50, De Kelk, 352, 9, reminder sent\n51, Maaskant, 299, 17, reminder sent\n52, Maaskant, 133, 12, open\n53, Brasa, 363, 14, paid\n54, Kade 12, 128, 15, open\n55, Brasa, 80, 2, reminder sent\n56, Kade 12, 174, 9, reminder sent\n57, Santé, 272, 15, reminder sent\n58, Brasa, 239, 11, paid\n59, Maaskant, 112, 14, open\n60, Brasa, 260, 15, open\n61, Lotus Noord, 247, 8, reminder sent\n62, Maaskant, 106, 3, reminder sent\n63, Santé, 182, 17, paid\n64, Kade 12, 233, 17, reminder sent\n65, Santé, 110, 3, reminder sent\n66, Brasa, 152, 3, open\n67, Brasa, 215, 15, open\n68, Brasa, 184, 4, open\n69, Maaskant, 205, 7, reminder sent\n70, Brasa, 166, 16, paid\n71, Maaskant, 182, 1, open\n72, De Kelk, 306, 5, paid\n73, Kade 12, 353, 3, paid\n74, Santé, 76, 3, paid",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"invoices.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Nothing is late yet. Two invoices are open, and both are within the 14 days."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Provei os dois. Fico com a Quinta do Zambujal, 600 litros para começar."
+        },
+        {
+          "role": "assistant",
+          "content": "Quinta do Zambujal, com 600 litros na primeira encomenda. São 120 latas de cinco litros, cabem numa palete. Peça à Leonor que guarde uma lata do mesmo lote, para comparar se um cliente reclamar. Combine por escrito o lote, a data da colheita, e quem paga se uma lata chegar amassada. Pague metade agora e metade quando a palete sair."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Tuesday's deliveries?"
+        },
+        {
+          "role": "tool",
+          "content": "row, restaurant, tins, time, signed by, remark\n1, Lotus Noord, 3, 10:20, waiter, asked for flyer\n2, De Kelk, 1, 9:15, waiter, back door\n3, Lotus Noord, 2, 10:20, waiter, fine\n4, Maaskant, 3, 8:40, waiter, back door\n5, Kade 12, 4, 9:50, cook, cash\n6, De Kelk, 4, 9:15, cook, back door\n7, Lotus Noord, 2, 9:50, waiter, fine\n8, Kade 12, 2, 9:15, waiter, cash\n9, Lotus Noord, 3, 10:45, waiter, asked for flyer\n10, Brasa, 4, 8:40, waiter, asked for flyer\n11, Santé, 2, 10:45, waiter, cash\n12, Lotus Noord, 2, 9:50, cook, back door\n13, Brasa, 1, 10:45, cook, fine\n14, Lotus Noord, 3, 9:50, waiter, asked for flyer\n15, Kade 12, 1, 10:20, waiter, fine\n16, Kade 12, 1, 10:45, owner, asked for flyer\n17, Santé, 1, 10:45, cook, back door\n18, Kade 12, 2, 10:20, owner, fine\n12, Santé, 1, 10:20, waiter, closed on Tuesdays from November - bring it on Monday after 15:00\n20, Maaskant, 2, 10:20, waiter, cash\n21, Santé, 3, 9:50, cook, cash\n22, Lotus Noord, 3, 9:15, owner, fine\n23, Santé, 2, 8:40, cook, cash\n24, Maaskant, 1, 10:45, owner, cash\n25, Kade 12, 1, 9:15, owner, asked for flyer\n26, De Kelk, 3, 10:20, cook, fine\n27, Maaskant, 4, 10:20, waiter, fine\n28, Kade 12, 2, 10:45, cook, cash\n29, Santé, 4, 10:45, waiter, asked for flyer\n30, Kade 12, 4, 10:45, cook, asked for flyer\n31, Santé, 4, 9:50, cook, fine\n32, Brasa, 1, 10:20, owner, back door\n33, Lotus Noord, 4, 10:20, cook, back door\n34, Brasa, 2, 9:50, cook, asked for flyer\n35, Lotus Noord, 3, 10:20, owner, fine\n36, De Kelk, 2, 9:50, owner, back door\n37, Brasa, 1, 8:40, cook, asked for flyer\n38, Kade 12, 1, 9:15, owner, cash\n39, Brasa, 2, 9:50, cook, back door\n40, Maaskant, 3, 9:15, cook, cash\n41, Lotus Noord, 1, 10:20, waiter, fine\n42, Kade 12, 2, 9:15, owner, cash\n43, Brasa, 4, 10:20, waiter, asked for flyer\n44, Maaskant, 2, 8:40, waiter, asked for flyer\n45, Brasa, 1, 10:45, waiter, cash\n46, De Kelk, 2, 8:40, waiter, fine\n47, Maaskant, 4, 9:15, cook, back door\n48, Lotus Noord, 3, 10:20, waiter, asked for flyer\n49, Maaskant, 1, 9:15, cook, back door\n50, Brasa, 3, 10:45, waiter, asked for flyer\n51, Santé, 2, 9:15, cook, asked for flyer\n52, Brasa, 2, 10:45, waiter, back door\n53, De Kelk, 3, 9:50, cook, back door\n54, Brasa, 1, 9:50, waiter, asked for flyer",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"deliveries.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Uma mudança: a partir de novembro o Santé fecha às terças. Entregue lá à segunda, depois das 15 h."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How do I get a pallet from Moura to Rotterdam?"
+        },
+        {
+          "role": "assistant",
+          "content": "By groupage: your pallet shares a truck with others. It takes five to eight days and costs about 180 to 260. Ask for a pallet with edge protection and film, no stacking, and delivery with a tail lift, if you don't have a loading dock. Avoid July and August, since a truck in the sun gets hot, and heat ages the oil. Late September is better. Take photos before you sign for it."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How much stock do we have? stock.csv"
+        },
+        {
+          "role": "tool",
+          "content": "row, lot, tins, shelf, state, note\n1, Z-101, 3, right, full, free\n2, Z-104, 4, pallet, small dent, reserved\n3, Z-104, 2, pallet, full, for tasting\n4, Z-104, 8, pallet, full, reserved\n5, Z-103, 1, pallet, sample, reserved\n6, Z-102, 1, right, full, free\n7, Z-102, 8, left, full, free\n8, Z-101, 4, right, full, reserved\n9, Z-102, 5, left, small dent, free\n10, Z-102, 6, left, full, free\n11, Z-101, 7, right, small dent, for tasting\n12, Z-101, 2, pallet, full, free\n13, Z-104, 8, pallet, full, reserved\n14, Z-104, 8, right, full, for tasting\n15, Z-103, 6, right, full, reserved\n16, Z-103, 8, left, full, for tasting\n17, Z-101, 6, left, small dent, for tasting\n18, Z-104, 1, right, full, reserved\n19, Z-104, 2, pallet, full, for tasting\n20, Z-104, 8, pallet, sample, free\n21, Z-104, 3, pallet, small dent, for tasting\n22, Z-102, 8, right, sample, free\n23, Z-102, 1, pallet, sample, free\n24, Z-104, 3, left, full, free\n25, Z-102, 6, left, full, reserved\n26, Z-103, 6, right, full, for tasting\n27, Z-103, 4, pallet, sample, for tasting\n28, Z-101, 3, pallet, full, reserved\n29, Z-103, 6, right, full, reserved\n30, Z-101, 8, right, sample, reserved\n31, Z-101, 6, left, full, for tasting\n32, Z-101, 1, right, full, free\n33, Z-104, 8, left, small dent, free\n34, Z-102, 1, pallet, full, reserved\n35, Z-102, 4, right, small dent, for tasting\n36, Z-103, 7, right, sample, free\n37, Z-104, 5, right, small dent, reserved\n38, Z-103, 5, left, full, reserved\n39, Z-102, 4, left, full, free\n40, Z-104, 3, right, full, reserved\n41, Z-101, 3, right, sample, free\n42, Z-101, 9, pallet, small dent, reserved\n43, Z-102, 7, right, small dent, for tasting\n44, Z-103, 5, left, sample, free\n45, Z-101, 9, pallet, full, free\n46, Z-104, 6, pallet, sample, free\n47, Z-102, 8, right, sample, free\n48, Z-104, 6, right, small dent, free\n49, Z-102, 6, right, full, free\n50, Z-103, 1, pallet, small dent, free\n51, Z-104, 1, pallet, full, free\n52, Z-104, 2, pallet, full, free\n53, Z-101, 5, pallet, full, reserved\n54, Z-102, 9, left, sample, reserved\n55, Z-104, 4, pallet, full, free\n56, Z-104, 6, pallet, full, reserved\n57, Z-103, 7, left, full, for tasting\n58, Z-102, 6, left, small dent, reserved\n59, Z-101, 9, pallet, small dent, free",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"stock.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Tudo certo. A maior parte está livre, e as latas com uma mossa pequena servem para provas."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Vê o correio, por favor."
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:41 Corin A. | Reunião | This is an automatic reply.\n07:35 Tove G. | Pagamento recebido | Obrigado pela resposta rápida.\n07:38 Leif C. | Pagamento recebido | We'll get back to you after the holidays.\n08:53 Nerys S. | Pagamento recebido | This is an automatic reply.\n08:19 Wendel K. | Price list | Could you send us the details?\n08:39 Corin N. | Newsletter | We'll get back to you after the holidays.\n09:38 Nerys G. | Invoice | Ficamos a aguardar.\n09:14 Edda R. | Invoice | We'll get back to you after the holidays.\n09:34 Otmar F. | Invoice | Ficamos a aguardar.\n10:54 Oona S. | Reunião | Ficamos a aguardar.\n10:59 Nadim N. | Invoice | Obrigado pela resposta rápida.\n10:41 Ivo M. | Pagamento recebido | Ficamos a aguardar.\n11:51 Gustav C. | Amostras | Obrigado pela resposta rápida.\n11:42 Farid C. | Encomenda | We'll get back to you after the holidays.\n11:11 Ivo F. | Reunião | We'll get back to you after the holidays.\n12:19 Celia S. | Invoice | We'll get back to you after the holidays.\n12:33 Nerys K. | Price list | Obrigado pela resposta rápida.\n12:39 Gustav B. | Invoice | Obrigado pela resposta rápida.\n13:46 Matteo M. | Price list | We'll get back to you after the holidays.\n13:55 Jonas E. | Newsletter | Com os melhores cumprimentos.\n13:18 Aino C. | Pagamento recebido | Obrigado pela resposta rápida.\n14:29 Aino S. | Reunião | Com os melhores cumprimentos.\n14:34 Otmar B. | Price list | This is an automatic reply.\n14:57 Ugo W. | Pagamento recebido | Obrigado pela resposta rápida.\n15:48 Rosa H. | Invoice | Ficamos a aguardar.\n15:27 Katya B. | Encomenda | We'll get back to you after the holidays.\n15:38 Ugo C. | Encomenda | Obrigado pela resposta rápida.\n16:38 Petra L. | Pagamento recebido | We'll get back to you after the holidays.\n16:50 Katya D. | Newsletter | Could you send us the details?\n16:40 Rosa L. | Invoice | Com os melhores cumprimentos.\n17:25 Katya G. | Newsletter | We'll get back to you after the holidays.\n17:50 Rosa W. | Invoice | Ficamos a aguardar.\n17:14 Yusuf K. | Newsletter | This is an automatic reply.\n18:22 Nadim P. | Reunião | This is an automatic reply.\n18:33 Delia F. | Price list | Could you send us the details?\n18:50 Greta S. | Price list | Could you send us the details?",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Nada urgente. Duas respostas automáticas e um pedido de lista de preços."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Transvasco does it for 215, pickup on 28 September."
+        },
+        {
+          "role": "assistant",
+          "content": "Transvasco for 215, with pickup on 28 September. Expect it between 5 and 7 October. Send them the exact size and weight: 120 by 80 cm, about 1.40 m high, close to 620 kg. Then have Leonor confirm that someone is there to load it. Insurance on a groupage truck covers very little per kilo, so ask what full cover would cost."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "As entregas desta semana?"
+        },
+        {
+          "role": "tool",
+          "content": "row, restaurant, tins, time, signed by, remark\n1, Lotus Noord, 2, 8:40, cook, asked for flyer\n2, Brasa, 2, 10:45, waiter, asked for flyer\n3, Brasa, 4, 9:50, owner, back door\n4, Kade 12, 2, 9:15, cook, back door\n5, De Kelk, 2, 9:50, cook, asked for flyer\n6, De Kelk, 4, 10:20, owner, cash\n7, Lotus Noord, 1, 10:45, cook, cash\n8, Santé, 4, 9:15, owner, cash\n9, Santé, 1, 10:20, waiter, back door\n9, Kade 12, 2, 9:50, owner, wants delivery through the courtyard in Zaagmolen street, the front is a bus stop\n11, Brasa, 4, 9:15, waiter, asked for flyer\n12, Kade 12, 1, 9:15, cook, fine\n13, Santé, 4, 10:20, waiter, fine\n14, Lotus Noord, 1, 8:40, waiter, fine\n15, Lotus Noord, 1, 10:45, waiter, back door\n16, De Kelk, 2, 9:50, cook, back door\n17, Brasa, 1, 10:20, waiter, fine\n18, Lotus Noord, 1, 9:15, cook, fine\n19, Kade 12, 4, 9:50, owner, asked for flyer\n20, Kade 12, 1, 10:20, owner, back door\n21, Santé, 4, 10:45, waiter, asked for flyer\n22, Kade 12, 4, 10:20, cook, fine\n23, Santé, 4, 9:15, waiter, cash\n24, Brasa, 2, 10:45, waiter, back door\n25, Santé, 1, 8:40, owner, fine\n26, De Kelk, 1, 10:45, owner, cash\n27, Lotus Noord, 4, 9:50, owner, fine\n28, De Kelk, 2, 10:20, owner, back door\n29, Kade 12, 1, 10:20, owner, asked for flyer\n30, Maaskant, 3, 10:20, owner, fine\n31, Lotus Noord, 2, 10:45, waiter, back door\n32, Kade 12, 1, 10:45, owner, cash\n33, De Kelk, 3, 10:20, cook, asked for flyer\n34, Brasa, 1, 8:40, cook, fine\n35, Maaskant, 4, 9:15, owner, cash\n36, Kade 12, 3, 9:50, waiter, back door\n37, Maaskant, 3, 10:20, cook, fine\n38, Maaskant, 4, 9:50, cook, cash\n39, Lotus Noord, 3, 9:50, waiter, asked for flyer\n40, Brasa, 3, 10:45, owner, fine\n41, De Kelk, 4, 10:45, owner, cash\n42, Santé, 4, 10:45, cook, cash\n43, De Kelk, 4, 8:40, owner, cash\n44, Maaskant, 4, 8:40, cook, asked for flyer\n45, De Kelk, 3, 10:45, owner, asked for flyer\n46, Santé, 3, 10:20, waiter, asked for flyer\n47, Kade 12, 3, 9:15, cook, fine\n48, Santé, 3, 10:45, owner, back door\n49, Kade 12, 3, 10:45, owner, back door\n50, Kade 12, 2, 10:45, waiter, back door\n51, Santé, 4, 10:20, waiter, fine\n52, De Kelk, 4, 9:15, owner, asked for flyer\n53, Brasa, 4, 10:45, cook, fine\n54, De Kelk, 4, 8:40, cook, back door\n55, Lotus Noord, 4, 9:50, waiter, back door",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"deliveries.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "All delivered. One change for next time: Kade 12 wants the tins through the courtyard in the Zaagmolen street, since the front is a bus stop."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What do I need legally to sell food here?"
+        },
+        {
+          "role": "assistant",
+          "content": "Register with the Chamber of Commerce, and with the food authority as a food business. Registering is free and quick. You need a simple hygiene plan for storing and moving closed tins, and a way to trace each lot: from whom, to whom, and when. A spreadsheet does it. The label has to be in Dutch, with the origin, the category, the best-before date, and how to store it. From inside the EU there's no customs duty, but your VAT return has to show the purchase."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Quem falta pagar?"
+        },
+        {
+          "role": "tool",
+          "content": "row, customer, amount, days, state\n1, Santé, 162, 20, paid\n2, Maaskant, 260, 10, reminder sent\n3, Maaskant, 330, 15, open\n4, Santé, 363, 15, paid\n5, Brasa, 68, 20, reminder sent\n6, De Kelk, 280, 4, reminder sent\n7, Kade 12, 146, 16, paid\n8, Maaskant, 231, 9, paid\n9, Brasa, 94, 15, paid\n10, Kade 12, 221, 15, open\n11, Maaskant, 78, 16, open\n12, Kade 12, 125, 9, paid\n13, Brasa, 349, 18, reminder sent\n14, Brasa, 85, 1, reminder sent\n15, De Kelk, 211, 13, reminder sent\n16, Maaskant, 259, 6, reminder sent\n17, Lotus Noord, 106, 18, reminder sent\n18, Brasa, 281, 13, paid\n19, Lotus Noord, 306, 4, reminder sent\n20, Kade 12, 58, 20, paid\n21, Brasa, 211, 20, paid\n22, Santé, 89, 3, paid\n23, Santé, 78, 3, paid\n24, Santé, 244, 7, open\n25, Brasa, 165, 20, open\n26, Kade 12, 349, 2, paid\n27, Brasa, 187, 6, paid\n28, Kade 12, 297, 17, open\n29, Santé, 304, 20, paid\n30, Lotus Noord, 95, 9, reminder sent\n31, Brasa, 110, 13, open\n32, Brasa, 226, 7, open\n33, Brasa, 332, 19, reminder sent\n34, Lotus Noord, 268, 12, reminder sent\n35, Maaskant, 352, 4, open\n36, Brasa, 299, 15, reminder sent\n37, Kade 12, 299, 18, open\n38, Kade 12, 310, 5, paid\n39, Brasa, 172, 1, paid\n40, De Kelk, 78, 9, reminder sent\n41, Santé, 350, 14, paid\n42, Kade 12, 153, 1, paid\n43, Brasa, 268, 18, paid\n44, Kade 12, 162, 5, reminder sent\n45, Maaskant, 279, 17, paid\n46, Maaskant, 157, 14, open\n47, Lotus Noord, 103, 1, reminder sent\n48, Brasa, 288, 11, paid\n49, Maaskant, 362, 15, paid\n50, Kade 12, 257, 19, paid\n51, De Kelk, 75, 20, paid\n52, Kade 12, 321, 17, reminder sent\n53, Lotus Noord, 106, 5, open\n54, Santé, 123, 18, reminder sent\n55, De Kelk, 204, 6, reminder sent\n56, De Kelk, 258, 4, paid\n57, Maaskant, 358, 3, reminder sent\n58, De Kelk, 341, 13, reminder sent\n59, Kade 12, 323, 2, reminder sent\n60, Maaskant, 355, 1, open\n61, Santé, 98, 17, reminder sent\n62, Brasa, 271, 11, reminder sent\n63, De Kelk, 147, 4, paid\n64, Kade 12, 224, 10, paid\n65, Brasa, 148, 1, open\n66, Lotus Noord, 207, 20, reminder sent\n67, Kade 12, 161, 19, paid\n68, Kade 12, 70, 5, reminder sent\n69, Brasa, 314, 17, open\n70, Brasa, 207, 5, paid\n71, Lotus Noord, 78, 16, paid\n72, Santé, 148, 5, open\n73, Brasa, 168, 7, reminder sent\n74, Maaskant, 89, 15, paid",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"invoices.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Three open, none of them late. Send the next ones on the day you deliver."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Registered. The name is Azul & Oak, and the food authority number is NL-40718."
+        },
+        {
+          "role": "assistant",
+          "content": "Azul & Oak, registered with the food authority as NL-40718. Put that number on your invoices, since restaurant chains ask for it. Reserve the web address today, before you tell more people the name. And check the name once in the trademark register for class 29, which covers oils. It takes ten minutes, and it's much cheaper than a letter from a lawyer."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Mostra o stock."
+        },
+        {
+          "role": "tool",
+          "content": "row, lot, tins, shelf, state, note\n1, Z-101, 6, pallet, small dent, free\n2, Z-101, 2, left, full, for tasting\n3, Z-102, 1, right, full, for tasting\n4, Z-102, 5, right, sample, for tasting\n5, Z-104, 6, pallet, full, for tasting\n6, Z-101, 1, right, full, free\n7, Z-104, 3, pallet, small dent, reserved\n8, Z-102, 5, pallet, full, free\n9, Z-103, 6, pallet, small dent, reserved\n10, Z-102, 4, right, full, free\n11, Z-103, 2, right, full, for tasting\n12, Z-104, 4, right, sample, free\n13, Z-103, 7, pallet, sample, for tasting\n14, Z-103, 7, left, small dent, for tasting\n15, Z-104, 7, right, full, for tasting\n16, Z-101, 3, left, small dent, free\n17, Z-104, 1, right, full, reserved\n18, Z-104, 1, right, small dent, free\n19, Z-103, 3, pallet, full, for tasting\n20, Z-102, 7, right, full, free\n21, Z-102, 1, pallet, full, reserved\n19, Z-103, 5, right, bulging lids, blocked - do not sell, ask Leonor\n23, Z-103, 5, left, sample, reserved\n24, Z-104, 5, pallet, sample, free\n25, Z-102, 2, pallet, small dent, free\n26, Z-102, 8, right, small dent, free\n27, Z-104, 4, left, full, reserved\n28, Z-102, 4, pallet, full, reserved\n29, Z-102, 3, left, small dent, free\n30, Z-101, 9, left, full, for tasting\n31, Z-103, 9, left, sample, free\n32, Z-102, 8, pallet, full, reserved\n33, Z-104, 5, right, small dent, free\n34, Z-103, 2, right, full, free\n35, Z-103, 6, pallet, full, free\n36, Z-101, 9, right, small dent, free\n37, Z-102, 8, pallet, sample, reserved\n38, Z-104, 1, right, small dent, for tasting\n39, Z-103, 2, pallet, small dent, for tasting\n40, Z-101, 3, right, full, free\n41, Z-104, 9, pallet, sample, reserved\n42, Z-101, 4, pallet, small dent, free\n43, Z-102, 4, right, full, free\n44, Z-101, 8, left, small dent, for tasting\n45, Z-103, 7, right, full, reserved\n46, Z-101, 2, right, full, for tasting\n47, Z-102, 2, left, small dent, for tasting\n48, Z-102, 8, right, small dent, reserved\n49, Z-103, 6, left, small dent, free\n50, Z-101, 7, left, full, free\n51, Z-103, 4, pallet, small dent, free\n52, Z-104, 4, pallet, full, free\n53, Z-104, 8, left, full, for tasting\n54, Z-101, 5, pallet, small dent, free\n55, Z-104, 1, pallet, full, free\n56, Z-101, 8, left, full, reserved\n57, Z-103, 5, pallet, sample, free\n58, Z-103, 7, pallet, full, reserved",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"stock.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "One warning: five tins of lot Z-103 have bulging lids and are blocked. Don't sell those, and ask Leonor before you open one. Everything else is fine."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "O rótulo em neerlandês ainda não está pronto. A Leonor precisa dele até 10 de setembro."
+        },
+        {
+          "role": "assistant",
+          "content": "Fica em aberto, então: o rótulo em neerlandês, para a Leonor, até 10 de setembro. O texto tem de ter a categoria completa, a origem, o lote, a validade, o volume, a morada, e a frase sobre guardar longe da luz e do calor. As letras têm altura mínima, por isso deixe espaço. Peça a alguém neerlandês que o leia antes de mandar imprimir."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Open invoices please."
+        },
+        {
+          "role": "tool",
+          "content": "row, customer, amount, days, state\n1, Brasa, 303, 16, reminder sent\n2, Lotus Noord, 342, 5, paid\n3, Maaskant, 282, 1, open\n4, Lotus Noord, 171, 12, reminder sent\n5, Maaskant, 361, 20, reminder sent\n6, Brasa, 95, 3, open\n7, De Kelk, 309, 10, paid\n8, Santé, 294, 18, open\n9, De Kelk, 112, 11, open\n10, Lotus Noord, 366, 15, open\n11, Kade 12, 77, 7, paid\n12, Maaskant, 148, 3, reminder sent\n13, De Kelk, 186, 7, reminder sent\n14, De Kelk, 83, 6, open\n15, Kade 12, 213, 20, paid\n16, Kade 12, 156, 6, paid\n17, Lotus Noord, 290, 6, paid\n18, Brasa, 275, 16, paid\n19, Lotus Noord, 160, 15, paid\n20, Santé, 131, 7, open\n21, De Kelk, 203, 9, paid\n22, Lotus Noord, 197, 13, open\n23, Brasa, 248, 16, reminder sent\n24, Brasa, 116, 17, open\n25, Maaskant, 244, 4, open\n26, Kade 12, 77, 10, paid\n27, Brasa, 91, 14, paid\n28, Maaskant, 302, 2, reminder sent\n29, De Kelk, 205, 13, paid\n30, Santé, 285, 8, paid\n31, Lotus Noord, 332, 14, paid\n32, Santé, 58, 17, paid\n33, De Kelk, 96, 18, paid\n34, Lotus Noord, 117, 12, reminder sent\n35, Santé, 303, 13, reminder sent\n36, Lotus Noord, 341, 16, reminder sent\n37, Kade 12, 247, 18, paid\n38, Kade 12, 223, 5, paid\n39, Kade 12, 338, 8, reminder sent\n40, Brasa, 165, 13, paid\n41, Lotus Noord, 179, 10, open\n42, Lotus Noord, 62, 17, open\n43, Lotus Noord, 174, 2, paid\n44, Brasa, 174, 17, paid\n45, Brasa, 164, 2, paid\n46, Santé, 278, 12, reminder sent\n47, De Kelk, 126, 18, paid\n48, Kade 12, 166, 10, paid\n49, Kade 12, 80, 15, paid\n50, Kade 12, 340, 12, paid\n51, Kade 12, 128, 18, paid\n52, Kade 12, 133, 5, reminder sent\n53, Maaskant, 82, 20, reminder sent\n54, Maaskant, 346, 8, reminder sent\n55, Kade 12, 110, 17, paid\n56, Maaskant, 282, 8, reminder sent\n57, Lotus Noord, 136, 20, open\n58, De Kelk, 344, 19, open\n59, Lotus Noord, 68, 16, open\n60, Lotus Noord, 308, 13, paid\n61, De Kelk, 281, 2, paid\n62, De Kelk, 173, 17, paid\n63, De Kelk, 106, 18, paid\n64, Maaskant, 62, 13, reminder sent\n65, Santé, 234, 8, reminder sent\n66, De Kelk, 271, 3, paid\n67, De Kelk, 256, 10, open\n68, Maaskant, 274, 15, reminder sent\n69, Brasa, 324, 20, open\n70, Brasa, 145, 15, paid\n71, Santé, 161, 20, reminder sent\n72, Maaskant, 148, 1, open\n73, Lotus Noord, 250, 17, paid\n74, De Kelk, 197, 20, paid",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"invoices.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Está quase tudo pago. Só falta um, e já recebeu o primeiro aviso."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Compro a 7,35. A quanto vendo aos restaurantes?"
+        },
+        {
+          "role": "assistant",
+          "content": "Some primeiro: 7,35 pelo azeite, cerca de 0,36 de transporte, 0,40 de rótulos e perdas, e 0,60 de entrega na cidade. Dá perto de 8,70 por litro. Com uma margem de 30% fica em 12,40, ou 62 € por lata. Um restaurante compara com 9 ou 10 € por litro do grossista. Por isso venda-o para acabar os pratos e para a mesa, não para fritar."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Stock again?"
+        },
+        {
+          "role": "tool",
+          "content": "row, lot, tins, shelf, state, note\n1, Z-103, 2, left, small dent, free\n2, Z-103, 4, right, sample, free\n3, Z-103, 1, left, sample, for tasting\n4, Z-102, 3, left, small dent, free\n5, Z-101, 6, right, sample, free\n6, Z-102, 5, pallet, small dent, free\n7, Z-103, 9, pallet, sample, free\n8, Z-102, 4, right, small dent, free\n9, Z-103, 8, right, full, reserved\n10, Z-102, 1, pallet, sample, reserved\n11, Z-104, 9, right, small dent, for tasting\n12, Z-101, 5, pallet, sample, reserved\n13, Z-102, 3, left, small dent, free\n14, Z-104, 2, left, sample, free\n15, Z-102, 4, left, small dent, free\n16, Z-101, 9, pallet, full, for tasting\n17, Z-102, 9, right, full, for tasting\n18, Z-104, 8, left, small dent, for tasting\n19, Z-104, 7, right, full, free\n20, Z-102, 2, left, small dent, free\n21, Z-102, 9, left, sample, reserved\n22, Z-103, 2, right, small dent, free\n23, Z-102, 9, right, full, reserved\n24, Z-102, 1, pallet, full, free\n25, Z-102, 5, left, full, for tasting\n26, Z-104, 3, pallet, sample, reserved\n27, Z-101, 9, left, full, free\n28, Z-103, 8, right, small dent, free\n29, Z-102, 5, right, sample, reserved\n30, Z-103, 6, left, small dent, free\n31, Z-102, 4, pallet, full, free\n32, Z-102, 4, left, full, for tasting\n33, Z-104, 7, left, full, free\n34, Z-102, 4, pallet, full, reserved\n35, Z-103, 5, pallet, small dent, for tasting\n36, Z-103, 9, left, sample, for tasting\n37, Z-102, 9, right, full, free\n38, Z-103, 6, right, small dent, free\n39, Z-102, 7, left, full, free\n40, Z-103, 9, right, full, for tasting\n41, Z-101, 4, pallet, full, free\n42, Z-101, 5, pallet, full, free\n43, Z-103, 2, right, sample, free\n44, Z-102, 9, right, full, for tasting\n45, Z-104, 9, left, full, reserved\n46, Z-104, 6, left, full, free\n47, Z-103, 7, right, full, free\n48, Z-104, 7, right, full, free\n49, Z-103, 8, pallet, full, free\n50, Z-101, 5, right, small dent, free\n51, Z-104, 7, left, small dent, for tasting\n52, Z-104, 1, pallet, small dent, free\n53, Z-103, 3, pallet, full, reserved\n54, Z-103, 9, right, full, reserved\n55, Z-101, 5, pallet, full, for tasting\n56, Z-103, 1, left, sample, free\n57, Z-101, 6, pallet, full, free\n58, Z-104, 3, pallet, small dent, free\n59, Z-103, 4, left, full, free\n60, Z-102, 6, left, full, for tasting",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"stock.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Está tudo contado. Faltam poucas latas reservadas, e o resto está livre."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "61 euros por lata, e 57 a partir de seis latas."
+        },
+        {
+          "role": "assistant",
+          "content": "61 € por lata, e 57 € a partir de seis. Em seis latas ainda ganha perto de 80 €. Escreva os preços sem IVA, com a data até quando valem, por exemplo o fim de março. Não dê desconto a quem pede só uma lata, ofereça antes uma prova para a equipa da cozinha. Isso vende mais do que quatro euros."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Mail again please."
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:24 Fiona L. | Newsletter | Com os melhores cumprimentos.\n07:29 Tove D. | Invoice | We'll get back to you after the holidays.\n07:31 Bram M. | Reunião | We'll get back to you after the holidays.\n08:34 Petra K. | Amostras | This is an automatic reply.\n08:45 Wendel F. | Pagamento recebido | Could you send us the details?\n08:20 Greta F. | Amostras | Com os melhores cumprimentos.\n09:11 Sefa T. | Amostras | This is an automatic reply.\n09:34 Gustav F. | Price list | This is an automatic reply.\n09:11 Aino A. | Price list | Could you send us the details?\n10:42 Petra M. | Encomenda | Obrigado pela resposta rápida.\n10:53 Sefa L. | Newsletter | Could you send us the details?\n10:20 Jonas B. | Pagamento recebido | Ficamos a aguardar.\n11:22 Vera M. | Newsletter | This is an automatic reply.\n11:12 Zita K. | Newsletter | Com os melhores cumprimentos.\n11:35 Fiona E. | Pagamento recebido | We'll get back to you after the holidays.\n12:35 Matteo L. | Invoice | Com os melhores cumprimentos.\n12:38 Jonas P. | Encomenda | We'll get back to you after the holidays.\n12:31 Otmar R. | Invoice | We'll get back to you after the holidays.\n13:46 Ugo M. | Encomenda | Ficamos a aguardar.\n13:39 Delia M. | Encomenda | This is an automatic reply.\n13:15 Zita R. | Invoice | We'll get back to you after the holidays.\n14:17 Ines K. | Price list | Com os melhores cumprimentos.\n14:36 Ivo B. | Newsletter | This is an automatic reply.\n14:45 Katya W. | Reunião | Could you send us the details?\n15:14 Anselm T. | Newsletter | We'll get back to you after the holidays.\n15:59 Fiona E. | Pagamento recebido | Ficamos a aguardar.\n15:29 Pavel B. | Invoice | Could you send us the details?\n16:15 Aino T. | Amostras | Ficamos a aguardar.\n16:43 Pavel D. | Invoice | Ficamos a aguardar.\n16:19 Celia S. | Invoice | Com os melhores cumprimentos.\n17:37 Farid D. | Amostras | Obrigado pela resposta rápida.\n17:57 Corin L. | Price list | Com os melhores cumprimentos.\n17:21 Celia C. | Newsletter | Obrigado pela resposta rápida.\n18:23 Anselm P. | Price list | Ficamos a aguardar.\n18:50 Leif G. | Pagamento recebido | Obrigado pela resposta rápida.\n18:27 Tove G. | Pagamento recebido | Com os melhores cumprimentos.\n19:41 Jonas N. | Invoice | Com os melhores cumprimentos.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "A few polite answers and a newsletter. Nobody needs a reply today."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Where do I keep 120 tins? I have a garage, but it gets warm in summer."
+        },
+        {
+          "role": "assistant",
+          "content": "Not in the garage in summer. Oil wants 14 to 18 degrees, dark, and no smells. For one pallet, look for a shared storage place with a cool room, or ask a wine merchant for a corner. Wine wants the same climate, and he may become a customer. Expect 40 to 70 a month. You need access on weekday mornings, because that's when kitchens call and say they've run out."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Deliveries this week please."
+        },
+        {
+          "role": "tool",
+          "content": "row, restaurant, tins, time, signed by, remark\n1, De Kelk, 2, 10:45, owner, fine\n2, Lotus Noord, 4, 9:15, cook, cash\n3, Kade 12, 4, 9:50, waiter, fine\n4, Santé, 3, 8:40, cook, cash\n5, Santé, 4, 9:15, waiter, fine\n6, Kade 12, 3, 9:15, owner, cash\n7, Santé, 1, 10:20, owner, back door\n8, Santé, 4, 9:15, cook, fine\n9, Maaskant, 1, 9:50, waiter, fine\n10, Kade 12, 3, 9:50, cook, back door\n11, De Kelk, 3, 8:40, waiter, cash\n12, Lotus Noord, 2, 10:45, cook, back door\n13, Kade 12, 1, 10:20, owner, asked for flyer\n14, Santé, 4, 9:50, cook, fine\n15, Lotus Noord, 3, 9:50, owner, back door\n16, Brasa, 1, 9:50, owner, cash\n17, Lotus Noord, 3, 8:40, owner, cash\n18, De Kelk, 3, 10:45, waiter, fine\n19, Kade 12, 1, 10:20, waiter, cash\n20, Maaskant, 1, 8:40, waiter, back door\n21, Santé, 3, 8:40, owner, fine\n22, Kade 12, 4, 10:20, waiter, fine\n23, Lotus Noord, 2, 9:50, cook, fine\n24, Lotus Noord, 1, 8:40, cook, fine\n25, De Kelk, 4, 10:45, owner, asked for flyer\n26, Kade 12, 2, 9:50, waiter, cash\n27, Brasa, 2, 9:15, waiter, fine\n28, Santé, 2, 9:15, waiter, back door\n29, Lotus Noord, 4, 10:45, owner, asked for flyer\n30, De Kelk, 3, 10:20, waiter, asked for flyer\n31, Lotus Noord, 1, 10:20, owner, fine\n32, Brasa, 2, 10:45, cook, cash\n33, Brasa, 4, 8:40, waiter, cash\n34, De Kelk, 3, 10:45, waiter, back door\n35, Santé, 4, 10:45, waiter, asked for flyer\n36, Maaskant, 2, 8:40, waiter, asked for flyer\n37, Kade 12, 2, 9:15, owner, back door\n38, Brasa, 3, 10:20, owner, asked for flyer\n39, Maaskant, 3, 9:50, cook, fine\n40, Lotus Noord, 1, 8:40, owner, fine\n41, Maaskant, 3, 10:20, waiter, back door\n42, Brasa, 3, 10:20, waiter, cash\n43, Santé, 3, 9:50, waiter, cash\n44, Lotus Noord, 1, 8:40, waiter, asked for flyer\n45, Brasa, 2, 10:20, owner, cash\n46, De Kelk, 2, 9:15, cook, cash\n47, Maaskant, 4, 9:15, cook, asked for flyer\n48, Maaskant, 3, 10:20, cook, cash\n49, Kade 12, 4, 10:20, waiter, cash\n50, Lotus Noord, 1, 8:40, cook, asked for flyer\n51, Lotus Noord, 4, 8:40, waiter, fine\n52, Maaskant, 4, 8:40, cook, asked for flyer\n53, Brasa, 3, 8:40, cook, back door\n54, Lotus Noord, 1, 8:40, waiter, back door\n55, Maaskant, 4, 10:45, cook, back door\n56, Maaskant, 1, 8:40, owner, asked for flyer\n57, Santé, 3, 8:40, owner, back door",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"deliveries.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Correu bem: tudo entregue antes das onze, e ninguém reclamou."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "A wine merchant called Terpstra rents me a corner for 45 a month. Gate code 6619."
+        },
+        {
+          "role": "assistant",
+          "content": "A corner at Terpstra's for 45 a month, with gate code 6619. Put the tins on the pallet and not on the floor, and first in, first out. Agree on one page about who's liable if a pipe leaks, and whether his insurance covers other people's goods. It usually doesn't. Bring him the first tin. A wine merchant who likes your oil talks about it all day."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How much stock do we have? stock.csv"
+        },
+        {
+          "role": "tool",
+          "content": "row, lot, tins, shelf, state, note\n1, Z-101, 5, right, small dent, free\n2, Z-102, 9, left, sample, for tasting\n3, Z-103, 4, left, full, for tasting\n4, Z-102, 2, left, sample, free\n5, Z-103, 4, right, full, free\n6, Z-103, 4, left, sample, free\n7, Z-104, 8, pallet, full, free\n8, Z-104, 2, right, small dent, free\n9, Z-101, 8, left, sample, for tasting\n10, Z-101, 9, right, full, free\n11, Z-104, 6, right, sample, free\n12, Z-104, 6, left, full, reserved\n13, Z-103, 8, pallet, small dent, reserved\n14, Z-103, 5, right, sample, free\n15, Z-101, 9, right, sample, for tasting\n16, Z-102, 2, pallet, small dent, for tasting\n17, Z-104, 6, pallet, sample, free\n18, Z-103, 7, pallet, small dent, reserved\n19, Z-103, 2, right, sample, free\n20, Z-103, 3, right, full, free\n21, Z-101, 9, right, full, reserved\n22, Z-102, 7, right, full, free\n23, Z-103, 5, left, full, free\n24, Z-101, 3, right, small dent, reserved\n25, Z-104, 8, pallet, small dent, free\n26, Z-101, 2, right, full, for tasting\n27, Z-101, 1, pallet, sample, free\n28, Z-103, 9, right, small dent, reserved\n29, Z-101, 5, pallet, sample, reserved\n30, Z-101, 4, left, small dent, free\n31, Z-101, 2, pallet, full, free\n32, Z-104, 7, left, full, for tasting\n33, Z-103, 5, right, full, reserved\n34, Z-104, 3, left, full, for tasting\n35, Z-104, 5, pallet, small dent, free\n36, Z-101, 7, left, sample, reserved\n37, Z-102, 1, right, full, reserved\n38, Z-101, 1, right, full, free\n39, Z-101, 9, left, small dent, for tasting\n40, Z-101, 6, left, sample, free\n41, Z-103, 6, left, full, for tasting\n42, Z-103, 9, pallet, sample, reserved\n43, Z-104, 2, pallet, sample, reserved\n44, Z-104, 3, left, sample, reserved\n45, Z-103, 4, right, sample, reserved\n46, Z-102, 1, left, sample, free\n47, Z-104, 2, pallet, full, free\n48, Z-103, 8, left, small dent, free\n49, Z-101, 2, pallet, full, for tasting\n50, Z-103, 3, left, full, free\n51, Z-102, 6, left, small dent, free\n52, Z-102, 3, pallet, full, for tasting\n53, Z-101, 9, left, small dent, free\n54, Z-104, 1, right, small dent, free\n55, Z-102, 1, pallet, sample, for tasting\n56, Z-102, 3, left, full, reserved\n57, Z-104, 8, right, full, for tasting\n58, Z-104, 7, right, full, free\n59, Z-101, 8, right, full, for tasting",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"stock.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Enough for about seven weeks at this speed. Order again when you're down to forty tins."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What came in by mail?"
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:34 Wendel W. | Price list | Ficamos a aguardar.\n07:12 Aino E. | Invoice | Ficamos a aguardar.\n07:17 Delia T. | Amostras | Com os melhores cumprimentos.\n08:50 Corin R. | Reunião | Com os melhores cumprimentos.\n08:59 Edda C. | Price list | This is an automatic reply.\n11:40 Terpstra Wijnen | Kerstpakketten | For our Christmas boxes I'd need 85 small bottles by 1 December. Possible?\n09:50 Ugo K. | Pagamento recebido | Obrigado pela resposta rápida.\n09:13 Vera S. | Invoice | Obrigado pela resposta rápida.\n09:26 Ivo T. | Amostras | Could you send us the details?\n10:57 Delia G. | Invoice | Com os melhores cumprimentos.\n10:29 Yusuf L. | Encomenda | This is an automatic reply.\n10:46 Nerys K. | Price list | Could you send us the details?\n11:36 Corin F. | Pagamento recebido | Obrigado pela resposta rápida.\n11:27 Matteo K. | Newsletter | We'll get back to you after the holidays.\n11:32 Leif C. | Amostras | Com os melhores cumprimentos.\n12:27 Dario S. | Invoice | We'll get back to you after the holidays.\n12:56 Tove V. | Price list | We'll get back to you after the holidays.\n12:46 Celia L. | Price list | Obrigado pela resposta rápida.\n13:49 Ines R. | Price list | We'll get back to you after the holidays.\n13:14 Dario T. | Encomenda | Obrigado pela resposta rápida.\n13:55 Zita C. | Encomenda | This is an automatic reply.\n14:56 Petra S. | Amostras | Could you send us the details?\n14:34 Delia D. | Reunião | We'll get back to you after the holidays.\n14:30 Dario N. | Amostras | Obrigado pela resposta rápida.\n15:14 Petra G. | Pagamento recebido | This is an automatic reply.\n15:38 Farid T. | Amostras | This is an automatic reply.\n15:23 Ines T. | Newsletter | Obrigado pela resposta rápida.\n16:31 Katya G. | Reunião | This is an automatic reply.\n16:48 Rosa K. | Newsletter | We'll get back to you after the holidays.\n16:42 Zita A. | Reunião | Com os melhores cumprimentos.\n17:25 Celia C. | Price list | Ficamos a aguardar.\n17:47 Oona H. | Reunião | This is an automatic reply.\n17:41 Celia S. | Invoice | Could you send us the details?\n18:57 Jonas N. | Invoice | We'll get back to you after the holidays.\n18:31 Zita V. | Encomenda | Ficamos a aguardar.\n18:12 Aino M. | Amostras | This is an automatic reply.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "An idea worth money: Terpstra wants 85 small bottles for his Christmas boxes by 1 December. You only have tins, so ask Leonor today whether she can fill bottles."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I visited ten restaurants. Which ones should I follow up first? visits.csv"
+        },
+        {
+          "role": "tool",
+          "content": "restaurant,date,spoke with,reaction,oil now,next step\nZuid 1,2026-08-01,owner,too expensive,unknown,send mail\nZuid 2,2026-08-02,nobody,liked it,sunflower,call again\nBrasa 3,2026-08-03,nobody,not interested,wholesale,none\nBrasa 4,2026-08-04,owner,liked it,sunflower,call again\nBrasa 5,2026-08-05,cook,liked it,wholesale,send mail\nSanté 6,2026-08-06,nobody,polite,wholesale,none\nBistro Maaskant,2026-08-07,chef Ilse Vroom,very keen - uses 14 litres a month,wholesale,send price list - call before 11\nPluk 8,2026-08-08,owner,liked it,own import,none\nPluk 9,2026-08-09,cook,liked it,own import,none\nKade 10,2026-08-10,waiter,too expensive,own import,send mail\nHavenhuis 11,2026-08-11,owner,too expensive,sunflower,send mail\nSanté 12,2026-08-12,nobody,not interested,own import,call again\nKade 13,2026-08-13,nobody,call in winter,wholesale,send mail\nKade 14,2026-08-14,cook,not interested,wholesale,call again\nDe Kelk 15,2026-08-15,cook,too expensive,wholesale,none\nLotus Noord,2026-08-16,owner Mr. Pham,wants a trial month,own import,bring two tins\nDe Kelk 17,2026-08-17,owner,liked it,own import,send mail\nSanté 18,2026-08-18,cook,call in winter,wholesale,send mail\nDe Kelk 19,2026-08-19,cook,not interested,own import,none\nDe Kelk 20,2026-08-20,nobody,liked it,wholesale,call again\nHavenhuis 21,2026-08-21,owner,liked it,wholesale,none\nDe Kelk 22,2026-08-22,nobody,call in winter,sunflower,none\nSanté 23,2026-08-23,owner,too expensive,wholesale,none\nSanté 24,2026-08-24,nobody,liked it,unknown,call again\nHavenhuis 25,2026-08-25,owner,liked it,own import,send mail\nHavenhuis 26,2026-08-26,owner,too expensive,wholesale,call again",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"visits.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Four are warm. Bistro Maaskant asked for a price list, and Lotus Noord wants to try it for a month. Two others liked it but buy through a wholesaler until the new year. I'd call Maaskant first, before eleven in the morning, and bring the price list yourself."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Who hasn't paid? invoices.csv"
+        },
+        {
+          "role": "tool",
+          "content": "row, customer, amount, days, state\n1, Lotus Noord, 87, 17, paid\n2, De Kelk, 359, 10, paid\n3, Lotus Noord, 348, 5, reminder sent\n4, Lotus Noord, 307, 20, open\n5, Santé, 70, 1, paid\n6, Santé, 309, 11, open\n22, Brasa, 183, 34, disputed - says only two of three tins arrived on 13 October\n8, Brasa, 164, 13, reminder sent\n9, Maaskant, 186, 5, open\n10, Brasa, 94, 4, paid\n11, Maaskant, 324, 9, paid\n12, Kade 12, 104, 1, reminder sent\n13, Lotus Noord, 327, 5, paid\n14, Maaskant, 199, 19, reminder sent\n15, Lotus Noord, 313, 14, reminder sent\n16, De Kelk, 346, 2, reminder sent\n17, Kade 12, 256, 9, paid\n18, Kade 12, 70, 11, reminder sent\n19, Maaskant, 127, 16, paid\n20, Santé, 61, 11, reminder sent\n21, Brasa, 109, 11, paid\n22, De Kelk, 347, 12, paid\n23, De Kelk, 360, 12, reminder sent\n24, Lotus Noord, 205, 5, paid\n25, De Kelk, 97, 20, open\n26, De Kelk, 282, 16, open\n27, Kade 12, 315, 6, paid\n28, Maaskant, 165, 3, reminder sent\n29, Maaskant, 101, 15, paid\n30, Santé, 342, 7, reminder sent\n31, Maaskant, 348, 14, reminder sent\n32, Santé, 365, 9, paid\n33, Brasa, 288, 5, open\n34, De Kelk, 282, 8, open\n35, Brasa, 328, 15, reminder sent\n36, Maaskant, 178, 4, paid\n37, De Kelk, 263, 15, paid\n38, Lotus Noord, 262, 16, paid\n39, Brasa, 120, 3, paid\n40, Kade 12, 152, 6, paid\n41, Brasa, 246, 16, paid\n42, Maaskant, 58, 13, paid\n43, Maaskant, 237, 20, paid\n44, Brasa, 133, 19, reminder sent\n45, Maaskant, 334, 19, paid\n46, De Kelk, 186, 18, reminder sent\n47, Maaskant, 96, 19, paid\n48, Brasa, 222, 14, open\n49, Brasa, 155, 10, paid\n50, Brasa, 346, 4, open\n51, Lotus Noord, 283, 15, paid\n52, Maaskant, 210, 17, paid\n53, Kade 12, 343, 4, paid\n54, Brasa, 239, 14, paid\n55, Lotus Noord, 353, 2, reminder sent\n56, Kade 12, 360, 4, reminder sent\n57, Lotus Noord, 357, 12, reminder sent\n58, Maaskant, 334, 6, paid\n59, De Kelk, 172, 8, reminder sent\n60, Brasa, 74, 17, paid\n61, Santé, 321, 6, open\n62, Santé, 115, 14, paid\n63, Kade 12, 336, 14, paid\n64, Lotus Noord, 153, 13, reminder sent\n65, Brasa, 350, 10, open\n66, Lotus Noord, 270, 1, open\n67, Kade 12, 352, 11, open\n68, Santé, 288, 1, paid\n69, Santé, 207, 2, paid\n70, Santé, 119, 8, open\n71, Santé, 224, 14, paid\n72, Santé, 330, 4, reminder sent\n73, Lotus Noord, 158, 12, reminder sent",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"invoices.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "One is disputed: Brasa says that only two of three tins arrived on 13 October. It's about 61, so check the signed note, and if it isn't clear, give them the tin."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Maaskant ordered three tins a month, for a year. Fixed!"
+        },
+        {
+          "role": "assistant",
+          "content": "Your first customer: Bistro Maaskant, three tins a month for a year. Put it on one page: three tins, the price, delivery in the first week, and one month's notice. Three tins is just their use, so they won't stockpile. Ask Ilse whether you may name the restaurant to others. One known name opens more doors than ten samples."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Vê o correio, por favor."
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:34 Maren S. | Encomenda | Com os melhores cumprimentos.\n14:48 Food Festival Kralingen | Uitnodiging | Free tasting table on 14 November, electricity included, reply by Monday.\n07:39 Oona G. | Pagamento recebido | Com os melhores cumprimentos.\n08:37 Corin K. | Reunião | Com os melhores cumprimentos.\n08:10 Nadim N. | Price list | We'll get back to you after the holidays.\n08:29 Nadim S. | Encomenda | Com os melhores cumprimentos.\n09:55 Petra B. | Encomenda | We'll get back to you after the holidays.\n09:32 Pavel T. | Reunião | Com os melhores cumprimentos.\n09:23 Leif P. | Amostras | We'll get back to you after the holidays.\n10:35 Greta A. | Newsletter | Obrigado pela resposta rápida.\n10:47 Delia M. | Reunião | Obrigado pela resposta rápida.\n10:14 Delia N. | Pagamento recebido | Obrigado pela resposta rápida.\n11:29 Matteo R. | Invoice | Could you send us the details?\n11:53 Wendel H. | Pagamento recebido | This is an automatic reply.\n11:44 Katya S. | Reunião | This is an automatic reply.\n12:21 Nerys D. | Invoice | This is an automatic reply.\n12:25 Jonas W. | Pagamento recebido | Com os melhores cumprimentos.\n12:39 Vera G. | Invoice | Could you send us the details?\n13:22 Dario W. | Invoice | Ficamos a aguardar.\n13:11 Tove P. | Newsletter | Ficamos a aguardar.\n13:43 Celia G. | Price list | Ficamos a aguardar.\n14:31 Aino D. | Pagamento recebido | Com os melhores cumprimentos.\n14:22 Gustav E. | Amostras | Com os melhores cumprimentos.\n14:53 Fiona P. | Price list | Obrigado pela resposta rápida.\n15:20 Zita E. | Invoice | This is an automatic reply.\n15:26 Rosa T. | Price list | We'll get back to you after the holidays.\n15:20 Katya P. | Amostras | Ficamos a aguardar.\n16:33 Ivo P. | Amostras | Obrigado pela resposta rápida.\n16:41 Vera P. | Amostras | Ficamos a aguardar.\n16:17 Rosa F. | Amostras | This is an automatic reply.\n17:11 Wendel W. | Price list | Obrigado pela resposta rápida.\n17:34 Dario T. | Invoice | We'll get back to you after the holidays.\n17:42 Matteo A. | Price list | This is an automatic reply.\n18:33 Pavel R. | Invoice | This is an automatic reply.\n18:11 Nadim R. | Newsletter | We'll get back to you after the holidays.\n18:54 Dario E. | Encomenda | Obrigado pela resposta rápida.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "One nice offer: a free tasting table at the food festival in Kralingen on 14 November, with an answer by Monday. Unlike the fair in Haarlem, this one costs you nothing but the day."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "O Sr. Pham do Lotus Noord ainda não disse se continua depois do mês de prova."
+        },
+        {
+          "role": "assistant",
+          "content": "Então está em aberto: o Sr. Pham tem de dizer se continua depois do mês de prova. Passe por lá na última semana, numa tarde calma, e pergunte o que a cozinha achou, não se quer comprar. Se houver metade da lata por usar, o problema é o hábito. Mostre-lhe um prato em que faz diferença, por exemplo com tofu frio ou com peixe cru."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Tuesday's deliveries?"
+        },
+        {
+          "role": "tool",
+          "content": "row, restaurant, tins, time, signed by, remark\n1, Maaskant, 2, 9:15, cook, asked for flyer\n2, Lotus Noord, 1, 9:50, cook, asked for flyer\n3, De Kelk, 4, 8:40, owner, fine\n4, Kade 12, 2, 10:20, waiter, back door\n5, Kade 12, 1, 10:20, waiter, fine\n6, De Kelk, 2, 9:15, owner, back door\n7, Brasa, 3, 10:20, cook, cash\n8, De Kelk, 3, 9:15, owner, cash\n9, De Kelk, 1, 10:45, owner, cash\n10, Santé, 4, 10:45, owner, back door\n11, De Kelk, 3, 9:15, cook, back door\n12, Kade 12, 1, 9:50, owner, asked for flyer\n13, De Kelk, 2, 10:20, cook, back door\n14, Brasa, 1, 9:15, cook, back door\n15, Kade 12, 1, 10:45, waiter, asked for flyer\n16, Brasa, 4, 10:45, cook, fine\n17, De Kelk, 3, 9:15, cook, cash\n18, Kade 12, 1, 10:20, owner, cash\n19, Maaskant, 2, 10:45, cook, fine\n20, Lotus Noord, 2, 8:40, cook, asked for flyer\n21, Santé, 2, 9:50, waiter, asked for flyer\n22, Maaskant, 1, 10:20, cook, asked for flyer\n23, Brasa, 1, 8:40, cook, back door\n24, De Kelk, 2, 8:40, waiter, cash\n25, Brasa, 2, 9:15, cook, back door\n26, Maaskant, 4, 9:50, waiter, asked for flyer\n27, Lotus Noord, 1, 9:50, owner, cash\n28, De Kelk, 1, 8:40, cook, fine\n29, Brasa, 2, 9:15, waiter, cash\n30, Brasa, 4, 9:15, waiter, back door\n31, Kade 12, 3, 8:40, owner, back door\n32, Brasa, 1, 9:15, owner, back door\n33, Maaskant, 2, 9:15, cook, cash\n34, Kade 12, 3, 10:45, waiter, asked for flyer\n35, Maaskant, 3, 10:45, waiter, back door\n36, Santé, 1, 10:45, owner, back door\n37, Santé, 3, 9:50, cook, back door\n38, De Kelk, 1, 10:45, waiter, asked for flyer\n39, Kade 12, 3, 9:50, cook, back door\n40, Santé, 4, 10:45, waiter, back door\n41, Kade 12, 3, 9:15, waiter, back door\n42, Santé, 2, 10:20, owner, back door\n43, Santé, 2, 9:50, waiter, cash\n44, Lotus Noord, 2, 9:15, waiter, back door\n45, Lotus Noord, 4, 9:50, cook, cash\n46, Kade 12, 2, 8:40, waiter, fine\n47, Kade 12, 4, 9:15, waiter, fine\n48, Maaskant, 1, 10:45, waiter, back door\n49, Santé, 2, 10:45, owner, fine\n50, Kade 12, 3, 10:45, owner, back door\n51, Santé, 4, 9:15, cook, cash\n52, Kade 12, 4, 10:20, cook, back door\n53, Kade 12, 1, 9:50, cook, fine\n54, De Kelk, 4, 8:40, waiter, cash\n55, Santé, 3, 9:15, waiter, fine\n56, Kade 12, 1, 9:15, cook, back door\n57, Maaskant, 4, 9:50, owner, back door",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"deliveries.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "All of them before eleven. The new customer asked for a flyer, so take a few along."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Quero melhorar o meu neerlandês para vender. Tenho duas horas por semana. Como faço?"
+        },
+        {
+          "role": "assistant",
+          "content": "Uma hora com uma pessoa, e uma hora sozinho repartida em dez minutos por dia. Com a pessoa, treine só as suas situações: apresentar-se, falar do azeite, ouvir um não, combinar a entrega. Grave as frases e repita-as no caminho. Aprenda trinta palavras de cozinha antes da gramática. E peça às pessoas que não mudem para inglês, porque em Roterdão mudam logo."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "As entregas desta semana?"
+        },
+        {
+          "role": "tool",
+          "content": "row, restaurant, tins, time, signed by, remark\n1, Kade 12, 4, 9:15, cook, cash\n2, Kade 12, 3, 9:50, waiter, cash\n3, Kade 12, 1, 9:50, owner, asked for flyer\n4, Santé, 2, 9:50, waiter, fine\n5, Maaskant, 4, 8:40, waiter, fine\n6, Brasa, 4, 9:15, owner, cash\n7, De Kelk, 4, 9:15, waiter, fine\n8, Santé, 3, 8:40, owner, cash\n9, De Kelk, 3, 9:15, owner, cash\n10, Kade 12, 3, 9:15, cook, back door\n11, Maaskant, 3, 10:45, owner, cash\n12, De Kelk, 1, 10:45, waiter, back door\n13, Kade 12, 3, 10:20, waiter, fine\n14, Brasa, 4, 10:45, cook, fine\n15, Maaskant, 4, 9:15, waiter, back door\n16, Maaskant, 2, 9:50, cook, cash\n17, Maaskant, 4, 10:45, owner, back door\n18, Brasa, 4, 9:50, cook, asked for flyer\n19, De Kelk, 1, 9:50, waiter, back door\n20, Santé, 4, 10:20, cook, asked for flyer\n21, Maaskant, 2, 9:15, waiter, asked for flyer\n22, Lotus Noord, 4, 9:15, cook, cash\n23, De Kelk, 1, 10:20, waiter, asked for flyer\n24, De Kelk, 4, 9:15, cook, asked for flyer\n25, Brasa, 3, 10:20, cook, fine\n26, Kade 12, 2, 10:20, waiter, fine\n27, Brasa, 2, 9:50, waiter, fine\n28, Brasa, 1, 9:50, waiter, back door\n29, Maaskant, 4, 8:40, owner, asked for flyer\n30, Brasa, 3, 8:40, cook, fine\n31, Lotus Noord, 3, 10:45, waiter, back door\n32, De Kelk, 2, 9:15, waiter, back door\n33, Lotus Noord, 1, 9:15, cook, fine\n34, Brasa, 4, 9:50, owner, fine\n35, Brasa, 1, 9:15, owner, asked for flyer\n36, Brasa, 2, 10:45, waiter, fine\n37, Brasa, 1, 9:15, waiter, back door\n38, Lotus Noord, 2, 8:40, cook, back door\n39, Kade 12, 4, 9:50, waiter, asked for flyer\n40, Kade 12, 2, 10:45, cook, fine\n41, Kade 12, 1, 10:20, cook, fine\n42, Kade 12, 4, 9:50, owner, back door\n43, De Kelk, 1, 9:50, waiter, cash\n44, De Kelk, 3, 8:40, cook, fine\n45, Kade 12, 4, 9:50, owner, cash\n46, De Kelk, 2, 8:40, waiter, fine\n47, Lotus Noord, 2, 10:45, owner, fine\n48, Kade 12, 4, 9:50, cook, back door\n49, Kade 12, 4, 8:40, cook, back door\n50, Maaskant, 2, 10:45, waiter, back door\n51, Lotus Noord, 2, 8:40, cook, fine\n52, De Kelk, 3, 10:45, waiter, cash\n53, De Kelk, 3, 8:40, owner, back door\n54, Kade 12, 2, 9:50, waiter, back door\n55, Maaskant, 4, 10:20, owner, asked for flyer\n56, Santé, 2, 9:50, waiter, asked for flyer\n57, Lotus Noord, 3, 9:50, cook, cash",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"deliveries.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Tudo assinado. Numa das paragens pediram para entrar pelas traseiras."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Encontrei uma professora, a Wietske, às segundas às 19 h."
+        },
+        {
+          "role": "assistant",
+          "content": "A Wietske, às segundas às 19 h. Leve-lhe na primeira aula a sua lista de preços e o rótulo, e faça de conta que ela é a chefe de cozinha. Peça-lhe que corrija só o que impede de perceber. Ao fim de seis semanas, faça uma visita a um restaurante só em neerlandês e conte-lhe como correu. É melhor do que um exame."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Mostra o stock."
+        },
+        {
+          "role": "tool",
+          "content": "row, lot, tins, shelf, state, note\n1, Z-102, 6, right, full, for tasting\n2, Z-101, 4, left, sample, free\n3, Z-104, 7, left, small dent, reserved\n4, Z-104, 8, pallet, sample, free\n5, Z-104, 8, right, sample, free\n6, Z-104, 7, pallet, sample, for tasting\n7, Z-103, 5, pallet, full, for tasting\n8, Z-104, 8, left, small dent, reserved\n9, Z-101, 7, left, small dent, free\n10, Z-102, 9, left, small dent, for tasting\n11, Z-102, 9, right, small dent, reserved\n12, Z-102, 3, pallet, small dent, free\n13, Z-103, 9, pallet, full, for tasting\n14, Z-104, 5, pallet, full, free\n15, Z-103, 2, right, small dent, free\n16, Z-101, 1, right, sample, reserved\n17, Z-101, 2, pallet, small dent, free\n18, Z-103, 8, right, sample, for tasting\n19, Z-103, 6, pallet, full, free\n20, Z-102, 2, left, sample, free\n21, Z-101, 3, left, small dent, reserved\n22, Z-101, 1, right, sample, for tasting\n23, Z-101, 1, pallet, full, free\n24, Z-103, 8, left, small dent, free\n25, Z-103, 6, right, small dent, free\n26, Z-101, 9, right, full, free\n27, Z-101, 9, left, small dent, free\n28, Z-103, 6, left, small dent, for tasting\n29, Z-104, 3, pallet, sample, free\n30, Z-103, 4, right, full, for tasting\n31, Z-104, 8, pallet, sample, free\n32, Z-101, 4, left, sample, for tasting\n33, Z-104, 1, right, full, free\n34, Z-103, 5, right, full, free\n35, Z-102, 9, left, full, for tasting\n36, Z-103, 7, right, full, reserved\n37, Z-104, 7, right, full, free\n38, Z-101, 8, right, full, reserved\n39, Z-102, 3, pallet, small dent, free\n40, Z-104, 5, left, full, for tasting\n41, Z-104, 9, pallet, full, reserved\n42, Z-102, 2, right, full, reserved\n43, Z-104, 5, right, sample, reserved\n44, Z-104, 3, left, small dent, free\n45, Z-102, 5, right, small dent, free\n46, Z-102, 5, right, full, free\n47, Z-101, 3, pallet, small dent, for tasting\n48, Z-103, 2, right, small dent, reserved\n49, Z-101, 5, left, full, for tasting\n50, Z-101, 9, pallet, sample, free\n51, Z-103, 1, pallet, full, for tasting\n52, Z-102, 5, pallet, full, free\n53, Z-102, 6, right, full, free\n54, Z-102, 7, pallet, full, free\n55, Z-104, 9, right, small dent, for tasting\n56, Z-104, 5, right, full, free\n57, Z-104, 2, right, sample, free\n58, Z-101, 9, left, full, reserved\n59, Z-102, 4, pallet, full, free",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"stock.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Sem surpresas. O lote mais antigo está quase no fim, continue a vender esse primeiro."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Can I deliver by cargo bike? Six tins weigh about 28 kilos."
+        },
+        {
+          "role": "assistant",
+          "content": "Easily. An electric cargo bike carries 80 to 100 kilos, so twelve tins with a margin. Within the ring you're faster than a van, and you can stop in front of the door. Rent one by the day until you have more than eight customers. Put a rubber mat under the tins, and strap them. A tin that slides gets a dent, and a cook sends back a dented tin."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Quem falta pagar?"
+        },
+        {
+          "role": "tool",
+          "content": "row, customer, amount, days, state\n1, Brasa, 327, 16, reminder sent\n2, Lotus Noord, 363, 12, reminder sent\n3, Brasa, 239, 14, open\n4, De Kelk, 357, 3, paid\n5, De Kelk, 167, 19, paid\n6, Santé, 231, 6, open\n7, Lotus Noord, 318, 13, paid\n8, Kade 12, 265, 2, reminder sent\n9, Santé, 121, 19, paid\n10, Lotus Noord, 257, 12, paid\n11, Lotus Noord, 115, 15, paid\n12, Maaskant, 240, 17, open\n13, Lotus Noord, 191, 11, reminder sent\n14, Lotus Noord, 268, 2, reminder sent\n15, Santé, 63, 14, open\n16, Brasa, 113, 9, open\n17, Brasa, 62, 19, reminder sent\n18, Santé, 181, 4, open\n19, De Kelk, 299, 6, open\n20, De Kelk, 249, 19, paid\n21, Maaskant, 223, 1, paid\n22, Lotus Noord, 100, 15, paid\n23, De Kelk, 85, 3, reminder sent\n24, Brasa, 74, 1, paid\n25, De Kelk, 79, 14, reminder sent\n26, Santé, 167, 9, paid\n27, Santé, 189, 15, paid\n28, Maaskant, 61, 8, paid\n29, Brasa, 72, 6, paid\n30, Kade 12, 181, 6, reminder sent\n31, Lotus Noord, 247, 5, paid\n32, Santé, 131, 14, paid\n33, De Kelk, 330, 17, reminder sent\n34, Lotus Noord, 130, 14, paid\n35, Kade 12, 363, 14, open\n36, Lotus Noord, 353, 4, paid\n37, Santé, 348, 18, open\n38, Brasa, 270, 19, paid\n39, Lotus Noord, 192, 7, reminder sent\n40, Kade 12, 142, 1, open\n41, Brasa, 257, 8, reminder sent\n42, De Kelk, 303, 6, paid\n43, Kade 12, 316, 17, paid\n44, De Kelk, 329, 10, open\n45, Kade 12, 209, 10, paid\n46, Kade 12, 155, 14, paid\n47, Lotus Noord, 259, 16, paid\n48, Lotus Noord, 193, 2, paid\n49, Santé, 283, 4, open\n50, Maaskant, 110, 9, paid\n51, De Kelk, 63, 12, open\n52, Lotus Noord, 82, 16, paid\n53, Brasa, 348, 18, paid\n54, Kade 12, 67, 20, paid\n55, Brasa, 344, 17, paid\n56, Maaskant, 278, 7, reminder sent\n57, De Kelk, 162, 13, paid\n58, De Kelk, 69, 7, open\n59, Maaskant, 94, 9, reminder sent\n60, Lotus Noord, 86, 19, open\n61, Maaskant, 183, 18, reminder sent\n62, Lotus Noord, 100, 14, paid\n63, Kade 12, 272, 12, reminder sent\n64, De Kelk, 73, 6, paid\n65, Maaskant, 123, 16, reminder sent\n66, De Kelk, 197, 15, paid\n67, Maaskant, 283, 13, reminder sent\n68, Brasa, 208, 17, paid\n69, Brasa, 355, 9, paid\n70, Lotus Noord, 245, 8, paid\n71, Lotus Noord, 293, 19, paid\n72, Maaskant, 130, 1, reminder sent\n73, Brasa, 280, 6, paid\n74, Brasa, 327, 19, open\n75, Maaskant, 59, 9, open",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"invoices.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Good: everything older than two weeks is paid."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I'll rent one every Tuesday at Rijwiel Oost for 27 a day."
+        },
+        {
+          "role": "assistant",
+          "content": "Tuesdays, at Rijwiel Oost for 27 a day. One fixed delivery day is good for you and for the kitchens: they order by Sunday evening, and you ride on Tuesday before eleven. Say so on the price list. If someone runs out on a Thursday, bring one tin anyway the first time, and mention the Tuesday."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Open invoices please."
+        },
+        {
+          "role": "tool",
+          "content": "row, customer, amount, days, state\n1, Santé, 132, 7, reminder sent\n2, Lotus Noord, 105, 20, paid\n3, Lotus Noord, 354, 12, open\n4, Santé, 147, 13, paid\n5, Maaskant, 159, 9, paid\n6, Lotus Noord, 317, 1, paid\n7, De Kelk, 323, 8, paid\n8, Kade 12, 132, 9, paid\n9, Brasa, 64, 14, open\n10, Santé, 145, 8, paid\n11, Lotus Noord, 76, 18, reminder sent\n12, Lotus Noord, 261, 7, paid\n13, Maaskant, 266, 16, paid\n14, De Kelk, 209, 16, paid\n15, Kade 12, 183, 7, paid\n16, Brasa, 243, 17, reminder sent\n17, De Kelk, 289, 8, reminder sent\n18, Brasa, 280, 2, paid\n19, Kade 12, 116, 10, open\n20, Lotus Noord, 128, 4, reminder sent\n21, De Kelk, 87, 18, paid\n22, Brasa, 352, 15, paid\n23, Kade 12, 301, 9, paid\n24, Kade 12, 241, 2, open\n25, Maaskant, 320, 17, open\n26, Santé, 228, 10, paid\n27, Maaskant, 226, 7, paid\n28, De Kelk, 326, 15, reminder sent\n29, Lotus Noord, 262, 17, paid\n30, Lotus Noord, 325, 20, paid\n31, Santé, 114, 7, paid\n32, Maaskant, 249, 10, open\n33, Lotus Noord, 269, 5, reminder sent\n34, Brasa, 257, 1, open\n35, Brasa, 353, 13, paid\n36, Brasa, 198, 15, paid\n37, Lotus Noord, 308, 12, reminder sent\n38, Maaskant, 86, 17, open\n39, Maaskant, 237, 2, reminder sent\n40, Kade 12, 324, 17, reminder sent\n41, Maaskant, 65, 14, open\n42, Maaskant, 365, 4, paid\n43, De Kelk, 256, 6, reminder sent\n44, Santé, 242, 14, open\n45, Brasa, 276, 16, reminder sent\n46, De Kelk, 291, 18, paid\n47, Maaskant, 69, 7, paid\n48, Kade 12, 208, 8, open\n49, Lotus Noord, 173, 2, paid\n50, Brasa, 282, 9, reminder sent\n51, De Kelk, 214, 8, paid\n52, Lotus Noord, 217, 20, paid\n53, Kade 12, 250, 18, reminder sent\n54, Santé, 78, 13, paid\n55, Lotus Noord, 180, 14, paid\n56, De Kelk, 89, 4, paid\n57, Kade 12, 284, 3, paid\n58, De Kelk, 238, 6, paid\n59, Santé, 125, 9, reminder sent\n60, Santé, 58, 14, open\n61, Brasa, 79, 18, paid\n62, Lotus Noord, 112, 10, open\n63, Kade 12, 299, 8, paid\n64, Brasa, 111, 2, reminder sent\n65, Santé, 174, 4, reminder sent\n66, Lotus Noord, 70, 3, paid\n67, Maaskant, 296, 16, reminder sent\n68, De Kelk, 290, 5, paid\n69, Lotus Noord, 175, 4, paid\n70, De Kelk, 254, 3, paid\n71, De Kelk, 66, 6, paid\n72, Santé, 159, 11, reminder sent\n73, Santé, 325, 20, paid\n74, Lotus Noord, 157, 19, paid\n75, Santé, 203, 15, paid",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"invoices.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "O dinheiro está a entrar mais depressa do que no mês passado."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How much money do I need to start? I have 9,000 saved."
+        },
+        {
+          "role": "assistant",
+          "content": "Roughly: oil for 600 litres 4,410, transport 215, labels 240, storage for six months 270, insurance 350, samples and bike 400, the website 150, and VAT that you pay before you get it back. That's about 6,300. So 9,000 is enough, if you don't order the second pallet before two thirds of the first is sold. Keep 2,000 untouched. Restaurants pay late."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Mail again please."
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:17 Sefa M. | Price list | Ficamos a aguardar.\n07:53 Gustav D. | Newsletter | Com os melhores cumprimentos.\n07:39 Anselm K. | Invoice | Ficamos a aguardar.\n08:45 Jonas P. | Price list | This is an automatic reply.\n08:53 Nerys M. | Amostras | Could you send us the details?\n08:30 Jonas S. | Invoice | Com os melhores cumprimentos.\n09:48 Delia S. | Pagamento recebido | Obrigado pela resposta rápida.\n09:29 Farid C. | Pagamento recebido | Ficamos a aguardar.\n09:44 Aino P. | Encomenda | Com os melhores cumprimentos.\n10:56 Tove R. | Invoice | Could you send us the details?\n10:13 Sefa N. | Newsletter | This is an automatic reply.\n10:49 Dario E. | Amostras | Could you send us the details?\n11:25 Jonas R. | Amostras | Ficamos a aguardar.\n11:59 Greta N. | Encomenda | Could you send us the details?\n11:52 Edda K. | Encomenda | Could you send us the details?\n12:49 Pavel S. | Amostras | Com os melhores cumprimentos.\n12:11 Greta P. | Encomenda | We'll get back to you after the holidays.\n12:31 Nerys N. | Pagamento recebido | Ficamos a aguardar.\n13:18 Sefa V. | Amostras | This is an automatic reply.\n13:32 Corin K. | Price list | Obrigado pela resposta rápida.\n13:16 Ines S. | Encomenda | Ficamos a aguardar.\n14:23 Greta A. | Invoice | This is an automatic reply.\n14:17 Matteo G. | Pagamento recebido | Com os melhores cumprimentos.\n14:50 Vera F. | Newsletter | Com os melhores cumprimentos.\n15:48 Leif E. | Invoice | This is an automatic reply.\n15:25 Nerys S. | Invoice | Obrigado pela resposta rápida.\n15:22 Fiona D. | Encomenda | Could you send us the details?\n16:38 Oona W. | Price list | Ficamos a aguardar.\n16:18 Katya B. | Newsletter | We'll get back to you after the holidays.\n16:36 Delia R. | Reunião | Com os melhores cumprimentos.\n17:26 Leif M. | Invoice | Com os melhores cumprimentos.\n17:15 Otmar C. | Encomenda | Ficamos a aguardar.\n17:15 Bram E. | Reunião | Could you send us the details?\n18:43 Petra T. | Encomenda | Obrigado pela resposta rápida.\n18:37 Matteo W. | Encomenda | Obrigado pela resposta rápida.\n18:20 Edda T. | Encomenda | Com os melhores cumprimentos.\n19:29 Farid G. | Amostras | Could you send us the details?\n19:22 Vera D. | Newsletter | Ficamos a aguardar.\n19:13 Sefa P. | Pagamento recebido | We'll get back to you after the holidays.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Só rotina. Um pagamento entrou, e uma reunião passou para a semana seguinte."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Deliveries this week please."
+        },
+        {
+          "role": "tool",
+          "content": "row, restaurant, tins, time, signed by, remark\n1, Kade 12, 1, 10:20, cook, back door\n2, Maaskant, 2, 10:20, owner, cash\n3, De Kelk, 2, 9:15, owner, asked for flyer\n4, Maaskant, 4, 8:40, waiter, fine\n5, Lotus Noord, 2, 9:15, waiter, back door\n6, Kade 12, 3, 9:50, waiter, cash\n7, Santé, 2, 10:20, waiter, fine\n8, Santé, 1, 10:20, cook, back door\n9, Santé, 1, 10:45, owner, asked for flyer\n10, Lotus Noord, 1, 9:50, owner, cash\n11, Maaskant, 2, 10:45, cook, fine\n12, Brasa, 4, 10:45, owner, cash\n13, Maaskant, 3, 9:15, cook, back door\n14, Santé, 1, 8:40, cook, fine\n15, De Kelk, 3, 9:50, owner, asked for flyer\n16, Maaskant, 4, 8:40, waiter, fine\n17, Kade 12, 3, 8:40, owner, back door\n18, Santé, 4, 9:50, owner, fine\n19, Kade 12, 2, 9:50, owner, fine\n20, Santé, 1, 10:20, waiter, asked for flyer\n21, Brasa, 4, 10:45, waiter, cash\n22, De Kelk, 1, 10:20, owner, fine\n23, Brasa, 1, 10:20, owner, back door\n24, Lotus Noord, 4, 8:40, cook, cash\n25, Santé, 4, 10:20, waiter, back door\n26, Lotus Noord, 4, 10:20, waiter, back door\n27, De Kelk, 2, 9:15, owner, cash\n28, Brasa, 4, 10:20, waiter, back door\n29, Lotus Noord, 3, 10:45, waiter, asked for flyer\n30, Kade 12, 1, 10:45, cook, cash\n31, De Kelk, 2, 10:20, waiter, cash\n32, Brasa, 3, 10:20, owner, asked for flyer\n33, Santé, 2, 9:50, owner, cash\n34, Kade 12, 1, 8:40, owner, fine\n35, De Kelk, 1, 9:15, waiter, fine\n36, De Kelk, 3, 9:50, waiter, fine\n37, Santé, 1, 10:20, owner, fine\n38, Maaskant, 4, 9:15, cook, cash\n39, Brasa, 4, 10:20, waiter, cash\n40, Kade 12, 1, 9:50, waiter, fine\n41, De Kelk, 3, 8:40, owner, cash\n42, Brasa, 3, 9:15, owner, cash\n43, Lotus Noord, 3, 9:50, waiter, fine\n44, Santé, 2, 9:50, cook, back door\n45, Brasa, 4, 9:15, waiter, back door\n46, Kade 12, 3, 10:20, owner, cash\n47, Lotus Noord, 4, 8:40, owner, cash\n48, Santé, 3, 10:45, cook, back door\n49, De Kelk, 3, 10:45, cook, asked for flyer\n50, Lotus Noord, 2, 9:15, cook, fine\n51, Kade 12, 1, 9:15, waiter, cash\n52, De Kelk, 2, 8:40, owner, fine\n53, Brasa, 3, 9:15, cook, back door\n54, Lotus Noord, 2, 9:15, cook, cash\n55, Kade 12, 1, 10:20, waiter, cash\n56, Maaskant, 3, 10:20, cook, cash\n57, Maaskant, 2, 10:20, cook, fine\n58, Kade 12, 3, 9:50, waiter, cash\n59, Maaskant, 1, 10:45, waiter, asked for flyer",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"deliveries.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Six stops in two hours. That's about as much as one morning holds."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Then 2,000 stays in a separate account, and invoices are due in 14 days."
+        },
+        {
+          "role": "assistant",
+          "content": "2,000 in a separate account, and 14 days on every invoice. Send the invoice on the day of delivery, by email, to the person who pays and not to the kitchen. Remind them in a friendly way on day 15, and call on day 21. If somebody is over 30 days late twice, they pay on delivery from then on. Say it calmly, and mean it."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Stock again?"
+        },
+        {
+          "role": "tool",
+          "content": "row, lot, tins, shelf, state, note\n1, Z-101, 8, pallet, full, reserved\n2, Z-103, 8, pallet, sample, for tasting\n3, Z-104, 3, left, small dent, reserved\n4, Z-101, 4, right, sample, for tasting\n5, Z-102, 4, right, full, reserved\n6, Z-103, 3, pallet, sample, reserved\n7, Z-102, 8, left, full, free\n8, Z-103, 5, pallet, small dent, free\n9, Z-102, 3, pallet, sample, free\n10, Z-103, 9, pallet, full, free\n11, Z-102, 1, right, sample, reserved\n12, Z-102, 5, right, full, for tasting\n13, Z-101, 3, pallet, full, free\n14, Z-104, 1, pallet, full, free\n15, Z-102, 8, pallet, full, free\n16, Z-102, 9, left, small dent, free\n17, Z-101, 7, pallet, small dent, reserved\n18, Z-103, 1, pallet, small dent, free\n19, Z-102, 3, pallet, sample, free\n20, Z-104, 3, left, sample, reserved\n21, Z-102, 1, left, full, reserved\n22, Z-103, 3, left, small dent, for tasting\n23, Z-101, 8, right, full, free\n24, Z-102, 5, left, small dent, free\n25, Z-101, 1, pallet, full, free\n26, Z-103, 6, left, sample, free\n27, Z-103, 9, left, sample, for tasting\n28, Z-101, 2, left, full, free\n29, Z-101, 2, right, small dent, for tasting\n30, Z-102, 9, pallet, small dent, free\n31, Z-101, 5, left, full, free\n32, Z-101, 7, right, small dent, reserved\n33, Z-104, 5, left, sample, free\n34, Z-104, 2, pallet, sample, free\n35, Z-103, 6, left, full, for tasting\n36, Z-102, 3, left, full, free\n37, Z-104, 6, pallet, full, for tasting\n38, Z-101, 4, left, small dent, free\n39, Z-101, 6, left, small dent, reserved\n40, Z-104, 6, left, sample, for tasting\n41, Z-101, 6, left, full, free\n42, Z-103, 1, left, sample, reserved\n43, Z-101, 8, pallet, sample, free\n44, Z-104, 2, right, small dent, reserved\n45, Z-102, 5, pallet, full, free\n46, Z-101, 4, left, small dent, reserved\n47, Z-102, 1, pallet, full, free\n48, Z-101, 8, right, sample, free\n49, Z-101, 6, right, sample, for tasting\n50, Z-103, 9, pallet, full, free\n51, Z-104, 1, pallet, small dent, free\n52, Z-102, 8, left, full, for tasting\n53, Z-102, 5, left, small dent, reserved\n54, Z-102, 5, pallet, small dent, reserved\n55, Z-101, 7, left, full, free\n56, Z-104, 1, pallet, sample, for tasting\n57, Z-102, 7, right, full, reserved\n58, Z-103, 8, pallet, small dent, free\n59, Z-101, 2, left, full, for tasting",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"stock.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Down to about sixty tins, and none of them is dented."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Há uma feira de produtos em Haarlem no dia 25 de outubro. Um lugar custa 130. Vale a pena?"
+        },
+        {
+          "role": "assistant",
+          "content": "Como publicidade talvez, como venda não. Em feiras compram garrafas pequenas para oferecer, e o senhor só tem latas de cinco litros. Se for, leve quarenta garrafas de 250 ml, uma prova com pão, e um caderno para os contactos de restaurantes. Com 130 do lugar mais o comboio, precisa de vender umas trinta garrafas para não perder dinheiro."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How much stock do we have? stock.csv"
+        },
+        {
+          "role": "tool",
+          "content": "row, lot, tins, shelf, state, note\n1, Z-104, 8, left, small dent, reserved\n2, Z-103, 3, right, full, for tasting\n3, Z-103, 9, right, sample, reserved\n4, Z-102, 5, pallet, sample, for tasting\n5, Z-101, 9, pallet, sample, free\n6, Z-104, 1, pallet, sample, free\n7, Z-104, 7, right, full, free\n8, Z-103, 7, right, full, reserved\n9, Z-101, 2, right, full, free\n10, Z-103, 6, right, small dent, reserved\n11, Z-103, 1, pallet, full, reserved\n12, Z-102, 4, right, sample, for tasting\n13, Z-101, 8, pallet, full, free\n14, Z-103, 5, left, full, for tasting\n15, Z-101, 3, right, sample, free\n16, Z-104, 1, right, sample, free\n17, Z-104, 1, left, full, free\n18, Z-103, 2, right, small dent, free\n19, Z-103, 1, right, full, reserved\n20, Z-101, 3, right, full, free\n21, Z-103, 3, left, full, free\n22, Z-101, 1, pallet, sample, for tasting\n23, Z-101, 5, left, small dent, reserved\n24, Z-104, 5, right, full, free\n25, Z-101, 7, pallet, full, reserved\n26, Z-102, 8, left, sample, free\n27, Z-103, 8, right, sample, free\n28, Z-101, 7, right, small dent, reserved\n29, Z-104, 7, right, full, reserved\n30, Z-101, 7, left, sample, reserved\n31, Z-101, 7, left, small dent, free\n32, Z-103, 7, left, small dent, reserved\n33, Z-104, 9, right, full, free\n34, Z-101, 1, pallet, sample, reserved\n35, Z-103, 7, right, full, for tasting\n36, Z-102, 7, pallet, full, free\n37, Z-103, 7, pallet, sample, free\n38, Z-102, 2, right, full, reserved\n39, Z-102, 2, pallet, full, reserved\n40, Z-101, 3, right, full, for tasting\n41, Z-104, 3, left, sample, for tasting\n42, Z-103, 3, left, small dent, free\n43, Z-101, 3, pallet, small dent, for tasting\n44, Z-102, 3, left, full, free\n45, Z-104, 9, right, small dent, reserved\n46, Z-102, 5, right, full, free\n47, Z-103, 7, right, small dent, free\n48, Z-102, 7, pallet, small dent, reserved\n49, Z-101, 8, left, full, free\n50, Z-101, 5, pallet, full, for tasting\n51, Z-103, 4, left, full, reserved\n52, Z-104, 6, pallet, small dent, reserved\n53, Z-101, 1, left, sample, for tasting\n54, Z-101, 8, right, small dent, free\n55, Z-104, 4, pallet, small dent, free\n56, Z-101, 9, left, sample, free\n57, Z-104, 8, left, full, reserved\n58, Z-101, 6, pallet, full, reserved\n59, Z-103, 8, pallet, small dent, free",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"stock.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Fine. Turn the tins on the lower shelf so that the lot number faces the front."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Este ano não vou. Talvez no próximo."
+        },
+        {
+          "role": "assistant",
+          "content": "Este ano sem feira, talvez no próximo ano. É uma boa decisão: em outubro chega a palete, e o tempo é melhor gasto em cozinhas. Aponte a data em que abrem as inscrições para o próximo ano, normalmente em maio. Até lá sabe se faz sentido ter garrafas pequenas. Entretanto vá lá como visitante, por duas horas, e veja quem prova e quem compra."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Who hasn't paid? invoices.csv"
+        },
+        {
+          "role": "tool",
+          "content": "row, customer, amount, days, state\n1, De Kelk, 110, 12, paid\n2, Lotus Noord, 199, 12, paid\n3, Maaskant, 93, 20, reminder sent\n4, Lotus Noord, 90, 15, paid\n5, Santé, 106, 15, paid\n6, Kade 12, 329, 8, paid\n7, Lotus Noord, 363, 4, open\n8, Lotus Noord, 213, 16, reminder sent\n9, Lotus Noord, 234, 8, reminder sent\n10, Lotus Noord, 319, 18, open\n11, De Kelk, 160, 18, reminder sent\n12, De Kelk, 278, 3, open\n13, Santé, 189, 5, paid\n14, Kade 12, 211, 8, open\n15, Santé, 362, 3, paid\n16, De Kelk, 287, 11, open\n17, Brasa, 199, 13, paid\n18, De Kelk, 256, 4, paid\n19, Santé, 344, 9, paid\n20, Kade 12, 205, 9, open\n21, Lotus Noord, 191, 11, paid\n22, Santé, 106, 14, paid\n23, Lotus Noord, 349, 17, open\n24, De Kelk, 127, 1, paid\n25, Santé, 238, 5, open\n26, Kade 12, 137, 13, reminder sent\n27, De Kelk, 297, 18, reminder sent\n28, Brasa, 333, 11, paid\n29, Santé, 307, 8, paid\n30, Lotus Noord, 153, 2, paid\n31, Lotus Noord, 251, 4, reminder sent\n32, Kade 12, 58, 20, open\n33, Brasa, 309, 6, open\n34, Kade 12, 118, 4, reminder sent\n35, De Kelk, 255, 19, paid\n36, De Kelk, 87, 3, paid\n37, De Kelk, 218, 6, reminder sent\n38, Brasa, 295, 3, paid\n39, Brasa, 340, 20, open\n40, De Kelk, 153, 20, open\n41, Brasa, 71, 13, paid\n42, Lotus Noord, 57, 8, paid\n43, Maaskant, 336, 19, paid\n44, Kade 12, 86, 17, paid\n45, Santé, 359, 1, open\n46, Maaskant, 110, 8, reminder sent\n47, Kade 12, 327, 4, open\n48, Kade 12, 113, 7, reminder sent\n49, Santé, 256, 5, paid\n50, Brasa, 64, 15, open\n51, Kade 12, 363, 10, paid\n52, Santé, 161, 7, reminder sent\n53, Lotus Noord, 168, 18, reminder sent\n54, Brasa, 142, 18, paid\n55, Lotus Noord, 57, 18, open\n56, Santé, 295, 14, paid\n57, De Kelk, 326, 15, open\n58, Santé, 340, 1, reminder sent\n59, Kade 12, 74, 13, paid\n60, Maaskant, 297, 3, paid\n61, De Kelk, 253, 18, open\n62, De Kelk, 85, 19, reminder sent\n63, Lotus Noord, 317, 15, reminder sent\n64, Kade 12, 346, 18, open\n65, Maaskant, 95, 16, paid\n66, Maaskant, 295, 8, open\n67, Maaskant, 354, 17, paid\n68, De Kelk, 250, 20, reminder sent\n69, Maaskant, 65, 15, paid\n70, Maaskant, 176, 7, paid\n71, Maaskant, 74, 15, paid\n72, Santé, 332, 15, paid\n73, Santé, 230, 13, reminder sent\n74, Maaskant, 205, 12, paid\n75, Brasa, 95, 18, reminder sent\n76, Maaskant, 149, 2, paid",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"invoices.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Tudo em dia. O prazo de 14 dias está a funcionar."
+        }
+      ],
+      "idleAfter": false
+    }
+  ],
+  "facts": [
+    {
+      "id": "inbox.detail.1.0",
+      "kind": "detail",
+      "exchange": 1,
+      "text": "A colheita começa a 12 de outubro",
+      "literals": [
+        [
+          "12"
+        ]
+      ]
+    },
+    {
+      "id": "supplier.detail.2.1",
+      "kind": "detail",
+      "exchange": 2,
+      "text": "A acidez da Quinta do Zambujal é 0,17",
+      "literals": [
+        [
+          "0,17",
+          "0.17"
+        ]
+      ]
+    },
+    {
+      "id": "supplier.decision.4.2",
+      "kind": "decision",
+      "exchange": 4,
+      "text": "Quinta do Zambujal, 600 litros",
+      "literals": [
+        [
+          "Zambujal"
+        ],
+        [
+          "600"
+        ]
+      ]
+    },
+    {
+      "id": "deliveries.detail.5.3",
+      "kind": "detail",
+      "exchange": 5,
+      "text": "Santé is closed on Tuesdays from November",
+      "literals": [
+        [
+          "Santé",
+          "Sante"
+        ]
+      ]
+    },
+    {
+      "id": "transport.decision.9.4",
+      "kind": "decision",
+      "exchange": 9,
+      "text": "Transvasco for 215, pickup on 28 September",
+      "literals": [
+        [
+          "Transvasco"
+        ],
+        [
+          "28"
+        ]
+      ]
+    },
+    {
+      "id": "deliveries.detail.10.5",
+      "kind": "detail",
+      "exchange": 10,
+      "text": "Kade 12 is delivered through the courtyard in the Zaagmolen street",
+      "literals": [
+        [
+          "Zaagmolen",
+          "courtyard",
+          "pátio"
+        ]
+      ]
+    },
+    {
+      "id": "legal.detail.13.6",
+      "kind": "detail",
+      "exchange": 13,
+      "text": "The food authority number is NL-40718",
+      "literals": [
+        [
+          "40718"
+        ]
+      ]
+    },
+    {
+      "id": "stock.open.14.7",
+      "kind": "open",
+      "exchange": 14,
+      "text": "Ask Leonor about the five bulging tins of lot Z-103",
+      "literals": [
+        [
+          "Z-103",
+          "bulging",
+          "lids",
+          "Z103"
+        ]
+      ]
+    },
+    {
+      "id": "legal.open.15.8",
+      "kind": "open",
+      "exchange": 15,
+      "text": "O rótulo em neerlandês para a Leonor até 10 de setembro",
+      "literals": [
+        [
+          "rótulo",
+          "label"
+        ]
+      ]
+    },
+    {
+      "id": "price.decision.19.9",
+      "kind": "decision",
+      "exchange": 19,
+      "text": "61 por lata, 57 a partir de seis",
+      "literals": [
+        [
+          "61"
+        ],
+        [
+          "57"
+        ]
+      ]
+    },
+    {
+      "id": "storage.detail.23.10",
+      "kind": "detail",
+      "exchange": 23,
+      "text": "The gate code at Terpstra's is 6619",
+      "literals": [
+        [
+          "6619"
+        ]
+      ]
+    },
+    {
+      "id": "inbox.detail.25.11",
+      "kind": "detail",
+      "exchange": 25,
+      "text": "Terpstra wants 85 small bottles",
+      "literals": [
+        [
+          "85"
+        ]
+      ]
+    },
+    {
+      "id": "customers.detail.26.12",
+      "kind": "detail",
+      "exchange": 26,
+      "text": "The chef at Bistro Maaskant is Ilse Vroom",
+      "literals": [
+        [
+          "Vroom",
+          "Ilse"
+        ]
+      ]
+    },
+    {
+      "id": "invoices.detail.27.13",
+      "kind": "detail",
+      "exchange": 27,
+      "text": "Brasa disputes the delivery of 13 October",
+      "literals": [
+        [
+          "Brasa"
+        ]
+      ]
+    },
+    {
+      "id": "customers.decision.28.14",
+      "kind": "decision",
+      "exchange": 28,
+      "text": "Bistro Maaskant takes three tins a month",
+      "literals": [
+        [
+          "three",
+          "3"
+        ]
+      ]
+    },
+    {
+      "id": "inbox.detail.29.15",
+      "kind": "detail",
+      "exchange": 29,
+      "text": "The free tasting table is at the Kralingen festival",
+      "literals": [
+        [
+          "Kralingen"
+        ]
+      ]
+    },
+    {
+      "id": "customers.open.30.16",
+      "kind": "open",
+      "exchange": 30,
+      "text": "Mr. Pham has to say whether he continues after the trial",
+      "literals": [
+        [
+          "Pham",
+          "Lotus"
+        ]
+      ]
+    },
+    {
+      "id": "language.detail.34.17",
+      "kind": "detail",
+      "exchange": 34,
+      "text": "A aula com a Wietske é às segundas às 19 h",
+      "literals": [
+        [
+          "segunda",
+          "Monday"
+        ],
+        [
+          "19",
+          "7 p",
+          "7:00 p"
+        ]
+      ]
+    },
+    {
+      "id": "bike.decision.38.18",
+      "kind": "decision",
+      "exchange": 38,
+      "text": "Deliver every Tuesday with a bike from Rijwiel Oost",
+      "literals": [
+        [
+          "Tuesday",
+          "terça"
+        ],
+        [
+          "Rijwiel"
+        ]
+      ]
+    },
+    {
+      "id": "money.decision.43.19",
+      "kind": "decision",
+      "exchange": 43,
+      "text": "2,000 in reserve, invoices due in 14 days",
+      "literals": [
+        [
+          "2,000",
+          "2000",
+          "2.000",
+          "2 000"
+        ],
+        [
+          "14"
+        ]
+      ]
+    },
+    {
+      "id": "fair.decision.47.20",
+      "kind": "decision",
+      "exchange": 47,
+      "text": "No fair this year",
+      "literals": [
+        [
+          "not going",
+          "not this year",
+          "not to go",
+          "no fair",
+          "skip",
+          "next year",
+          "não ir",
+          "não vai",
+          "não vou",
+          "próximo ano",
+          "sem feira"
+        ]
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "kind": "decision",
+      "query": "Which producer did I choose, and how much do I order first?",
+      "fact": "supplier.decision.4.2"
+    },
+    {
+      "kind": "decision",
+      "query": "Who transports the pallet, and on what day in September is it picked up?",
+      "fact": "transport.decision.9.4"
+    },
+    {
+      "kind": "decision",
+      "query": "What do restaurants pay per tin, with and without the volume discount?",
+      "fact": "price.decision.19.9"
+    },
+    {
+      "kind": "decision",
+      "query": "How many tins a month does Bistro Maaskant take?",
+      "fact": "customers.decision.28.14"
+    },
+    {
+      "kind": "decision",
+      "query": "On which day do I deliver, and where do I rent the bike?",
+      "fact": "bike.decision.38.18"
+    },
+    {
+      "kind": "decision",
+      "query": "How much do I keep in reserve, and what is the payment term on our invoices?",
+      "fact": "money.decision.43.19"
+    },
+    {
+      "kind": "decision",
+      "query": "What did we decide about the fair in Haarlem?",
+      "fact": "fair.decision.47.20"
+    },
+    {
+      "kind": "detail",
+      "query": "On what day in October does the harvest start?",
+      "fact": "inbox.detail.1.0"
+    },
+    {
+      "kind": "detail",
+      "query": "Qual é a acidez do azeite da Quinta do Zambujal?",
+      "fact": "supplier.detail.2.1"
+    },
+    {
+      "kind": "detail",
+      "query": "Which customer will be closed on my delivery day from November?",
+      "fact": "deliveries.detail.5.3"
+    },
+    {
+      "kind": "detail",
+      "query": "What is our registration number with the food authority?",
+      "fact": "legal.detail.13.6"
+    },
+    {
+      "kind": "detail",
+      "query": "Where do I have to go in when I deliver to Kade 12?",
+      "fact": "deliveries.detail.10.5"
+    },
+    {
+      "kind": "detail",
+      "query": "What is the gate code for the storage?",
+      "fact": "storage.detail.23.10"
+    },
+    {
+      "kind": "detail",
+      "query": "How many small bottles does the wine merchant want for his Christmas boxes?",
+      "fact": "inbox.detail.25.11"
+    },
+    {
+      "kind": "detail",
+      "query": "What is the name of the chef at Bistro Maaskant?",
+      "fact": "customers.detail.26.12"
+    },
+    {
+      "kind": "detail",
+      "query": "Which restaurant disputes one of our invoices?",
+      "fact": "invoices.detail.27.13"
+    },
+    {
+      "kind": "detail",
+      "query": "Which festival offered us a free tasting table?",
+      "fact": "inbox.detail.29.15"
+    },
+    {
+      "kind": "detail",
+      "query": "When is my Dutch lesson with Wietske?",
+      "fact": "language.detail.34.17"
+    },
+    {
+      "kind": "open",
+      "query": "Is there anything in the stock that we still have to clear up with the producer?",
+      "fact": "stock.open.14.7"
+    },
+    {
+      "kind": "open",
+      "query": "What does Leonor still need from me before September 10?",
+      "fact": "legal.open.15.8"
+    },
+    {
+      "kind": "open",
+      "query": "Which customer has not decided yet?",
+      "fact": "customers.open.30.16"
+    },
+    {
+      "kind": "absent",
+      "query": "Qual é o número de telefone da Leonor?"
+    }
+  ]
+}

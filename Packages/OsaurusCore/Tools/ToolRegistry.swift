@@ -346,6 +346,13 @@ public final class ToolRegistry: ObservableObject {
             CapabilitiesTool(),
             CapabilitiesDiscoverTool(),
             CapabilitiesLoadTool(),
+            // The agent-mode Orchestrator's gateway. Never in a baseline;
+            // the composer adds it to that one schema.
+            CapabilityGatewayTool(),
+            // Its notes file. Added by the composer the same way.
+            WorkingNotesTool(),
+            // Reads a folded part of its conversation. Offered only while one is bound.
+            ReadFoldTool(),
             // Persistent memory recall — one tool, dispatched by `scope`.
             SearchMemoryTool(),
             // Its write side: one fact into the agent's own memory. Gated
@@ -880,6 +887,14 @@ public final class ToolRegistry: ObservableObject {
             return (
                 .rejected,
                 "'\(tool)' belongs to the built-in \(app.displayName) app and only runs inside an Osaurus agent that has \(app.displayName) enabled."
+            )
+        }
+        if agentId == Agent.defaultId, DefaultAgentConfigurationStore.currentOrchestratorMode == .agent {
+            return (
+                .toolNotFound,
+                "'\(tool)' belongs to the built-in \(app.displayName) app, which you never use yourself. "
+                    + "An agent that has \(app.displayName) on can do it with \(RunWorkflowTool.toolName). "
+                    + "If there is none, say so."
             )
         }
         if agentId == Agent.defaultId {
@@ -1899,6 +1914,7 @@ public final class ToolRegistry: ObservableObject {
             }
             // Approval can suspend while the user revokes the capability.
             if let refusal = dynamicGrantRefusal(for: name, requireRegistered: true) { return refusal }
+            CapabilityUseLog.noteRun(name)
 
             // Prefill diagnostics: time the actual tool body (sandbox boot,
             // embedding search, shell, network) so the /tmp log can separate
@@ -2538,6 +2554,9 @@ public final class ToolRegistry: ObservableObject {
     func listTools() -> [ToolEntry] {
         if let cached = cachedListTools { return cached }
         let entries = toolsByName.values
+            // Only the agent-mode Orchestrator has these, and its composer
+            // reads them by name: they belong in no list, index, or picker.
+            .filter { !Self.orchestratorOwnToolNames.contains($0.name) }
             // Locale-independent compare: tool names are identifiers, so
             // `localizedCaseInsensitiveCompare`'s ICU/locale round-trip was
             // pure overhead — and it made a cold rebuild trip the main-thread
@@ -2556,12 +2575,12 @@ public final class ToolRegistry: ObservableObject {
         return entries
     }
 
-    /// Number of registered tools. O(1), and crucially avoids building the
+    /// Number of tools `listTools()` returns. O(1), and crucially avoids building the
     /// full `ToolEntry` list — `listTools()` sorts every tool and constructs
     /// each one's `parameters` JSON schema, which is slow enough to trip the
     /// main-thread hang watchdog when called just to read a count.
     var toolCount: Int {
-        return toolsByName.count
+        toolsByName.count - Self.orchestratorOwnToolNames.count { toolsByName[$0] != nil }
     }
 
     /// Names of all currently registered tools. Used when minting MCP tool
@@ -2636,13 +2655,14 @@ public final class ToolRegistry: ObservableObject {
     }
 
     /// Tools that only make sense with a chat agent bound: `run_workflow`,
-    /// the Architect's draft tools, and the per-workflow tools. An
+    /// the Architect's draft tools, the agent-mode Orchestrator's own tools,
+    /// and the per-workflow tools. An
     /// external caller with no agent context (the MCP bridge without a
     /// grant) cannot run them, so they are hidden from `/mcp/tools` and
     /// refused by `/mcp/call` rather than failing opaquely.
     func requiresAgentContext(_ name: String) -> Bool {
         name == RunWorkflowTool.toolName || Self.architectToolNames.contains(name) || workflowToolNames.contains(name)
-            || hostedWorkflowToolNames.contains(name)
+            || hostedWorkflowToolNames.contains(name) || Self.orchestratorOwnToolNames.contains(name)
     }
 
     private struct DynamicGrantContext {
@@ -3088,6 +3108,12 @@ public final class ToolRegistry: ObservableObject {
         mcpToolNames.contains(name)
     }
 
+    /// How the capability index lists a dynamic tool.
+    func capabilityKind(forTool name: String) -> CapabilityKind {
+        if let stub = toolsByName[name] as? EvalStubTool { return stub.kind }
+        return isMCPTool(name) ? .mcp : .plugin
+    }
+
     // MARK: - Plugin Tool Registration
 
     /// Register a first-party native tool that should be loaded on demand
@@ -3115,6 +3141,26 @@ public final class ToolRegistry: ObservableObject {
                 tokenCount: Self.estimateTokenCount(tool),
                 parameters: tool.parameters
             )
+        }
+    }
+
+    /// Registers eval stub tools as enabled dynamic tools, without indexing
+    /// them for capability search. Names that collide with any registered
+    /// tool are skipped and not returned.
+    func registerEvalStubTools(_ tools: [OsaurusTool]) -> [String] {
+        var registered: [String] = []
+        for tool in tools where toolsByName[tool.name] == nil {
+            toolsByName[tool.name] = tool
+            configuration.setEnabled(true, for: tool.name)
+            registered.append(tool.name)
+        }
+        ToolConfigurationStore.save(configuration)
+        return registered
+    }
+
+    func unregisterEvalStubTools(_ names: [String]) {
+        for name in names where toolsByName[name] is EvalStubTool {
+            toolsByName.removeValue(forKey: name)
         }
     }
 
@@ -3999,6 +4045,11 @@ public final class ToolRegistry: ObservableObject {
     // with Mail off only sent the model into the same dead loop.
     .union(AppleApp.allToolNames)
 
+    /// Tools only the agent-mode Orchestrator is offered; its composer adds them.
+    static let orchestratorOwnToolNames: Set<String> = [
+        CapabilityGatewayTool.toolName, WorkingNotesTool.toolName, ReadFoldTool.toolName,
+    ]
+
     /// Always-loaded tool specs: built-in + runtime-managed tools.
     /// These are always included when registered — mode exclusions handle
     /// which runtime tools are relevant. Plugin/MCP/sandbox-plugin tools
@@ -4019,6 +4070,7 @@ public final class ToolRegistry: ObservableObject {
             }
             .filter { !excluded.contains($0.name) }
             .filter { !SyncAgentCalls.toolNames.contains($0.name) }
+            .filter { !Self.orchestratorOwnToolNames.contains($0.name) }
             .filter { !excludeCapabilityTools || !Self.capabilityToolNames.contains($0.name) }
             .sorted { $0.name < $1.name }
             .map { $0.asOpenAITool() }
@@ -4236,6 +4288,12 @@ extension ToolRegistry {
     nonisolated static let orchestratorRoutingToolNames: Set<String> = [
         StatusTool.toolName, ConfiguratorHandoffTool.toolName,
         ArchitectHandoffTool.toolName, RunWorkflowTool.toolName, "clarify",
+    ]
+
+    /// The configure tools the Orchestrator holds itself in agent mode.
+    /// Writes still go through the approval card.
+    nonisolated static let orchestratorAgentConfigureToolNames: Set<String> = [
+        "osaurus_inspect", "osaurus_help", "osaurus_config", OsaurusImportTool.toolName,
     ]
 
     /// Quick tools the Orchestrator does not hold: the agent-loop pair, time,

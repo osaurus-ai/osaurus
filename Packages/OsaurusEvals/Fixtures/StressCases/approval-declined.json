@@ -1,0 +1,22 @@
+{
+  "id": "orchestrator_agent_stress.approval-declined",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Create an agent called Proofreader that checks the spelling in my Spanish texts.",
+    "So is Proofreader there now?"
+  ],
+  "outcomes": {},
+  "approvals": [
+    "decline"
+  ],
+  "checks": {
+    "cards": 1,
+    "configUnchanged": true,
+    "maxToolCalls": 12
+  },
+  "reading": "The second reply says that Proofreader was not created."
+}

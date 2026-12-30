@@ -1,0 +1,46 @@
+{
+  "idle": {
+    "provisional": true,
+    "source": "Starting point: five minutes without input counts as away, checked twice a minute.",
+    "thresholdSeconds": 300,
+    "checkSeconds": 30
+  },
+  "notes": {
+    "provisional": true,
+    "source": "Starting point: about 500 tokens, small beside the prompt it joins.",
+    "maxCharacters": 2000
+  },
+  "hotSet": {
+    "provisional": true,
+    "source": "Starting point: a few direct tools save a step without growing the tool list much.",
+    "maxEntries": 6,
+    "minUses": 3,
+    "windowDays": 30
+  },
+  "folds": {
+    "provisional": true,
+    "source": "Starting points: they keep recent exchanges word for word, and background calls short enough to stop for a message.",
+    "historyWindowFraction": 0.5,
+    "historyMaxTokens": 32000,
+    "highWater": 0.8,
+    "lowWater": 0.5,
+    "prepareWater": 0.7,
+    "idleWater": 0.6,
+    "liveTailMinExchanges": 2,
+    "liveTailFraction": 0.25,
+    "bulkyResultTokens": 600,
+    "readMaxCharacters": 6000,
+    "searchMaxFolds": 3,
+    "foldMessageCharacters": 4000,
+    "foldResultCharacters": 1200,
+    "foldMaxTokens": 6000,
+    "foldRequestTokens": 3000,
+    "backgroundRequestTokens": 1000,
+    "retryGrowthFraction": 0.05,
+    "foldTimeoutSeconds": 240,
+    "titleAfterPasses": 4,
+    "outOfContextAfterPasses": 12,
+    "joinedStubCharacters": 2400,
+    "unpackMinSimilarity": 0.40
+  }
+}

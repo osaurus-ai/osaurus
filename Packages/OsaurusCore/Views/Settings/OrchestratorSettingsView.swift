@@ -47,6 +47,7 @@ struct OrchestratorSettingsView: View {
                 headerView
             } content: {
                 capabilityStrip
+                AgentModeSection()
                 identitySection
                 instructionsSection
                 generationSection

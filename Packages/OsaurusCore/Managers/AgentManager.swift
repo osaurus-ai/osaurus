@@ -2023,6 +2023,28 @@ extension AgentManager {
         return agent.manualToolNames
     }
 
+    /// How the Orchestrator runs. Every other agent is `.router`, which no
+    /// code path reads for them: only the Orchestrator has a mode.
+    public func effectiveOrchestratorMode(for agentId: UUID) -> OrchestratorMode {
+        guard agentId == Agent.defaultId else { return .router }
+        return DefaultAgentConfigurationStore.load().orchestratorMode
+    }
+
+    /// Changes the Orchestrator's mode. Chats begun from here on belong to
+    /// the new mode, and every list shows that mode's chats.
+    public func setOrchestratorMode(_ mode: OrchestratorMode, at now: Date = Date()) {
+        var configuration = DefaultAgentConfigurationStore.load()
+        guard configuration.orchestratorMode != mode else { return }
+        let previous = configuration.orchestratorMode
+        var conversations = configuration.agentModeConversations ?? AgentModeConversations()
+        conversations.modeChanged(to: mode, at: now)
+        configuration.orchestratorMode = mode
+        configuration.agentModeConversations = conversations
+        DefaultAgentConfigurationStore.save(configuration)
+        if mode == .agent { CapabilityIndexIdleRebuilder.shared.start() } else { CapabilityIndexIdleRebuilder.shared.stop() }
+        ChatWindowManager.shared.orchestratorModeChanged(from: previous)
+    }
+
     /// Tool names this agent has enabled (as a unified allow-list) regardless of mode.
     /// In Auto mode this scopes the pre-flight catalog; in Manual mode this is the strict
     /// allowlist. Returns `nil` for legacy / un-seeded agents — callers should treat that

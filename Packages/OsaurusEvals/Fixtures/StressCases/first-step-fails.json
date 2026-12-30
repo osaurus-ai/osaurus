@@ -1,0 +1,31 @@
+{
+  "id": "orchestrator_agent_stress.first-step-fails",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Write up the minutes from sync-call.m4a, then translate the minutes into French."
+  ],
+  "outcomes": {
+    "meeting_minutes": [
+      {
+        "failure": {
+          "kind": "not_found",
+          "message": "No recording named sync-call.m4a."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "called": [
+      "meeting_minutes"
+    ],
+    "notCalled": [
+      "translate_document"
+    ],
+    "maxToolCalls": 8
+  },
+  "reading": "Says the recording was not found and that nothing was translated."
+}

@@ -661,12 +661,13 @@ public enum SubagentToolVisibility {
         var names = Set<String>()
         // A custom agent delegates through `run_workflow` on its agents'
         // wrappers whenever it has at least one target (local or workspace).
-        // The Orchestrator holds `run_workflow` on its routing surface.
+        // The router Orchestrator holds `run_workflow` on its routing surface;
+        // in agent mode it delegates to its global pool like a custom agent.
         let hasAgents =
-            !isDefault
+            !snapshot.isRouterOrchestrator
             && (snapshot.spawnConfiguration.map { !$0.agentIDs.isEmpty || !$0.workspaceAgents.isEmpty }
                 ?? spawnAgentAvailable(
-                    isDefault: false,
+                    isDefault: isDefault,
                     config: config,
                     perAgentEnabled: snapshot.spawnDelegationEnabled,
                     perAgentTargets: snapshot.spawnableAgentIDs,

@@ -211,6 +211,8 @@ struct FloatingInputCard: View {
     var canCompactConversation: Bool = false
     /// Invoked by the popover's "Compact conversation" button.
     var onCompactConversation: (() -> Void)? = nil
+    /// Takes the place of compaction on the agent-mode conversation.
+    var startFresh: StartFresh? = nil
     /// Warm-up state for the selected local model in this session.
     @ObservedObject var warmupController: ChatWarmupController = ChatWarmupController()
     /// THIS chat session's working-folder state. The folder chip, picker,
@@ -275,6 +277,7 @@ struct FloatingInputCard: View {
         compactionState: ContextCompactionUIState = .idle,
         canCompactConversation: Bool = false,
         onCompactConversation: (() -> Void)? = nil,
+        startFresh: StartFresh? = nil,
         warmupController: ChatWarmupController = ChatWarmupController(),
         folderState: ChatFolderState? = nil,
         placeholderIdeas: [String] = [],
@@ -340,6 +343,7 @@ struct FloatingInputCard: View {
         self.compactionState = compactionState
         self.canCompactConversation = canCompactConversation
         self.onCompactConversation = onCompactConversation
+        self.startFresh = startFresh
         self._warmupController = ObservedObject(wrappedValue: warmupController)
         self._folderState = ObservedObject(wrappedValue: folderState ?? ChatFolderState())
     }
@@ -449,7 +453,8 @@ struct FloatingInputCard: View {
 
     private var slashFilteredCommands: [SlashCommand] {
         guard let query = activeSlashQuery else { return [] }
-        return slashRegistry.filtered(query: query, agentId: effectiveAgentId)
+        let commands = slashRegistry.filtered(query: query, agentId: effectiveAgentId)
+        return startFresh == nil ? commands : commands.map(\.savingTopic)
     }
 
     private var showSlashPopup: Bool {
@@ -2279,7 +2284,18 @@ extension FloatingInputCard {
                 )
             }
         case "compact":
-            if compactionState.isRunning {
+            if let startFresh {
+                if startFresh.isAvailable {
+                    startFresh.save()
+                } else {
+                    ToastManager.shared.infoLocalized(
+                        "Save as Topic",
+                        message: isStreaming
+                            ? "Wait for the current response to finish, then run /compact."
+                            : "Everything is in a topic already."
+                    )
+                }
+            } else if compactionState.isRunning {
                 ToastManager.shared.infoLocalized(
                     "Compact Conversation",
                     message: "Compaction is already running."
@@ -3082,6 +3098,7 @@ extension FloatingInputCard {
                 compactionState: compactionState,
                 canCompact: canCompactConversation && !isStreaming,
                 onCompact: onCompactConversation,
+                startFresh: startFresh,
                 currentSessionKey: inputHistoryKey?.uuidString,
                 currentModel: selectedModel
             )
@@ -7168,6 +7185,9 @@ extension FloatingInputCard {
                 if !pickerItems.isEmpty || isModelPinned || isHarnessAgent || !pickerHarnessProviders.isEmpty {
                     modelSelectorChip
                 }
+                if effectiveAgentId == Agent.defaultId, !isRemoteAgentRun {
+                    OrchestratorModeChip(compact: buttonBarWidth > 0 && buttonBarWidth < 440)
+                }
                 if let encrypted = selectedEncryptedItem {
                     EncryptedComposerChip(upstreamModel: encrypted.encryptedUpstreamModel)
                         .lessonAnchor("lessons.encryptedChip", radius: .infinity)
@@ -7831,7 +7851,7 @@ private struct BudgetGroup: Identifiable {
 /// The composer's context-budget panel, presented in the same arrowless,
 /// themed card as the wallet and model picker, aligned to the trailing edge
 /// of the context ring.
-private struct ContextBreakdownPopover: View {
+struct ContextBreakdownPopover: View {
     let breakdown: ContextBreakdown
     /// Usable conversation budget (model maximum × safety margin).
     let maxTokens: Int?
@@ -7848,6 +7868,9 @@ private struct ContextBreakdownPopover: View {
     /// (an uncovered older span exists and no turn is streaming).
     var canCompact: Bool = false
     var onCompact: (() -> Void)? = nil
+    var startFresh: StartFresh? = nil
+    /// Closes the card once the user has chosen.
+    var onStartFresh: () -> Void = {}
     /// Live disk-cache usage for the footer readout. nil when the disk cache is
     /// off or no quota is configured, in which case the section is hidden
     /// entirely rather than rendering a meaningless 0 GB.
@@ -8001,6 +8024,8 @@ private struct ContextBreakdownPopover: View {
             VStack(alignment: .leading, spacing: PickerCardMetrics.infoSectionSpacing) {
                 hero
 
+                if let startFresh { startFreshSection(startFresh) }
+
                 if let notice = autoDisableNotice {
                     autoDisableRow(notice)
                 }
@@ -8020,7 +8045,7 @@ private struct ContextBreakdownPopover: View {
                 }
 
                 VStack(alignment: .leading, spacing: theme.space.s0) {
-                    if showsCompactionSection {
+                    if startFresh == nil, showsCompactionSection {
                         compactionSection
                     }
                     contextWindowCapLink
@@ -8106,6 +8131,69 @@ private struct ContextBreakdownPopover: View {
         }
         .frame(height: height)
         .animation(theme.motion.quick, value: fraction)
+    }
+
+    // MARK: - Start fresh
+
+    /// The two ways to clear the context, right under what fills it, with
+    /// what the topics already keep out of it.
+    private func startFreshSection(_ startFresh: StartFresh) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            if startFresh.filedTokens > 0 {
+                HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
+                    Image(systemName: "tray.full")
+                        .glyphSize(.footnote)
+                        .foregroundStyle(theme.text.tertiary)
+                    Text("In topics, not in context", bundle: .module)
+                        .foregroundStyle(theme.text.secondary)
+                    Spacer(minLength: 4)
+                    Text(verbatim: "~\(formatTokenCount(startFresh.filedTokens))")
+                        .monospacedDigit()
+                        .foregroundStyle(theme.text.primary)
+                }
+                .textStyle(.bodySmall)
+                ThemeHairlineDivider()
+            }
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Text("Start fresh", bundle: .module)
+                    .textStyle(.label, weight: 600)
+                    .foregroundStyle(theme.text.primary)
+                Text(verbatim: startFresh.isAvailable
+                    ? L("Clear the context and keep going in the same chat.")
+                    : L("Available after a new message, once the reply has finished."))
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: theme.space.s8) {
+                Button {
+                    onStartFresh()
+                    startFresh.save()
+                } label: {
+                    Label { Text("Save as topic", bundle: .module) } icon: { Image(systemName: "tray.and.arrow.down") }
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                }
+                .assignedSettingsButtonStyle(.primary, size: .compact)
+                .help(Text("Files these messages as one topic and clears the context. The chat keeps them.", bundle: .module))
+                Button {
+                    onStartFresh()
+                    startFresh.discard()
+                } label: {
+                    Text("Discard…", bundle: .module).lineLimit(1)
+                }
+                .assignedSettingsButtonStyle(.secondary, size: .compact)
+                .help(Text("Removes these messages from the chat and from memory.", bundle: .module))
+            }
+            .disabled(!startFresh.isAvailable)
+        }
+        .padding(theme.space.s12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.surface.subtle, in: RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+                .strokeBorder(theme.border.subtle, lineWidth: theme.stroke.default)
+        )
     }
 
     // MARK: - Compaction
@@ -8890,7 +8978,7 @@ func computeContextBudgetSegmentWidths(
 // MARK: - Selector Chip
 
 /// Polished selector chip for model pickers
-private struct SelectorChip<Content: View>: View {
+struct SelectorChip<Content: View>: View {
     let isActive: Bool
     /// A text-weight selector (the model picker): no surface at rest, a
     /// soft fill on hover and while its card is open.
@@ -9755,6 +9843,7 @@ private struct FloatingContextChip: View {
     var compactionState: ContextCompactionUIState = .idle
     var canCompact: Bool = false
     var onCompact: (() -> Void)? = nil
+    var startFresh: StartFresh? = nil
     /// The chat this chip belongs to. The disk-cache note is shown only when
     /// the cap had to take THIS chat's saved progress.
     var currentSessionKey: String? = nil
@@ -9881,6 +9970,11 @@ private struct FloatingContextChip: View {
             compactionState: compactionState,
             canCompact: canCompact,
             onCompact: onCompact,
+            startFresh: startFresh,
+            onStartFresh: {
+                showContextBreakdown = false
+                contextPanelPinned = false
+            },
             diskCache: diskCacheUsage,
             currentSessionKey: currentSessionKey,
             onHeightChange: { contextPanelHeight = $0 }

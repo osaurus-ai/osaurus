@@ -373,6 +373,7 @@ final class SyncInboundApplier {
         removedScopes.removeAll()
 
         let echoWindow = Self.echoWindow
+        let home = removed.isEmpty ? nil : ChatWindowState.homeWithTopics
         let found = await Task.detached(priority: .userInitiated) { () -> Flushed in
             var found = Flushed()
             for scope in changed where !store.wroteLocally(scope: scope, within: echoWindow) {
@@ -383,6 +384,9 @@ final class SyncInboundApplier {
             if !found.changedIds.isEmpty { found.metadata = store.loadMetadata(ids: found.changedIds) }
             found.removedIds = removed.compactMap { store.forget(scope: $0) }
             found.removedUnknown = found.removedIds.count < removed.count
+            // The Orchestrator's topics are kept apart from its chat, so a
+            // reload of the list wouldn't clear them.
+            if found.removedUnknown, let home, store.isMissing(home) { found.removedIds.append(home) }
             return found
         }.value
 

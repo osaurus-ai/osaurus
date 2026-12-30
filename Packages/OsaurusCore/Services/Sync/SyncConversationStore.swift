@@ -366,7 +366,7 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
     private func save(_ session: ChatSessionData, seen: Seen?) throws {
         let core = try requireCore()
         let existingScope = scope(for: session.id, core: core)
-        guard !session.turns.isEmpty else {
+        guard !session.turns.isEmpty || (session.isEmptied && existingScope != nil) else {
             if let existingScope {
                 try updateMetadata(of: session, scope: existingScope, core: core)
             } else {
@@ -975,6 +975,15 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
     func loadMetadata(forAgent agentId: UUID?, source: SessionSource?) -> [ChatSessionData] {
         loadAllMetadata().filter { session in
             (agentId == nil || session.agentId == agentId) && (source == nil || session.source == source)
+        }
+    }
+
+    /// Whether the open store has no such session. False when it can't tell.
+    func isMissing(_ id: UUID) -> Bool {
+        afterQueuedWrites {
+            guard lock.withLock({ drafts[id] == nil }), let core = currentCore(), let all = try? core.conversations()
+            else { return false }
+            return !all.contains { !SyncConversationMapper.isAppInternal($0) && SyncConversationMapper.session(from: $0).id == id }
         }
     }
 

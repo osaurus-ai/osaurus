@@ -25,6 +25,8 @@ final class DeleteConfirmationPreference: ObservableObject {
 }
 
 struct ChatSessionSidebar: View {
+    /// Agent mode's part of the sidebar; nil in router mode.
+    var home: HomeSidebar? = nil
     /// Sessions to display (already filtered by agent if needed)
     let sessions: [ChatSessionData]
     /// The window's currently-active agent: the highlighted Agents row.
@@ -166,15 +168,15 @@ struct ChatSessionSidebar: View {
                         .padding(.bottom, theme.space.s8)
                     }
                     if let orchestrator = agentManager.agent(for: Agent.defaultId),
-                        navigatorShows(orchestrator)
+                        navigatorShows(orchestrator) || home?.matches(trimmedNavigatorQuery) == true
                     {
                         localAgentSection(orchestrator)
                     }
-                    pinnedSection
-                    if isFilteringNavigator && !hasAgentMatches && filteredPinnedItems.isEmpty {
+                    if home == nil { pinnedSection }
+                    if home == nil, isFilteringNavigator && !hasAgentMatches && filteredPinnedItems.isEmpty {
                         SidebarEmptyState(icon: "magnifyingglass", title: "No agents or chats match")
                     }
-                    if !isFilteringNavigator || !filteredLocalAgents.isEmpty {
+                    if (home == nil && !isFilteringNavigator) || !filteredLocalAgents.isEmpty {
                         sidebarHeader.padding(.top, theme.space.s14)
                     }
                     if !agentsCollapsed || isFilteringNavigator {
@@ -184,14 +186,16 @@ struct ChatSessionSidebar: View {
                             }
                         }
                     }
-                    ForEach(filteredProjects) { project in
-                        VStack(spacing: theme.space.s2) { projectSection(project) }
+                    if home == nil {
+                        ForEach(filteredProjects) { project in
+                            VStack(spacing: theme.space.s2) { projectSection(project) }
+                        }
+                        ForEach(visibleHostedAgents) { host in
+                            hostedAgentsSection(host)
+                        }
+                        workspaceSections
+                        if !directlySharedAgents.isEmpty { sharedAgentsSection(directlySharedAgents) }
                     }
-                    ForEach(visibleHostedAgents) { host in
-                        hostedAgentsSection(host)
-                    }
-                    workspaceSections
-                    if !directlySharedAgents.isEmpty { sharedAgentsSection(directlySharedAgents) }
                     if isFilteringNavigator, let onShowAllChats {
                         NavigatorLinkRow(
                             icon: "text.magnifyingglass",
@@ -285,15 +289,19 @@ struct ChatSessionSidebar: View {
                         onToggleExpansion: { agentExpansion[agent.id] = !isAgentExpanded(agent) },
                         onSelect: {
                             newAgentHighlight.markSeen(localAgentId: agent.id)
+                            if let home = home(of: agent), !home.isShown {
+                                agentExpansion[agent.id] = true
+                                return home.onOpen()
+                            }
                             switch Self.agentRowClick(isOpen: isAgentExpanded(agent)) {
                             case .close:
                                 agentExpansion[agent.id] = false
                             case .openToNewChat:
                                 agentExpansion[agent.id] = true
-                                showNewChat(with: agent)
+                                if home(of: agent) == nil { showNewChat(with: agent) }
                             }
                         },
-                        onNewChat: onNewChatWithAgent.map { start in
+                        onNewChat: home != nil ? nil : onNewChatWithAgent.map { start in
                             {
                                 newAgentHighlight.markSeen(localAgentId: agent.id)
                                 start(agent.id)
@@ -316,6 +324,8 @@ struct ChatSessionSidebar: View {
                                 }
                             }
                         },
+                        onSwitchMode: agent.id == Agent.defaultId && OrchestratorModeSwitch.isOffered
+                            ? { OrchestratorModeSwitch.choose($0) } : nil,
                         // A filtered list is not the real order: no reordering
                         // until the query clears.
                         isReorderable: !agent.isBuiltIn && !isFilteringNavigator,
@@ -331,8 +341,10 @@ struct ChatSessionSidebar: View {
                                 value: [agent.id: proxy.frame(in: .named("agentList"))])
                         }
                     )
-        if isAgentExpanded(agent) {
-            if !isFilteringNavigator {
+        if let home = home(of: agent) {
+            if isAgentExpanded(agent) { HomeSidebarSection(home: home, query: trimmedNavigatorQuery) }
+        } else if isAgentExpanded(agent) {
+            if home == nil, !isFilteringNavigator {
                 NavigatorLinkRow(
                     icon: "plus",
                     title: L("New chat"),
@@ -362,6 +374,11 @@ struct ChatSessionSidebar: View {
                 }.buttonStyle(.plain)
             }
         }
+    }
+
+    /// The Orchestrator's one conversation, under its row in agent mode.
+    private func home(of agent: Agent) -> HomeSidebar? {
+        agent.id == Agent.defaultId ? home : nil
     }
 
     /// The agent's new chat screen: its untouched chat when one is on
@@ -408,6 +425,7 @@ struct ChatSessionSidebar: View {
     /// folded when only its name matched; otherwise the user's choice
     /// (default: the active agent open) holds.
     private func isAgentExpanded(_ agent: Agent) -> Bool {
+        if home(of: agent) != nil { return isFilteringNavigator || agentExpansion[agent.id] ?? true }
         if isFilteringNavigator { return !navigatorChats(for: agent.id).isEmpty }
         return agentExpansion[agent.id] ?? (agent.id == agentId)
     }
@@ -2232,6 +2250,8 @@ private struct AgentSidebarRow: View {
     var onShowAllChats: (() -> Void)? = nil
     /// The same page with every one of the agent's chats selected.
     var onSelectChats: (() -> Void)? = nil
+    /// Changes the Orchestrator's mode; nil on every other agent.
+    var onSwitchMode: ((OrchestratorMode) -> Void)? = nil
     /// Drag-to-reorder (custom agents only; built-ins are pinned to the
     /// top). The list owns the state; the row just reports translation.
     var isReorderable: Bool = false
@@ -2439,6 +2459,15 @@ private struct AgentSidebarRow: View {
         }
         Button(action: openAgentSettings) {
             Label(LCached("Open Settings"), systemImage: "gearshape")
+        }
+        if let onSwitchMode {
+            let isAgentMode = OrchestratorModeSwitch.current == .agent
+            Button { onSwitchMode(isAgentMode ? .router : .agent) } label: {
+                Label(
+                    isAgentMode ? LCached("Switch to Router Mode") : LCached("Switch to Agent Mode"),
+                    systemImage: (isAgentMode ? OrchestratorMode.router : .agent).switchIcon)
+            }
+            .disabled(OrchestratorModeSwitch.isBusy)
         }
         if onRename != nil {
             Button {
@@ -3812,7 +3841,8 @@ private struct SessionRow: View {
             ChatBatchActions.requestDelete([session.id], scope: alertScope)
             return
         }
-        if DeleteConfirmationPreference.shared.skip {
+        let home = ChatBatchActions.homeDeleteMessage([session.id])
+        if DeleteConfirmationPreference.shared.skip, home == nil {
             onDelete()
             return
         }
@@ -3822,8 +3852,8 @@ private struct SessionRow: View {
             ThemedAlertRequest(
                 id: requestId,
                 title: "Delete Conversation?",
-                message: L("\"\(session.title)\" will be removed permanently. This can't be undone."),
-                accessory: accessory,
+                message: home ?? L("\"\(session.title)\" will be removed permanently. This can't be undone."),
+                accessory: home == nil ? accessory : nil,
                 buttons: [
                     .cancel(L("Cancel")),
                     .destructive(L("Delete")) { onDelete() },

@@ -67,6 +67,7 @@ final class ActivityNodeView: NSView {
     }
 
     private(set) var isRunning = false
+    private var orbits = true
 
     private let shape = CAShapeLayer()
     private let orbitHost = CALayer()
@@ -161,9 +162,12 @@ final class ActivityNodeView: NSView {
 
     // MARK: Running
 
-    func setRunning(_ running: Bool) {
-        guard running != isRunning else { return }
+    /// Without `orbits` only the glyph breathes: work behind the chat, not
+    /// a step of a reply.
+    func setRunning(_ running: Bool, orbits: Bool = true) {
+        guard running != isRunning || orbits != self.orbits else { return }
         isRunning = running
+        self.orbits = orbits
         if running {
             addRunningAnimations()
         } else {
@@ -178,8 +182,8 @@ final class ActivityNodeView: NSView {
             orbitHost.isHidden = true
             return
         }
-        orbitHost.isHidden = false
-        if orbitGradient.animation(forKey: Self.orbitKey) == nil {
+        orbitHost.isHidden = !orbits
+        if orbits, orbitGradient.animation(forKey: Self.orbitKey) == nil {
             let spin = CABasicAnimation(keyPath: "transform.rotation.z")
             spin.fromValue = 0
             spin.toValue = -2 * Double.pi

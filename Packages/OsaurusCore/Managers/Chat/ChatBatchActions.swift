@@ -79,6 +79,13 @@ enum ChatBatchActions {
             : L("These chats and their messages are removed from this Mac. This cannot be undone.")
     }
 
+    /// For the Orchestrator's one conversation in agent mode. It is always
+    /// confirmed, whatever the user chose for other chats.
+    static func homeDeleteMessage(_ ids: Set<UUID>) -> String? {
+        guard let home = ChatWindowState.homeConversationId, ids.contains(home) else { return nil }
+        return L("This is your whole conversation with the Orchestrator, with every topic in it. A new, empty one takes its place. What memory learned stays. This can't be undone.")
+    }
+
     nonisolated static func deleteButtonTitle(count: Int) -> String {
         count == 1 ? L("Delete 1 chat") : L("Delete \(count) chats")
     }
@@ -124,7 +131,8 @@ enum ChatBatchActions {
     /// Delete. Honors the "don't ask again" opt-out like the single-row flow.
     static func requestDelete(_ ids: Set<UUID>, scope: ThemedAlertScope, onDone: (() -> Void)? = nil) {
         guard !ids.isEmpty else { return }
-        if DeleteConfirmationPreference.shared.skip {
+        let home = homeDeleteMessage(ids)
+        if DeleteConfirmationPreference.shared.skip, home == nil {
             delete(ids)
             onDone?()
             return
@@ -135,7 +143,7 @@ enum ChatBatchActions {
             ThemedAlertRequest(
                 id: requestId,
                 title: deleteTitle(count: count),
-                message: deleteMessage(count: count),
+                message: [deleteMessage(count: count), home].compactMap(\.self).joined(separator: "\n\n"),
                 accessory: AnyView(DontAskAgainToggle()),
                 buttons: [
                     .cancel(L("Cancel")),

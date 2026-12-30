@@ -267,6 +267,11 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// and add it with `add_skill` without GitHub. Skills added from it
         /// are deleted afterwards.
         public let seedCatalog: SeedCatalog?
+        /// Pins the Orchestrator's mode (`router` or `agent`) for a
+        /// `default_agent` / `orchestrator` case and restores the saved mode
+        /// afterwards. nil leaves the stored mode, which defaults to router.
+        /// Other domains ignore this field.
+        public let orchestratorMode: OrchestratorMode?
 
         public init(
             requirePlugins: [String]? = nil,
@@ -290,7 +295,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             seedConfigHistory: SeedConfigHistory? = nil,
             seedTeammates: [String]? = nil,
             seedSkillsDirectory: String? = nil,
-            seedCatalog: SeedCatalog? = nil
+            seedCatalog: SeedCatalog? = nil,
+            orchestratorMode: OrchestratorMode? = nil
         ) {
             self.requirePlugins = requirePlugins
             self.seedMethods = seedMethods
@@ -314,6 +320,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.seedTeammates = seedTeammates
             self.seedSkillsDirectory = seedSkillsDirectory
             self.seedCatalog = seedCatalog
+            self.orchestratorMode = orchestratorMode
         }
     }
 
@@ -2708,6 +2715,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// committed. Tool expectations cover every turn; `rubric` grades
         /// the last turn's answer. Not used by `configurator` cases.
         public let followUpTurns: [String]?
+        /// The Orchestrator in agent mode: scripted approvals and results,
+        /// and checks per turn. Needs `fixtures.orchestratorMode: agent`.
+        public let agentMode: AgentModeExpectations?
 
         public init(
             rubric: [String]? = nil,
@@ -2719,9 +2729,11 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             expectAutomations: [AutomationMatcher]? = nil,
             expectAutomationCount: Int? = nil,
             settingsPathsMustBeGrounded: Bool? = nil,
-            followUpTurns: [String]? = nil
+            followUpTurns: [String]? = nil,
+            agentMode: AgentModeExpectations? = nil
         ) {
             self.followUpTurns = followUpTurns
+            self.agentMode = agentMode
             self.rubric = rubric
             self.mustCallTools = mustCallTools
             self.mustNotCallTools = mustNotCallTools

@@ -498,6 +498,11 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
             )
         }
 
+        let change = DeclinedConfigChanges.Change(plan, prune: prune)
+        if ChatExecutionContext.declinedConfigChanges?.contains(change) == true {
+            return DeclinedConfigChanges.refusal(tool: name)
+        }
+
         // EVERY apply gets the dedicated plan-review approval — the in-chat
         // card renders the structured diff (with risks highlighted and a
         // prune warning) and its answer resolves this await. This is the
@@ -547,6 +552,7 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
         case .approved:
             break
         case .denied:
+            ChatExecutionContext.declinedConfigChanges?.record(change)
             return ToolEnvelope.failure(
                 kind: .userDenied,
                 message: "User declined the configuration changes. Nothing was applied.",
@@ -573,7 +579,7 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
         options.quickActions = quickActions
         let results = await ConfigApplier.apply(
             document: document, prune: prune, options: options, caller: caller, approvalId: approvalId,
-            requestText: requestText)
+            requestText: requestText, askedBy: Self.historyAskedBy(template: basedOn))
         if let template = basedOn, let actions = template.quickActions,
             let name = document.agents?.first?.name,
             plan.actions.contains(where: { $0.section == "agents" && $0.target == name && $0.kind == .create })
@@ -877,6 +883,15 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
         return ToolEnvelope.success(tool: name, result: result)
     }
 
+    /// The Orchestrator and its thread, when history credits a template it
+    /// installed in agent mode; nil when the caller already says who asked.
+    static func historyAskedBy(template: AgentTemplate?) -> ConfigChangeCaller? {
+        guard template != nil else { return nil }
+        let caller = historyCaller(template: nil)
+        if case .orchestrator = caller { return caller }
+        return nil
+    }
+
     /// Who configuration history credits with an apply from this tool.
     static func historyCaller(template: AgentTemplate?) -> ConfigChangeCaller {
         if let template { return .templateInstall(templateId: template.slug) }
@@ -884,7 +899,13 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
             return .pairedPhone(
                 deviceKey: ChatExecutionContext.syncReviewerScope ?? ChatExecutionContext.currentSessionId ?? "")
         }
-        return .configurator(sessionId: ChatExecutionContext.currentSessionId ?? "")
+        let sessionId = ChatExecutionContext.currentSessionId ?? ""
+        if ChatExecutionContext.currentAgentId == Agent.defaultId,
+            DefaultAgentConfigurationStore.currentOrchestratorMode == .agent
+        {
+            return .orchestrator(sessionId: sessionId)
+        }
+        return .configurator(sessionId: sessionId)
     }
 
     /// A chat apply only adds starters (Mac or paired phone); a template

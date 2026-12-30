@@ -55,27 +55,37 @@ struct ChatTabLayoutStore: @unchecked Sendable {
     /// v1 records only had chat tabs; they decode as v2 chat entries.
     static let legacyDefaultsKey = "chatTabLayout.v1"
 
-    private let defaults: UserDefaults
+    /// Agent mode's tabs, kept apart so router mode's come back untouched.
+    static let agentMode = ChatTabLayoutStore(key: "chatTabLayout.agentMode.v1")
+    static func of(_ mode: OrchestratorMode) -> ChatTabLayoutStore { mode == .agent ? agentMode : shared }
 
-    init(defaults: UserDefaults = .standard) {
+    private let defaults: UserDefaults
+    private let key: String
+
+    init(defaults: UserDefaults = .standard, key: String = Self.defaultsKey) {
         self.defaults = defaults
+        self.key = key
     }
 
     func load() -> ChatTabLayout {
-        guard let data = defaults.data(forKey: Self.defaultsKey) ?? defaults.data(forKey: Self.legacyDefaultsKey),
+        guard let data = defaults.data(forKey: key) ?? legacyData,
             let layout = try? JSONDecoder().decode(ChatTabLayout.self, from: data)
         else { return ChatTabLayout() }
         return layout
     }
 
+    private var legacyData: Data? {
+        key == Self.defaultsKey ? defaults.data(forKey: Self.legacyDefaultsKey) : nil
+    }
+
     func save(_ layout: ChatTabLayout) {
-        defaults.removeObject(forKey: Self.legacyDefaultsKey)
+        if key == Self.defaultsKey { defaults.removeObject(forKey: Self.legacyDefaultsKey) }
         if layout.windows.isEmpty {
-            defaults.removeObject(forKey: Self.defaultsKey)
+            defaults.removeObject(forKey: key)
             return
         }
         guard let data = try? JSONEncoder().encode(layout) else { return }
-        defaults.set(data, forKey: Self.defaultsKey)
+        defaults.set(data, forKey: key)
     }
 
     /// Records for windows that are not in `openWindowIds`, oldest first.

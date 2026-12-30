@@ -111,6 +111,17 @@ enum InjectedContextSpans {
         return (String(text[..<cursor]), String(text[cursor...]))
     }
 
+    /// A turn's injected prefix without its `[Memory]` block.
+    static func removingMemory(_ prefix: String) -> String {
+        var text = prefix
+        while let start = text.range(of: "[Memory]\n"),
+            let end = text.range(of: "[/Memory]\n\n", range: start.upperBound ..< text.endIndex)
+        {
+            text.removeSubrange(start.lowerBound ..< end.upperBound)
+        }
+        return text
+    }
+
     /// True when `range` touches any injected block in `ranges`.
     static func overlaps(_ range: Range<String.Index>, _ ranges: [Range<String.Index>]) -> Bool {
         ranges.contains { $0.overlaps(range) }

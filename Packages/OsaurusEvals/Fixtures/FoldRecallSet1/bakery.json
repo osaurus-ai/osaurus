@@ -1,0 +1,1686 @@
+{
+  "id": "orchestrator_agent_folds.bakery",
+  "tags": [
+    "multi-topic",
+    "set1"
+  ],
+  "contextWindow": 32768,
+  "exchanges": [
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "The deck oven at the bakery is dying. Repair it again or lease a new one?"
+        },
+        {
+          "role": "assistant",
+          "content": "Lease, unless the repair comes with a guarantee. You've described two breakdowns this winter, and every lost morning costs you more than a month of lease. Before you decide, get three numbers: the monthly rate, who pays for call-outs, and what happens at the end of the term. A lease that includes service and a loan oven during repairs is worth paying a little more for. Also measure the back door, because deck ovens often arrive in one piece."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Back door is 94 cm wide. The repair man wants 2,180 for a new control board and gives no guarantee."
+        },
+        {
+          "role": "assistant",
+          "content": "Then the repair is poor value: 2,180 with no guarantee on an oven that has other old parts. With a 94 cm door you need a model that splits into modules, or one under about 90 cm deep. Most three-deck ovens come apart, but ask the dealer to put the largest single piece in writing. I'd stop the repair and compare leases."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Anything important in the bakery inbox?"
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:36 Greta W. | Job application | Do you also have it sliced?\n07:42 Nadim G. | Question about allergens | Do you also have it sliced?\n07:13 Katya N. | Order for Saturday | I'd like to change the number from ten to twelve.\n08:25 Aino E. | Job application | Could you let me know by the end of the week?\n10:22 Hotel Lindenhof | Breakfast rolls | We'd like 80 rolls every weekday from 1 June. Could you quote us by Friday?\n08:18 Katya C. | Delivery window | I'd like to change the number from ten to twelve.\n09:30 Gustav L. | Order for Saturday | Could you let me know by the end of the week?\n09:37 Ines T. | Job application | Could you let me know by the end of the week?\n09:28 Bram H. | Order for Saturday | Do you also have it sliced?\n10:34 Ugo S. | Order for Saturday | Do you also have it sliced?\n10:21 Nerys R. | Opening hours | Do you also have it sliced?\n10:35 Ivo F. | Invoice attached | This is a reminder, no action is needed.\n11:18 Maren T. | Invoice attached | Do you also have it sliced?\n11:20 Bram S. | Invoice attached | I'd like to change the number from ten to twelve.\n11:32 Bram M. | Invoice attached | We were very happy with the last order.\n12:38 Corin T. | Opening hours | Do you also have it sliced?\n12:24 Nerys R. | Newsletter | Could you let me know by the end of the week?\n12:38 Matteo R. | Invoice attached | We were very happy with the last order.\n13:56 Pavel E. | Opening hours | We were very happy with the last order.\n13:58 Nerys W. | Order for Saturday | Could you let me know by the end of the week?\n13:23 Tove D. | Order for Saturday | Do you also have it sliced?\n14:15 Corin V. | Delivery window | This is a reminder, no action is needed.\n14:31 Ivo E. | Question about allergens | Could you let me know by the end of the week?\n14:16 Wendel G. | Question about allergens | I'd like to change the number from ten to twelve.\n15:11 Nadim M. | Job application | I'd like to change the number from ten to twelve.\n15:53 Nerys B. | Delivery window | Could you let me know by the end of the week?\n15:36 Rosa N. | Opening hours | I'd like to change the number from ten to twelve.\n16:47 Dario B. | Order for Saturday | Please find the details below.\n16:20 Otmar D. | Question about allergens | I'd like to change the number from ten to twelve.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox today\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "One that matters: Hotel Lindenhof asks for 80 rolls every weekday from 1 June and wants a quote by Friday. That's a steady order, and rolls suit the new oven. The rest is routine: two invoices, a few order changes, and a job application."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Different thing. I have four people and I need the counter covered from 6:30 to 18:00, six days. How do I split it?"
+        },
+        {
+          "role": "assistant",
+          "content": "That's 69 counter hours a week, so with four people it's about 17 hours each before baking and cleaning. Use two shifts that overlap at the lunch rush: 6:30 to 12:45 and 11:45 to 18:00. Give everyone the same two days each week where you can, since people forgive an early start more easily than a changing one. Rotate only the Saturday."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Ruben can't do mornings on Wednesday and Friday because of his course. Imke wants no Saturdays."
+        },
+        {
+          "role": "assistant",
+          "content": "Both fit. Put Ruben on the late shift on Wednesday and Friday. If Imke never works Saturdays, the other three share them, so each does one in three. I'd say that openly to the team and give Imke the Monday opening in return, because it is the shift nobody else asks for. That way it looks like a trade and not a favour."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How were the sales this week? sales.csv"
+        },
+        {
+          "role": "tool",
+          "content": "row, product, baked, sold, thrown away, remark\n1, croissant, 125, 107, 1, school trip\n2, rye loaf, 110, 75, 6, normal\n3, cinnamon bun, 143, 86, 13, normal\n4, raisin bun, 101, 46, 2, school trip\n5, seeded roll, 35, 54, 13, half price after five\n6, croissant, 28, 95, 5, half price after five\n7, croissant, 140, 135, 5, school trip\n8, seeded roll, 48, 36, 10, normal\n9, cheese roll, 154, 146, 14, sold out by noon\n10, cheese roll, 131, 44, 1, normal\n11, spelt loaf, 131, 99, 5, rain\n12, cheese roll, 64, 89, 2, half price after five\n13, rye loaf, 106, 69, 1, sold out by noon\n14, croissant, 145, 30, 10, normal\n15, seeded roll, 24, 24, 0, school trip\n16, cinnamon bun, 93, 68, 12, normal\n17, raisin bun, 54, 136, 0, sold out by noon\n18, cinnamon bun, 95, 84, 14, half price after five\n19, cinnamon bun, 69, 142, 10, sold out by noon\n20, spelt loaf, 28, 115, 0, school trip\n21, croissant, 137, 149, 7, normal\n22, baguette, 77, 39, 2, rain\n23, rye loaf, 117, 88, 2, school trip\n24, rye loaf, 111, 141, 11, rain\n25, rye loaf, 83, 22, 9, normal\n26, cinnamon bun, 148, 122, 2, normal\n27, cheese roll, 54, 129, 0, half price after five\n28, baguette, 65, 80, 0, rain\n29, croissant, 100, 45, 11, sold out by noon\n30, cinnamon bun, 42, 49, 2, half price after five\n31, baguette, 74, 55, 10, normal\n32, rye loaf, 31, 78, 3, school trip\n33, baguette, 147, 102, 4, normal\n34, baguette, 23, 149, 7, school trip\n35, croissant, 125, 101, 1, normal\n36, seeded roll, 50, 17, 12, normal\n37, raisin bun, 53, 69, 6, normal\n38, seeded roll, 154, 116, 9, sold out by noon\n39, spelt loaf, 155, 81, 3, normal\n40, seeded roll, 104, 84, 1, sold out by noon\n41, cinnamon bun, 46, 84, 8, school trip\n42, baguette, 31, 45, 10, half price after five\n43, rye loaf, 58, 142, 13, rain\n44, raisin bun, 89, 73, 6, normal\n45, rye loaf, 125, 146, 10, normal\n46, seeded roll, 42, 34, 10, rain\n47, baguette, 46, 68, 11, normal\n48, spelt loaf, 35, 103, 11, rain\n49, rye loaf, 52, 34, 11, school trip\n50, raisin bun, 149, 16, 6, normal\n51, rye loaf, 143, 131, 9, sold out by noon\n52, cinnamon bun, 84, 115, 11, normal\n53, spelt loaf, 88, 123, 3, half price after five\n54, raisin bun, 124, 128, 13, rain\n55, cinnamon bun, 152, 136, 12, normal\n56, baguette, 41, 135, 2, school trip",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"sales.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "A normal week. Croissants and baguettes sell out, and the raisin buns come back most often. I'd bake a fifth fewer of those and see if anybody asks."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Our flour price went up again. Can you see what the last deliveries cost? They're in deliveries.csv."
+        },
+        {
+          "role": "tool",
+          "content": "note,date,item,sacks,price_per_sack,driver,remark\n5560,2026-01-01,spelt 630,29,17.70,Petit,one bag torn\n5561,2026-01-06,wheat 1050,17,17.80,Petit,late\n5562,2026-01-11,wheat 1050,15,17.70,Lund,ok\n5563,2026-01-16,wheat 550,29,17.00,Petit,left at side door\n5564,2026-01-21,wheat 1050,12,17.80,Maas,ok\n5565,2026-01-26,wheat 550,18,17.30,Maas,left at side door\n5566,2026-02-03,rye 1150,26,17.90,Hovi,one bag torn\n5567,2026-02-08,wheat 1050,21,17.70,Maas,late\n5568,2026-02-13,wheat 550,26,17.40,Petit,one bag torn\n5569,2026-02-18,wheat 550,20,17.50,Hovi,one bag torn\n5570,2026-02-23,rye 1150,12,17.10,Maas,left at side door\n5571,2026-02-28,wheat 550,21,17.60,Maas,ok\n5572,2026-03-05,wheat 550,18,18.30,Maas,left at side door\n5573,2026-03-10,spelt 630,24,18.60,Maas,one bag torn\n5574,2026-03-15,wheat 1050,20,18.50,Maas,ok\n5575,2026-03-20,rye 1150,12,18.60,Maas,ok\n5576,2026-03-25,wheat 1050,15,18.00,Maas,left at side door\n5577,2026-03-02,spelt 630,17,18.80,Hovi,left at side door\n5578,2026-04-07,wheat 1050,16,18.60,Petit,ok\n5579,2026-04-12,spelt 630,25,18.30,Maas,ok\n5580,2026-04-17,rye 1150,12,18.30,Hovi,left at side door\n5581,2026-04-22,wheat 550,13,18.20,Hovi,left at side door\n5582,2026-04-27,rye 1150,12,18.90,Lund,ok\n5583,2026-04-17,wheat 550,24,19.60,Lund,six sacks missing - signed under protest - no credit yet\n5584,2026-05-09,spelt 630,14,19.10,Maas,ok\n5585,2026-05-14,wheat 1050,12,19.90,Lund,ok\n5586,2026-05-19,spelt 630,16,19.90,Petit,one bag torn\n5587,2026-05-24,wheat 1050,24,19.20,Hovi,ok\n5588,2026-05-01,wheat 1050,19,19.30,Hovi,late\n5589,2026-05-06,wheat 1050,24,19.70,Maas,left at side door\n5590,2026-06-11,wheat 550,15,19.10,Maas,one bag torn\n5591,2026-06-16,rye 1150,19,19.60,Lund,left at side door\n5592,2026-06-21,spelt 630,21,19.80,Hovi,late\n5593,2026-06-26,wheat 550,16,19.30,Petit,one bag torn\n5594,2026-06-03,wheat 550,20,19.30,Hovi,late\n5595,2026-06-08,wheat 550,14,19.40,Petit,left at side door\n5596,2026-07-13,wheat 1050,13,20.00,Hovi,ok\n5597,2026-07-18,rye 1150,28,20.90,Hovi,ok\n5598,2026-07-23,rye 1150,16,20.70,Lund,late\n5599,2026-07-28,wheat 1050,30,20.00,Maas,left at side door\n5600,2026-07-05,rye 1150,21,20.00,Maas,one bag torn\n5601,2026-07-10,wheat 550,27,20.10,Lund,ok\n5602,2026-08-15,wheat 1050,14,20.10,Petit,one bag torn\n5603,2026-08-20,rye 1150,13,20.20,Lund,ok\n5604,2026-08-25,wheat 550,27,20.10,Petit,ok\n5605,2026-08-02,spelt 630,30,20.00,Petit,left at side door",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"deliveries.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "The price per 25 kg sack rose from about 17 to a little over 21 in the period. The jump came in one step in the spring and it hasn't come back down. One delivery stands out: it was short by six sacks and I don't see a credit for it. That is worth a phone call before you talk about prices, because it gives you a reason to open the conversation."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I talked to them. No discount. The mill in Ostrow offers 18.40 a sack if I take two pallets at a time."
+        },
+        {
+          "role": "assistant",
+          "content": "Two pallets is about 80 sacks, so check three things: whether you have a dry place for them, whether you use them within about ten weeks, and how the flour behaves. 18.40 against 21 saves around 200 per order. Ask Ostrow for four test sacks first. A different mill means a different water uptake, and your baguette will show it before anything else does."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Which orders do we have for the weekend?"
+        },
+        {
+          "role": "tool",
+          "content": "Weekend orders\n1, Evers, 1 spelt, 6 rolls, Sunday 10:30, paid, phone order\n2, Fuchs, 1 apple cake, Saturday 11:00, paid, regular\n3, Jansen, 12 croissants, Saturday 11:00, paid, phone order\n4, Kok, birthday cake, 12 people, Saturday 9:30, paid, regular\n5, Aalders, 1 apple cake, Sunday 10:30, pays at the counter, regular\n6, Mulder, 20 rolls, Saturday 8:00, pays at the counter, regular\n7, Hansen, 4 baguettes, Sunday 10:30, pays at the counter, regular\n8, Jansen, 2 rye, Saturday 11:00, pays at the counter, phone order\n9, Hansen, 2 rye, Sunday 10:30, pays at the counter, phone order\n10, Evers, 2 rye, Saturday 9:30, pays at the counter, regular\n11, Groen, 20 rolls, Sunday 9:00, pays at the counter, phone order\n12, Fuchs, 12 croissants, Sunday 10:30, paid, phone order\n13, Iversen, 2 rye, Sunday 10:30, pays at the counter, regular\n14, Dekker, birthday cake, 12 people, Saturday 9:30, pays at the counter, phone order\n15, Iversen, 1 spelt, 6 rolls, Saturday 9:30, pays at the counter, new customer\n16, Lammers, 20 rolls, Saturday 9:30, pays at the counter, phone order\n17, Groen, 20 rolls, Saturday 9:30, pays at the counter, regular\n18, Brandt, 1 spelt, 6 rolls, Saturday 8:00, pays at the counter, regular\n15, Okonkwo, christening cake for 30 with a blue ribbon, Sunday 9:00, paid, bring to St. Agnes and not to the shop\n20, Hansen, 12 croissants, Saturday 11:00, pays at the counter, regular\n21, Iversen, 1 apple cake, Saturday 11:00, paid, regular\n22, Kok, 1 apple cake, Sunday 10:30, pays at the counter, phone order\n23, Fuchs, 4 baguettes, Sunday 10:30, pays at the counter, phone order\n24, Evers, birthday cake, 12 people, Saturday 9:30, pays at the counter, regular\n25, Lammers, 1 apple cake, Saturday 11:00, paid, phone order\n26, Hansen, 4 baguettes, Saturday 9:30, pays at the counter, new customer\n27, Fuchs, 20 rolls, Sunday 10:30, pays at the counter, phone order\n28, Evers, 12 croissants, Saturday 11:00, paid, new customer\n29, Kok, 12 croissants, Sunday 9:00, paid, regular\n30, Brandt, 12 croissants, Sunday 9:00, paid, regular\n31, Hansen, 20 rolls, Saturday 11:00, pays at the counter, phone order\n32, Groen, 1 spelt, 6 rolls, Sunday 9:00, paid, regular\n33, Mulder, 1 apple cake, Saturday 9:30, pays at the counter, phone order",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"orders.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "All of it fits in two bakes. One needs a delivery: the christening cake for Okonkwo goes to St. Agnes on Sunday at nine and not to the shop. Everything else is picked up."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Test sacks were good, just 2% more water. We switch to Ostrow from the first of June."
+        },
+        {
+          "role": "assistant",
+          "content": "Good, Ostrow from 1 June, with 2% more water in the doughs. Write the new water figure on the recipe cards now, not in June, and mark which cards have been changed. Use up the old sacks in the sourdough, where a small difference matters least. And tell the old supplier in writing, so that no standing order keeps running."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I have a wedding cake order for 14 June, 110 guests. She wants four tiers with fresh flowers."
+        },
+        {
+          "role": "assistant",
+          "content": "For 110 guests, four round tiers of 30, 24, 18, and 12 cm give roughly 120 dessert portions. Fresh flowers need a barrier: wrap the stems and never push them straight into the cake, and ask the florist for unsprayed ones. In mid June the weather decides the filling, so I'd avoid whipped cream and choose a buttercream that holds at 25 degrees. Agree on the delivery time and on who puts the flowers on."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Look at the cold room log for me."
+        },
+        {
+          "role": "tool",
+          "content": "row, opening, closing, who, note\n1, 3.8, 4.6, Ruben, new delivery\n2, 3.6, 5.0, Tomasz, ok\n3, 3.6, 4.9, Tomasz, ok\n4, 5.2, 5.5, Ruben, new delivery\n5, 3.6, 5.0, Saskia, ok\n6, 4.1, 5.5, Tomasz, door left open briefly\n7, 4.0, 4.6, Tomasz, door left open briefly\n8, 4.4, 4.6, Saskia, new delivery\n9, 4.0, 4.9, Ruben, new delivery\n10, 3.6, 6.1, Ruben, ok\n11, 3.6, 5.5, Tomasz, new delivery\n12, 5.2, 4.6, Tomasz, ok\n13, 4.1, 4.6, Saskia, new delivery\n14, 3.8, 4.9, Tomasz, ok\n15, 4.1, 6.1, Imke, door left open briefly\n16, 3.8, 5.5, Imke, new delivery\n17, 5.2, 5.5, Imke, new delivery\n18, 3.8, 5.0, Ruben, door left open briefly\n19, 4.0, 4.9, Saskia, ok\n20, 4.0, 6.1, Tomasz, ok\n21, 4.0, 5.0, Imke, ok\n22, 3.8, 5.5, Ruben, ok\n23, 5.2, 5.0, Saskia, new delivery\n24, 4.0, 4.9, Saskia, ok\n25, 4.4, 5.0, Imke, ok\n26, 4.0, 6.1, Tomasz, ok\n27, 4.1, 5.5, Saskia, ok\n28, 5.2, 5.5, Tomasz, new delivery\n29, 4.0, 6.1, Tomasz, ok\n30, 3.6, 4.6, Imke, new delivery\n31, 5.2, 4.9, Saskia, ok\n32, 3.8, 4.6, Ruben, ok\n33, 3.6, 5.5, Ruben, ok\n34, 4.1, 4.6, Tomasz, door left open briefly\n35, 3.6, 5.5, Ruben, ok\n36, 3.8, 4.6, Imke, door left open briefly\n37, 5.2, 5.0, Imke, door left open briefly\n38, 4.0, 4.6, Saskia, ok\n39, 3.6, 5.5, Tomasz, door left open briefly\n40, 4.0, 6.1, Ruben, new delivery\n41, 3.8, 5.5, Tomasz, ok\n42, 5.2, 5.5, Ruben, new delivery\n43, 5.2, 5.5, Ruben, new delivery\n44, 5.2, 4.6, Saskia, new delivery\n45, 4.0, 4.6, Saskia, new delivery\n46, 3.8, 4.9, Tomasz, ok\n47, 3.6, 5.0, Ruben, ok\n48, 4.0, 4.6, Ruben, door left open briefly\n49, 3.8, 6.1, Imke, ok\n50, 5.2, 4.6, Imke, door left open briefly\n51, 4.1, 4.9, Tomasz, ok\n52, 4.4, 5.5, Imke, door left open briefly\n53, 4.0, 5.0, Saskia, ok\n54, 4.4, 4.9, Ruben, ok\n55, 3.6, 4.9, Imke, door left open briefly\n56, 5.2, 4.6, Imke, door left open briefly\n57, 4.0, 4.9, Saskia, ok\n58, 3.8, 5.0, Ruben, ok\n59, 4.0, 4.6, Saskia, new delivery\n60, 4.1, 5.0, Ruben, ok\n61, 4.1, 6.1, Tomasz, ok\n62, 5.2, 4.6, Imke, ok\n63, 4.0, 5.0, Tomasz, ok\n64, 5.2, 4.9, Saskia, door left open briefly\n65, 3.8, 6.1, Tomasz, ok\n66, 5.2, 4.9, Ruben, ok\n67, 4.0, 4.6, Saskia, ok\n68, 3.8, 6.1, Ruben, ok\n69, 4.4, 5.5, Imke, ok\n70, 4.4, 4.9, Ruben, door left open briefly\n71, 4.0, 4.6, Ruben, ok",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"coldroom.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "All readings are under 7 degrees. The evenings are a little warmer than the mornings, which fits with the torn seal."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Her name is Philippa Drost. She's allergic to pistachio, so none of that anywhere near it. The venue is the Boathouse."
+        },
+        {
+          "role": "assistant",
+          "content": "Noted: Philippa Drost, the Boathouse, and no pistachio anywhere near the cake. Treat that as a production rule and not only a recipe rule. Bake her tiers first thing on a clean bench, before the pistachio pastries, and use fresh piping bags. Tell the Boathouse in writing too, because their kitchen may add something to the plate that you never see."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "The food inspector left a report. It's in inspection.txt. What do I have to do?"
+        },
+        {
+          "role": "tool",
+          "content": "Food hygiene inspection, report 26-1187\n1. Sink area: labels present and dated; no action.\n2. Mixer: no pests found; no action.\n3. Proofing room: surfaces clean and intact; advice given orally.\n4. Mixer: no pests found; check again at next visit.\n5. Prep bench: no pests found; no action.\n6. Flour store: hand wash station stocked; advice given orally.\n7. Proofing room: hand wash station stocked; satisfactory.\n8. Prep bench: no pests found; check again at next visit.\n9. Proofing room: no pests found; no action.\n10. Counter: no pests found; satisfactory.\n11. Proofing room: no pests found; advice given orally.\n12. Staff toilet: no pests found; satisfactory.\n13. Proofing room: no pests found; check again at next visit.\n14. Sink area: surfaces clean and intact; advice given orally.\n15. Display case: no pests found; satisfactory.\n16. Sink area: surfaces clean and intact; advice given orally.\n17. Sink area: surfaces clean and intact; advice given orally.\n18. Cold room: door seal split at the lower hinge, 14 cm. Replace by 9 May and keep the invoice for the re-visit.\n19. Prep bench: labels present and dated; advice given orally.\n20. Sink area: hand wash station stocked; advice given orally.\n21. Proofing room: hand wash station stocked; check again at next visit.\n22. Flour store: gap of about 2 cm under the door. Fit a brush strip before the re-visit.\n23. Proofing room: surfaces clean and intact; advice given orally.\n24. Counter: labels present and dated; check again at next visit.\n25. Counter: hand wash station stocked; advice given orally.\n26. Display case: surfaces clean and intact; check again at next visit.\n27. Counter: no pests found; satisfactory.\n28. Prep bench: no pests found; check again at next visit.\n29. Records: cold room temperatures not logged 11 to 19 March.\n30. Staff toilet: labels present and dated; advice given orally.\n31. Mixer: surfaces clean and intact; advice given orally.\n32. Sink area: surfaces clean and intact; check again at next visit.\n33. Prep bench: no pests found; advice given orally.\n34. Staff toilet: no pests found; advice given orally.",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"inspection.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Most of it is fine. Three points need work: the seal on the cold room door, the gap under the flour store door, and the missing temperature log for part of March. The seal has the shortest deadline. The log can't be repaired after the fact, so don't fill it in now. Start a clean one today and say when you started."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Who should do the temperature log from now on? People forget."
+        },
+        {
+          "role": "assistant",
+          "content": "Give it to whoever opens, and tie it to something that already happens. The log hangs on the cold room door, and the opener writes the reading before taking out the butter. One reading at opening and one at closing is enough. If a reading is above 7 degrees, the same person writes what was done about it. A log with honest bad days convinces an inspector more than a perfect one."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Check the inbox again please."
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:41 Corin A. | Newsletter | Do you also have it sliced?\n07:35 Tove G. | Delivery window | Could you let me know by the end of the week?\n07:38 Leif C. | Delivery window | This is a reminder, no action is needed.\n08:53 Nerys S. | Delivery window | Do you also have it sliced?\n08:19 Wendel K. | Opening hours | Please find the details below.\n08:39 Corin N. | Job application | This is a reminder, no action is needed.\n09:38 Nerys G. | Invoice attached | We were very happy with the last order.\n09:14 Edda R. | Invoice attached | This is a reminder, no action is needed.\n09:34 Otmar F. | Invoice attached | We were very happy with the last order.\n10:54 Oona S. | Newsletter | We were very happy with the last order.\n10:59 Nadim N. | Invoice attached | Could you let me know by the end of the week?\n10:41 Ivo M. | Delivery window | We were very happy with the last order.\n11:51 Gustav C. | Question about allergens | Could you let me know by the end of the week?\n11:42 Farid C. | Order for Saturday | This is a reminder, no action is needed.\n11:11 Ivo F. | Newsletter | This is a reminder, no action is needed.\n12:19 Celia S. | Invoice attached | This is a reminder, no action is needed.\n12:33 Nerys K. | Opening hours | Could you let me know by the end of the week?\n12:39 Gustav B. | Invoice attached | Could you let me know by the end of the week?\n13:46 Matteo M. | Opening hours | This is a reminder, no action is needed.\n13:55 Jonas E. | Job application | I'd like to change the number from ten to twelve.\n13:18 Aino C. | Delivery window | Could you let me know by the end of the week?\n14:29 Aino S. | Newsletter | I'd like to change the number from ten to twelve.\n14:34 Otmar B. | Opening hours | Do you also have it sliced?\n14:57 Ugo W. | Delivery window | Could you let me know by the end of the week?\n15:48 Rosa H. | Invoice attached | We were very happy with the last order.\n15:27 Katya B. | Order for Saturday | This is a reminder, no action is needed.\n15:38 Ugo C. | Order for Saturday | Could you let me know by the end of the week?\n16:38 Petra L. | Delivery window | This is a reminder, no action is needed.\n16:50 Katya D. | Job application | Please find the details below.\n16:40 Rosa L. | Invoice attached | I'd like to change the number from ten to twelve.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox today\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Nothing urgent. Three order changes that I'd pass to whoever opens tomorrow, two invoices, and a thank-you for last week."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "OK, the opener does it, twice a day. I still have to order the brush strip for the flour store door."
+        },
+        {
+          "role": "assistant",
+          "content": "Settled: the opener keeps the log, with one reading at opening and one at closing. Still to do: order the brush strip for the flour store door. Measure the door first and buy one a little longer, since these can be cut with a hacksaw. Choose nylon bristles and not felt, because felt holds flour and brings back the problem it was meant to solve."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I got two lease offers. Can you compare them? leases.txt"
+        },
+        {
+          "role": "tool",
+          "content": "OFFER 1, Varga Baking Systems\nThree-deck electric, 60 months at 389 a month\nCall-outs: 145 each plus parts after year one\nLoan oven: no\nLargest single piece: 97 cm\nDelivery: 6 weeks\nEnd of term: return, or renew at 70%\nDeposit: two months\n\nOFFER 2, Thermet\nThree-deck electric with steam, 60 months at 428 a month\nCall-outs: included, within 24 hours\nLoan oven: yes, from day two\nLargest single piece: 88 cm\nDelivery: 9 weeks\nEnd of term: buy for 1,350 or return\nDeposit: none\nOld oven: removed at no cost",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"leases.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Over five years Varga costs less in total, but Thermet includes call-outs and a loan oven. With your two breakdowns this winter, one call-out a year already closes the gap. The largest single piece is 88 cm for Thermet and 97 for Varga, so only Thermet fits through your back door without taking out the frame. That settles it for me."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "And this week's sales?"
+        },
+        {
+          "role": "tool",
+          "content": "row, product, baked, sold, thrown away, remark\n1, seeded roll, 58, 115, 5, normal\n2, cheese roll, 37, 38, 7, normal\n3, spelt loaf, 98, 93, 11, half price after five\n4, rye loaf, 138, 149, 14, half price after five\n5, spelt loaf, 70, 103, 2, rain\n6, baguette, 43, 88, 12, normal\n7, spelt loaf, 43, 46, 2, half price after five\n9, seeded roll, 140, 61, 79, wrong tray size - baked double by mistake\n9, raisin bun, 97, 135, 12, normal\n10, seeded roll, 158, 55, 5, half price after five\n11, rye loaf, 104, 143, 7, school trip\n12, baguette, 130, 34, 7, normal\n13, spelt loaf, 138, 135, 9, half price after five\n14, raisin bun, 126, 46, 1, rain\n15, baguette, 88, 76, 14, sold out by noon\n16, spelt loaf, 160, 149, 11, half price after five\n17, raisin bun, 27, 116, 13, school trip\n18, rye loaf, 60, 37, 10, school trip\n19, spelt loaf, 131, 139, 11, rain\n20, rye loaf, 115, 130, 5, normal\n21, baguette, 78, 98, 11, school trip\n22, spelt loaf, 63, 26, 1, normal\n23, seeded roll, 66, 105, 9, school trip\n24, spelt loaf, 57, 59, 9, school trip\n25, croissant, 113, 65, 0, normal\n26, raisin bun, 123, 57, 6, normal\n27, cinnamon bun, 153, 148, 13, rain\n28, seeded roll, 62, 71, 11, school trip\n29, rye loaf, 53, 69, 1, normal\n30, croissant, 154, 124, 13, rain\n31, croissant, 71, 28, 6, normal\n32, seeded roll, 37, 51, 9, normal\n33, croissant, 120, 95, 8, rain\n34, croissant, 67, 62, 2, sold out by noon\n35, seeded roll, 49, 130, 1, normal\n36, croissant, 78, 38, 0, normal\n37, raisin bun, 127, 45, 2, normal\n38, seeded roll, 25, 76, 8, normal\n39, cinnamon bun, 32, 90, 5, normal\n40, cinnamon bun, 97, 44, 1, half price after five\n41, raisin bun, 101, 126, 1, school trip\n42, cinnamon bun, 138, 127, 6, sold out by noon\n43, baguette, 53, 93, 5, school trip\n44, cheese roll, 55, 109, 7, rain\n45, seeded roll, 157, 44, 11, normal\n46, spelt loaf, 140, 148, 12, rain\n47, rye loaf, 138, 42, 2, half price after five\n48, cheese roll, 117, 29, 9, normal\n49, rye loaf, 153, 40, 2, sold out by noon\n50, baguette, 46, 84, 9, sold out by noon\n51, raisin bun, 54, 99, 5, normal\n52, cheese roll, 155, 21, 12, normal\n53, cinnamon bun, 44, 18, 8, rain\n54, raisin bun, 73, 125, 3, normal\n55, seeded roll, 61, 44, 7, school trip\n56, seeded roll, 38, 65, 6, normal",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"sales.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "One bad line: the seeded rolls were baked double by mistake, and 79 were thrown away. Without that it's a better week than the last. Write the tray size on the recipe card."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Thermet it is. Sign for 60 months."
+        },
+        {
+          "role": "assistant",
+          "content": "Thermet, 60 months at 428 a month. Before you sign, have them write in two points they only offered in words: the largest piece at 88 cm, and removal of the old oven at no cost. Delivery takes 9 weeks, so plan how you bridge that time. If the old oven fails in between, ask whether the loan oven is available before delivery. Many dealers agree if you ask early."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Personal one. My daughter Noor has to choose between Latin and Spanish by the end of the month. She's 11."
+        },
+        {
+          "role": "assistant",
+          "content": "Ask Noor which one she'd still want to do on a bad day. Spanish gives quick rewards, because she can use it on holiday within a year. Latin suits children who like puzzles and rules, and it helps later with other languages and with grammar. The teacher matters more than the subject at 11. If the school lets her sit in on one lesson of each, that will tell you more than any argument."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Show me the weekend orders."
+        },
+        {
+          "role": "tool",
+          "content": "Weekend orders\n1, Dekker, 1 apple cake, Sunday 10:30, pays at the counter, regular\n2, Lammers, 1 apple cake, Sunday 10:30, paid, regular\n3, Brandt, 12 croissants, Sunday 10:30, paid, new customer\n4, Cole, 1 spelt, 6 rolls, Saturday 9:30, paid, new customer\n5, Iversen, 1 apple cake, Sunday 9:00, pays at the counter, phone order\n6, Kok, 12 croissants, Sunday 9:00, pays at the counter, phone order\n7, Fuchs, 1 spelt, 6 rolls, Sunday 10:30, pays at the counter, new customer\n8, Dekker, 4 baguettes, Saturday 9:30, pays at the counter, phone order\n9, Nagel, 20 rolls, Saturday 11:00, paid, new customer\n10, Lammers, 2 rye, Sunday 10:30, pays at the counter, regular\n11, Evers, 20 rolls, Sunday 10:30, pays at the counter, new customer\n12, Brandt, 2 rye, Sunday 9:00, pays at the counter, regular\n13, Aalders, 4 baguettes, Saturday 8:00, pays at the counter, phone order\n14, Lammers, 1 apple cake, Sunday 10:30, pays at the counter, regular\n15, Iversen, birthday cake, 12 people, Sunday 9:00, paid, phone order\n16, Fuchs, 4 baguettes, Saturday 9:30, pays at the counter, regular\n17, Cole, 2 rye, Sunday 10:30, paid, new customer\n18, Evers, birthday cake, 12 people, Saturday 9:30, paid, new customer\n19, Mulder, 1 spelt, 6 rolls, Sunday 10:30, paid, new customer\n20, Mulder, 4 baguettes, Saturday 11:00, paid, new customer\n21, Groen, 20 rolls, Sunday 10:30, paid, new customer\n22, Fuchs, 20 rolls, Sunday 10:30, pays at the counter, phone order\n23, Brandt, 20 rolls, Sunday 10:30, paid, regular\n24, Nagel, 20 rolls, Saturday 8:00, paid, phone order\n25, Dekker, 2 rye, Saturday 11:00, paid, phone order\n26, Aalders, 1 apple cake, Saturday 11:00, pays at the counter, regular\n27, Iversen, 20 rolls, Sunday 9:00, pays at the counter, new customer\n28, Jansen, 2 rye, Saturday 9:30, pays at the counter, regular\n29, Groen, 1 apple cake, Saturday 9:30, pays at the counter, new customer\n30, Jansen, 1 spelt, 6 rolls, Sunday 10:30, pays at the counter, phone order\n31, Kok, birthday cake, 12 people, Saturday 8:00, paid, new customer\n32, Mulder, 2 rye, Saturday 9:30, paid, new customer\n33, Iversen, 2 rye, Saturday 9:30, paid, phone order\n34, Nagel, 1 apple cake, Saturday 9:30, paid, regular\n35, Fuchs, 20 rolls, Sunday 10:30, pays at the counter, phone order",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"orders.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Twenty-six orders, and more than half are for Saturday before ten. I'd pack those on Friday evening as far as possible, and put the unpaid ones on a separate shelf."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "She sat in on both and picked Latin. The form goes to Mr. Aldous, not to the office."
+        },
+        {
+          "role": "assistant",
+          "content": "Latin, then, and it's her own choice, which helps on the days it gets hard. The form goes to Mr. Aldous and not to the office. Take a picture of it before she hands it in. For the first term, ten minutes of vocabulary a day works much better than an hour on Sunday, and she can do it at the bakery while you close."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Show me what the rota looks like for the next weeks. It's in rota.csv."
+        },
+        {
+          "role": "tool",
+          "content": "day,early,late,baking,note\nMon 4 May,Imke,Saskia,Tomasz,market day\nTue 5 May,Imke,Tomasz,me,normal day\nWed 6 May,Imke,Ruben,me,market day\nThu 7 May,Saskia,Tomasz,me,normal day\nFri 8 May,Saskia,Saskia,Tomasz,normal day\nSat 9 May,Tomasz,Ruben,Tomasz,normal day\nMon 11 May,Saskia,Ruben,me,large bread order\nTue 12 May,Tomasz,Saskia,Tomasz,normal day\nWed 13 May,Tomasz,Ruben,me,large bread order\nThu 14 May,Imke,Ruben,Tomasz,deep clean\nFri 15 May,Saskia,Ruben,me,normal day\nSat 16 May,Saskia,Ruben,me,normal day\nMon 18 May,Saskia,Tomasz,me,market day\nTue 19 May,Tomasz,Ruben,me,normal day\nWed 20 May,Tomasz,Ruben,Tomasz,market day\nThu 21 May,Imke,NOBODY,me,late shift open\nFri 22 May,Imke,Tomasz,Tomasz,deep clean\nSat 23 May,Saskia,Saskia,me,large bread order\nMon 25 May,Saskia,Ruben,me,deep clean\nTue 26 May,Imke,Tomasz,me,large bread order\nWed 27 May,Tomasz,Saskia,me,normal day\nThu 28 May,Tomasz,Tomasz,me,large bread order\nFri 29 May,Imke,Saskia,me,large bread order\nSat 30 May,Tomasz,Tomasz,me,deep clean\nMon 1 June,Tomasz,Tomasz,me,large bread order\nTue 2 June,Imke,Ruben,Tomasz,large bread order\nWed 3 June,Imke,Saskia,me,normal day\nThu 4 June,Saskia,Saskia,Tomasz,normal day\nFri 5 June,Saskia,NOBODY,Tomasz,late shift open\nSat 6 June,Imke,Tomasz,Tomasz,normal day\nMon 8 June,Imke,Tomasz,me,market day\nTue 9 June,Imke,Saskia,me,normal day\nWed 10 June,Saskia,Saskia,me,deep clean\nThu 11 June,Saskia,Ruben,me,normal day\nFri 12 June,Tomasz,Saskia,Tomasz,normal day\nSat 13 June,Imke,Tomasz,me,large bread order\nMon 15 June,Tomasz,Ruben,me,normal day\nTue 16 June,Tomasz,Ruben,me,deep clean\nWed 17 June,Saskia,Ruben,me,normal day\nThu 18 June,Tomasz,Ruben,me,normal day\nFri 19 June,Imke,Ruben,me,large bread order\nSat 20 June,Saskia,Tomasz,me,normal day",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"rota.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "It holds together, with two gaps. On two days there's nobody on the late shift. Apart from that, the hours are close to even, and Imke has no Saturdays. I'd fill the gaps before you hang it up, since a rota with holes teaches people that it will change anyway."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saskia takes both. And from now on the rota goes up four weeks ahead, not two."
+        },
+        {
+          "role": "assistant",
+          "content": "Good. Saskia covers both open days, and the rota goes up four weeks ahead from now on. Set one fixed day for it, such as the first Monday, so that nobody has to ask. After it's up, swaps happen between two people and you only confirm them. That takes you out of most of the messages you get in the evening now."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Cold room log again?"
+        },
+        {
+          "role": "tool",
+          "content": "row, opening, closing, who, note\n1, 4.4, 5.5, Imke, new delivery\n2, 3.8, 4.9, Ruben, ok\n3, 3.8, 5.0, Tomasz, ok\n4, 3.8, 5.0, Ruben, ok\n5, 4.0, 6.1, Ruben, ok\n6, 4.1, 4.9, Imke, ok\n7, 3.8, 5.5, Tomasz, ok\n8, 4.4, 5.5, Tomasz, ok\n9, 4.4, 5.0, Imke, ok\n10, 4.4, 4.6, Ruben, ok\n11, 4.1, 6.1, Tomasz, ok\n12, 4.4, 5.5, Tomasz, ok\n13, 4.1, 5.0, Ruben, ok\n14, 3.8, 6.1, Saskia, ok\n15, 4.0, 5.0, Imke, new delivery\n22, 4.2, 9.3, Ruben, compressor off after power cut - moved butter to the freezer\n17, 5.2, 4.9, Imke, ok\n18, 5.2, 4.9, Tomasz, ok\n19, 4.0, 6.1, Saskia, new delivery\n20, 4.4, 5.0, Saskia, ok\n21, 3.8, 4.6, Tomasz, new delivery\n22, 5.2, 4.6, Ruben, ok\n23, 3.8, 4.9, Ruben, ok\n24, 4.0, 5.5, Imke, ok\n25, 5.2, 4.6, Ruben, ok\n26, 3.6, 4.6, Imke, door left open briefly\n27, 4.4, 4.9, Ruben, ok\n28, 3.6, 5.5, Ruben, ok\n29, 4.4, 6.1, Saskia, ok\n30, 5.2, 5.0, Saskia, ok\n31, 4.4, 5.0, Imke, door left open briefly\n32, 3.6, 4.6, Saskia, ok\n33, 4.4, 5.5, Saskia, door left open briefly\n34, 4.4, 5.5, Imke, new delivery\n35, 3.6, 4.6, Imke, ok\n36, 3.6, 4.9, Tomasz, new delivery\n37, 3.8, 5.0, Tomasz, ok\n38, 5.2, 4.9, Tomasz, ok\n39, 5.2, 4.6, Saskia, ok\n40, 3.6, 4.9, Ruben, new delivery\n41, 4.4, 5.0, Ruben, door left open briefly\n42, 4.1, 5.5, Ruben, ok\n43, 4.0, 4.6, Saskia, ok\n44, 3.6, 5.5, Ruben, ok\n45, 3.8, 6.1, Ruben, ok\n46, 5.2, 6.1, Tomasz, ok\n47, 4.4, 6.1, Tomasz, ok\n48, 3.8, 4.9, Saskia, ok\n49, 4.4, 5.5, Tomasz, ok\n50, 3.6, 6.1, Tomasz, door left open briefly\n51, 4.4, 4.6, Saskia, ok\n52, 3.8, 4.6, Imke, ok\n53, 3.6, 6.1, Ruben, new delivery\n54, 5.2, 5.5, Imke, ok\n55, 4.1, 6.1, Saskia, ok\n56, 3.8, 6.1, Ruben, ok\n57, 3.6, 5.5, Saskia, ok\n58, 4.0, 4.6, Imke, ok\n59, 4.1, 5.5, Saskia, ok\n60, 3.8, 6.1, Imke, ok\n61, 4.1, 4.6, Tomasz, door left open briefly\n62, 4.0, 6.1, Imke, door left open briefly\n63, 3.8, 4.6, Imke, ok\n64, 5.2, 4.6, Saskia, door left open briefly\n65, 5.2, 6.1, Imke, ok\n66, 4.1, 4.9, Ruben, ok\n67, 4.1, 4.6, Ruben, new delivery\n68, 4.4, 5.5, Tomasz, door left open briefly\n69, 3.6, 5.5, Imke, new delivery\n70, 3.6, 6.1, Ruben, ok\n71, 5.2, 5.0, Imke, new delivery\n72, 3.8, 4.9, Imke, ok\n73, 3.6, 4.6, Saskia, ok\n74, 4.0, 5.5, Tomasz, ok\n75, 4.0, 5.0, Ruben, new delivery\n76, 3.6, 5.0, Saskia, door left open briefly",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"coldroom.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "One evening stands out: 9.3 degrees after a power cut, when Ruben moved the butter to the freezer. He did the right thing and wrote it down. Everything else is normal."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What should I charge for the wedding cake? Ingredients are around 140, and I think 16 hours of work."
+        },
+        {
+          "role": "assistant",
+          "content": "Count it properly: 140 for ingredients, 16 hours at 32 is 512, about 40 for delivery and boxes, and a share for the oven and the shop. That gives around 780 before profit. For 110 guests that is a little over 7 a portion, which is normal for a tiered cake with flowers. I'd quote 890 and say what it includes. Don't break out the hours, because people argue about hours and not about portions."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I quoted 860 and she accepted. She pays 300 up front. Lemon and elderflower for all four tiers."
+        },
+        {
+          "role": "assistant",
+          "content": "860 agreed, with 300 up front, and lemon and elderflower in all four tiers. That flavour is good in June, and it's free of nuts. Send her a one-page confirmation with the date, the Boathouse, the flavour, the allergy, and the balance of 560 due a week before. If the deposit hasn't arrived by the middle of May, ask once and hold the date for a few days."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What came in by mail today?"
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:33 Katya V. | Newsletter | We were very happy with the last order.\n07:29 Fiona D. | Newsletter | We were very happy with the last order.\n07:52 Leif H. | Job application | This is a reminder, no action is needed.\n12:40 Energie Direkt | Your new tariff | From 1 August your night rate is 0.187 per kWh. Accept before 20 June to keep it for two years.\n08:31 Dario E. | Invoice attached | I'd like to change the number from ten to twelve.\n08:56 Fiona M. | Newsletter | Could you let me know by the end of the week?\n09:25 Nadim K. | Delivery window | I'd like to change the number from ten to twelve.\n09:39 Sefa N. | Order for Saturday | I'd like to change the number from ten to twelve.\n09:46 Jonas E. | Question about allergens | This is a reminder, no action is needed.\n10:54 Rosa H. | Invoice attached | Do you also have it sliced?\n10:38 Anselm B. | Job application | Do you also have it sliced?\n10:14 Yusuf V. | Opening hours | We were very happy with the last order.\n11:12 Otmar G. | Newsletter | We were very happy with the last order.\n11:24 Sefa B. | Invoice attached | This is a reminder, no action is needed.\n11:34 Oona R. | Invoice attached | We were very happy with the last order.\n12:54 Celia A. | Opening hours | Do you also have it sliced?\n12:18 Rosa N. | Invoice attached | This is a reminder, no action is needed.\n12:50 Edda D. | Newsletter | I'd like to change the number from ten to twelve.\n13:48 Tove F. | Newsletter | I'd like to change the number from ten to twelve.\n13:37 Gustav D. | Invoice attached | I'd like to change the number from ten to twelve.\n13:24 Celia V. | Job application | Could you let me know by the end of the week?\n14:10 Maren B. | Order for Saturday | Could you let me know by the end of the week?\n14:30 Pavel G. | Invoice attached | We were very happy with the last order.\n14:16 Katya A. | Opening hours | Please find the details below.\n15:28 Anselm C. | Delivery window | I'd like to change the number from ten to twelve.\n15:53 Petra F. | Delivery window | Could you let me know by the end of the week?\n15:33 Fiona E. | Question about allergens | Could you let me know by the end of the week?\n16:23 Anselm S. | Job application | I'd like to change the number from ten to twelve.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox today\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "One to act on: the energy company offers a night rate of 0.187 for two years if you accept before 20 June. With an electric deck oven that starts at three in the morning, that's worth having."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "The florist hasn't told me yet if the flowers are unsprayed."
+        },
+        {
+          "role": "assistant",
+          "content": "Then that's open: the florist has to confirm that the flowers are unsprayed. Ask for the names of the flowers in the same message, because some common ones, such as lily of the valley, are poisonous whether or not they've been sprayed. If you don't hear back a week before, plan for sugar flowers on the tiers that people eat and fresh ones only at the base."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Should we take a stall at the Saturday market? 45 a day."
+        },
+        {
+          "role": "assistant",
+          "content": "At 45 a day you need about 30 extra loaves to cover the stall and one person for five hours. The real question is whether market customers are new ones or your own Saturday customers buying in another place. Try it for four Saturdays and count the shop's takings on the same days. Bring few things: two breads, one sweet, one savoury, and a card with your address."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Pull up the sales again."
+        },
+        {
+          "role": "tool",
+          "content": "row, product, baked, sold, thrown away, remark\n1, cinnamon bun, 38, 34, 6, rain\n2, spelt loaf, 70, 142, 13, rain\n3, spelt loaf, 105, 16, 14, normal\n4, spelt loaf, 131, 71, 2, normal\n5, raisin bun, 96, 40, 5, school trip\n6, spelt loaf, 85, 47, 10, rain\n7, raisin bun, 61, 97, 10, half price after five\n8, spelt loaf, 62, 69, 3, school trip\n9, raisin bun, 81, 96, 10, school trip\n10, raisin bun, 51, 20, 9, normal\n11, cheese roll, 32, 90, 0, half price after five\n12, seeded roll, 150, 120, 7, normal\n13, raisin bun, 27, 83, 11, normal\n14, cinnamon bun, 43, 61, 9, sold out by noon\n15, cheese roll, 143, 68, 12, school trip\n16, rye loaf, 67, 104, 5, normal\n17, cheese roll, 72, 38, 6, sold out by noon\n18, rye loaf, 150, 148, 2, school trip\n19, cheese roll, 156, 94, 3, normal\n20, raisin bun, 133, 134, 1, school trip\n21, seeded roll, 127, 120, 6, sold out by noon\n22, cheese roll, 74, 42, 13, normal\n23, raisin bun, 152, 70, 2, half price after five\n24, cheese roll, 151, 97, 12, normal\n25, spelt loaf, 47, 142, 7, sold out by noon\n26, croissant, 156, 138, 14, sold out by noon\n27, rye loaf, 75, 29, 8, normal\n28, baguette, 74, 67, 4, sold out by noon\n29, cheese roll, 137, 125, 2, normal\n30, spelt loaf, 160, 35, 12, normal\n31, rye loaf, 71, 62, 4, school trip\n32, cinnamon bun, 134, 86, 2, rain\n33, raisin bun, 89, 19, 12, rain\n34, spelt loaf, 56, 135, 13, rain\n35, croissant, 75, 64, 11, half price after five\n36, cinnamon bun, 80, 74, 13, normal\n37, cheese roll, 141, 125, 6, normal\n38, baguette, 85, 57, 3, normal\n39, croissant, 23, 95, 4, normal\n40, raisin bun, 147, 79, 11, half price after five\n41, croissant, 99, 116, 3, half price after five\n42, seeded roll, 74, 80, 5, rain\n43, raisin bun, 140, 108, 14, sold out by noon\n44, raisin bun, 30, 29, 10, half price after five\n45, croissant, 114, 102, 9, half price after five\n46, rye loaf, 120, 33, 3, normal\n47, croissant, 90, 25, 4, half price after five\n48, cheese roll, 156, 71, 9, rain\n49, rye loaf, 135, 109, 8, rain\n50, cheese roll, 158, 132, 3, school trip\n51, raisin bun, 72, 59, 0, school trip\n52, spelt loaf, 24, 62, 5, rain\n53, raisin bun, 111, 26, 9, rain\n54, seeded roll, 130, 111, 10, normal\n55, baguette, 78, 84, 11, school trip\n56, cheese roll, 73, 31, 9, rain",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"sales.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Better than last week, mainly on Friday and Saturday. Rye is the one that runs out. It's gone by noon on three days."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Let's try it, four Saturdays starting 9 May. Tomasz wants to do it."
+        },
+        {
+          "role": "assistant",
+          "content": "Four Saturdays from 9 May, with Tomasz on the stall. Let him choose what goes on the table, because he'll sell what he believes in. Count three things each time: loaves sold, takings, and what came back. Decide after the fourth Saturday and not after the first, since the first is always either lucky or wet."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Which stall place is good? I looked at the market site."
+        },
+        {
+          "role": "tool",
+          "content": "Saturday market, free places\nStall 12: 2 m, shared power, middle row, shade all day.\nStall 13: 3 m, shared power, behind the church, sun until noon.\nStall 14: 4 m, no power, behind the church, windy corner.\nStall 15: 4 m, no power, on the north row, sheltered.\nStall 16: 4 m, shared power, behind the church, sheltered.\nStall 17: 4 m, no power, on the north row, shade all day.\nStall 18: 4 m, no power, by the fish van, sun until noon.\nStall 19: 2 m, shared power, by the fish van, windy corner.\nStall 20: 2 m, no power, behind the church, sheltered.\nStall 21: 4 m, no power, behind the church, sheltered.\nStall 22: 2 m, no power, by the fish van, sun until noon.\nStall 23: 2 m, no power, on the north row, windy corner.\nStall 24: 4 m, no power, by the bus stop, sheltered.\nStall 25: 4 m, no power, middle row, windy corner.\nStall 26: 4 m, shared power, behind the church, shade all day.\nStall 27: 3 m, own power socket, next to the fountain entrance, shade from eleven.\nStall 28: 3 m, shared power, by the fish van, windy corner.\nStall 29: 4 m, shared power, on the north row, windy corner.\nStall 30: 4 m, shared power, middle row, sun until noon.\nStall 31: 4 m, shared power, on the north row, windy corner.\nStall 32: 3 m, no power, by the fish van, sheltered.\nStall 33: 4 m, no power, by the fish van, windy corner.\nStall 34: 2 m, no power, on the north row, sun until noon.\nStall 35: 3 m, no power, behind the church, sun until noon.\nStall 36: 2 m, shared power, middle row, sun until noon.\nStall 37: 3 m, shared power, middle row, windy corner.",
+          "tool": "search_and_extract",
+          "arguments": "{\"query\": \"Saturday market stall plan\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Take one of the places near the fountain entrance. Most people come in there with empty bags. Avoid the end by the fish van, for the obvious reason, and any place without power if you want to keep the savoury things warm."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Orders for this weekend?"
+        },
+        {
+          "role": "tool",
+          "content": "Weekend orders\n1, Mulder, 4 baguettes, Saturday 9:30, paid, phone order\n2, Brandt, 2 rye, Saturday 9:30, pays at the counter, new customer\n19, Fairweather, 60 mini quiches, Saturday 11:00, paid, no onion in any of them\n4, Evers, birthday cake, 12 people, Sunday 9:00, pays at the counter, phone order\n5, Kok, 4 baguettes, Sunday 10:30, paid, phone order\n6, Evers, 1 spelt, 6 rolls, Sunday 9:00, pays at the counter, regular\n7, Hansen, 4 baguettes, Saturday 9:30, pays at the counter, phone order\n8, Hansen, 20 rolls, Saturday 9:30, paid, phone order\n9, Nagel, 4 baguettes, Sunday 10:30, pays at the counter, new customer\n10, Hansen, 2 rye, Sunday 9:00, paid, new customer\n11, Jansen, birthday cake, 12 people, Saturday 11:00, pays at the counter, regular\n12, Jansen, 2 rye, Sunday 9:00, paid, regular\n13, Hansen, 12 croissants, Saturday 9:30, pays at the counter, phone order\n14, Kok, 12 croissants, Saturday 11:00, pays at the counter, new customer\n15, Mulder, birthday cake, 12 people, Sunday 9:00, paid, regular\n16, Lammers, birthday cake, 12 people, Saturday 9:30, paid, phone order\n17, Mulder, 4 baguettes, Saturday 8:00, pays at the counter, phone order\n18, Brandt, 2 rye, Sunday 9:00, paid, phone order\n19, Kok, 4 baguettes, Saturday 11:00, paid, new customer\n20, Iversen, birthday cake, 12 people, Saturday 8:00, pays at the counter, phone order\n21, Fuchs, 12 croissants, Saturday 9:30, paid, phone order\n22, Kok, birthday cake, 12 people, Sunday 9:00, paid, regular\n23, Jansen, 1 spelt, 6 rolls, Sunday 10:30, paid, regular\n24, Iversen, 1 apple cake, Saturday 9:30, paid, phone order\n25, Brandt, 20 rolls, Saturday 11:00, pays at the counter, phone order\n26, Fuchs, 12 croissants, Sunday 10:30, paid, regular\n27, Aalders, 1 spelt, 6 rolls, Sunday 9:00, paid, phone order\n28, Mulder, 1 apple cake, Saturday 9:30, pays at the counter, new customer\n29, Fuchs, 4 baguettes, Sunday 9:00, paid, regular\n30, Dekker, 2 rye, Saturday 8:00, pays at the counter, regular\n31, Cole, birthday cake, 12 people, Sunday 9:00, paid, regular\n32, Hansen, 1 spelt, 6 rolls, Saturday 11:00, paid, phone order\n33, Dekker, 12 croissants, Saturday 8:00, pays at the counter, regular\n34, Evers, 1 apple cake, Saturday 11:00, pays at the counter, regular",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"orders.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "The large one is 60 mini quiches for Fairweather on Saturday at eleven, with no onion in any of them. Start those on Friday. The rest is bread and rolls."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Tomasz asked me for a raise. He earns 15.20 an hour and has been here three years."
+        },
+        {
+          "role": "assistant",
+          "content": "Three years with no trouble, and he now offers to run the market. That is a good moment to say yes to something. Look at what it would cost to replace him: weeks of training, and mistakes with the dough. One euro an hour costs you about 170 a month with charges. If you agree, tie it to what he already does and not to the stall, or the raise will hang on the trial."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I'll give him 16.40 from July."
+        },
+        {
+          "role": "assistant",
+          "content": "16.40 from July. Tell him yourself, in a quiet moment, and give the reason: three years, and the doughs he runs alone. Put it in writing the same day. Expect Saskia to hear about it within a week, so decide now what you'd say if she asks. The honest answer is usually about duties and not about time."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "The shop sign is faded. A painter wants 640, a printed one costs 290."
+        },
+        {
+          "role": "assistant",
+          "content": "Paint it, if the front of the shop is old wood. A painted sign lasts about ten years and can be touched up, and people photograph it. A printed one looks fine for four or five. The difference is 350 over ten years. Ask the painter for a sketch at real size on paper, and hang it up for a day before you agree to the lettering."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Is the cold room OK?"
+        },
+        {
+          "role": "tool",
+          "content": "row, opening, closing, who, note\n1, 4.0, 5.5, Ruben, new delivery\n2, 3.8, 4.6, Imke, ok\n3, 4.0, 4.9, Tomasz, new delivery\n4, 3.6, 5.5, Tomasz, door left open briefly\n5, 4.1, 6.1, Tomasz, ok\n6, 3.6, 6.1, Ruben, ok\n7, 3.8, 4.6, Ruben, ok\n8, 4.0, 5.5, Saskia, door left open briefly\n9, 4.1, 5.5, Tomasz, new delivery\n10, 5.2, 4.9, Tomasz, ok\n11, 4.1, 5.5, Ruben, ok\n12, 4.1, 4.6, Tomasz, ok\n13, 4.1, 5.0, Saskia, ok\n14, 3.8, 5.0, Saskia, ok\n15, 4.4, 5.0, Ruben, ok\n16, 3.8, 4.6, Saskia, ok\n17, 5.2, 4.9, Tomasz, ok\n18, 5.2, 6.1, Saskia, new delivery\n19, 4.1, 4.9, Saskia, ok\n20, 4.1, 4.9, Saskia, door left open briefly\n21, 5.2, 6.1, Ruben, new delivery\n22, 5.2, 4.6, Ruben, ok\n23, 4.4, 4.9, Saskia, ok\n24, 3.8, 6.1, Saskia, ok\n25, 5.2, 4.6, Ruben, ok\n26, 5.2, 5.5, Imke, door left open briefly\n27, 4.0, 5.0, Ruben, ok\n28, 4.0, 5.5, Imke, ok\n29, 4.1, 5.5, Ruben, door left open briefly\n30, 4.1, 4.6, Imke, ok\n31, 5.2, 4.6, Ruben, door left open briefly\n32, 4.1, 5.0, Saskia, ok\n33, 4.1, 5.0, Ruben, ok\n34, 4.0, 5.0, Imke, ok\n35, 3.6, 4.6, Ruben, door left open briefly\n36, 3.6, 4.9, Ruben, ok\n37, 4.4, 6.1, Tomasz, ok\n38, 4.0, 5.0, Ruben, new delivery\n39, 3.8, 6.1, Tomasz, new delivery\n40, 5.2, 6.1, Imke, ok\n41, 4.0, 4.6, Tomasz, door left open briefly\n42, 3.8, 5.0, Imke, ok\n43, 5.2, 4.6, Imke, ok\n44, 5.2, 6.1, Ruben, ok\n45, 4.4, 4.9, Ruben, door left open briefly\n46, 4.4, 5.5, Tomasz, new delivery\n47, 4.1, 4.6, Ruben, new delivery\n48, 4.1, 5.5, Saskia, new delivery\n49, 4.1, 5.0, Saskia, ok\n50, 4.4, 4.9, Tomasz, new delivery\n51, 3.8, 5.0, Tomasz, door left open briefly\n52, 5.2, 5.5, Saskia, ok\n53, 4.0, 4.9, Imke, ok\n54, 4.1, 4.9, Ruben, ok\n55, 4.1, 4.9, Saskia, ok\n56, 4.4, 6.1, Saskia, door left open briefly\n57, 5.2, 4.6, Imke, ok\n58, 3.6, 5.0, Tomasz, door left open briefly\n59, 4.1, 4.9, Saskia, ok\n60, 4.1, 5.0, Saskia, new delivery\n61, 4.4, 6.1, Ruben, new delivery\n62, 4.0, 4.6, Imke, new delivery\n63, 4.4, 4.9, Saskia, ok\n64, 3.6, 6.1, Tomasz, ok\n65, 4.0, 4.6, Tomasz, ok\n66, 3.6, 4.6, Imke, ok\n67, 5.2, 4.9, Ruben, ok\n68, 4.0, 6.1, Tomasz, ok\n69, 4.1, 5.5, Saskia, new delivery\n70, 5.2, 5.5, Saskia, ok\n71, 3.8, 6.1, Tomasz, door left open briefly\n72, 3.6, 4.9, Ruben, door left open briefly",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"coldroom.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Clean. Every reading is there, and none is above 6.1. That's the kind of log the inspector wants to see."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Painted then. Dark green with cream letters. She can start on 26 May."
+        },
+        {
+          "role": "assistant",
+          "content": "Painted, dark green with cream letters, starting 26 May. That contrast reads well from across the street. Ask whether she needs the ladder space on the pavement, since that may need a permit for the day. Keep the shop open. A painter at work in front of a bakery brings people in."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Is there a cheaper card reader than the one we have? We pay 1.9%."
+        },
+        {
+          "role": "tool",
+          "content": "Card readers for small shops\n1. Tillo comparison (2025): 1.7% without contract; 12 month term. Updated 27 March.\n2. Kontor One price list (2026): 29 for the device; pays out in three days. Updated 26 January.\n3. Payleaf forum thread (2026): prints receipts; no monthly fee. Updated 5 March.\n4. Tillo FAQ (2022): prints receipts; prints receipts. Updated 20 June.\n5. Payleaf forum thread (2026): 12 month term; no monthly fee. Updated 21 April.\n6. Payleaf review (2022): no monthly fee; 1.4% per payment. Updated 15 March.\n7. Swipely FAQ (2024): prints receipts; 12 month term. Updated 5 March.\n8. Marktpay guide (2025): pays out in three days; no monthly fee. Updated 25 March.\n9. Tillo FAQ (2026): no monthly fee; no monthly fee. Updated 18 June.\n10. Swipely price list (2025): pays out in three days; works offline for an hour. Updated 5 September.\n11. Kontor One forum thread (2024): 12 month term; prints receipts. Updated 11 June.\n12. Kontor One forum thread (2022): no monthly fee; 29 for the device. Updated 23 November.\n13. Kassello: 1.29% per payment, no monthly fee, device 39. Money is in the account at 07:00 the next morning, weekends included. Needs a separate receipt printer.\n14. Kontor One guide (2025): no monthly fee; pays out in three days. Updated 19 September.\n15. Zentpay checklist (2026): no monthly fee; 29 for the device. Updated 22 March.\n16. Marktpay forum thread (2024): works offline for an hour; 1.7% without contract. Updated 8 January.\n17. Tillo guide (2023): prints receipts; works offline for an hour. Updated 6 November.\n18. Payleaf FAQ (2026): pays out in three days; prints receipts. Updated 6 November.\n19. Swipely guide (2024): 12 month term; prints receipts. Updated 22 March.\n20. Tillo review (2026): no monthly fee; 12 month term. Updated 26 June.\n21. Marktpay comparison (2022): 1.7% without contract; 1.4% per payment. Updated 28 April.\n22. Marktpay forum thread (2022): prints receipts; pays out in three days. Updated 6 June.",
+          "tool": "web_search",
+          "arguments": "{\"query\": \"card reader small shop fees\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Yes. For a shop your size, 1.2 to 1.5% is normal, and some have no monthly fee. The thing to look at is how fast the money arrives, since a bakery buys ingredients every week. Two of these pay out the next day."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Anything important in the bakery inbox?"
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:11 Edda P. | Delivery window | This is a reminder, no action is needed.\n07:34 Tove T. | Opening hours | I'd like to change the number from ten to twelve.\n07:21 Fiona M. | Order for Saturday | We were very happy with the last order.\n08:44 Fiona H. | Delivery window | Please find the details below.\n08:50 Nerys G. | Newsletter | We were very happy with the last order.\n08:32 Sefa A. | Delivery window | Could you let me know by the end of the week?\n09:52 Dario A. | Job application | I'd like to change the number from ten to twelve.\n09:17 Bram L. | Opening hours | Please find the details below.\n09:18 Celia N. | Opening hours | We were very happy with the last order.\n10:49 Farid G. | Job application | I'd like to change the number from ten to twelve.\n10:29 Bram P. | Invoice attached | Do you also have it sliced?\n10:17 Nadim S. | Question about allergens | I'd like to change the number from ten to twelve.\n11:15 Jonas E. | Invoice attached | Could you let me know by the end of the week?\n11:20 Bram M. | Opening hours | Please find the details below.\n11:23 Petra W. | Job application | Please find the details below.\n12:19 Tove P. | Invoice attached | Do you also have it sliced?\n12:34 Anselm D. | Question about allergens | Could you let me know by the end of the week?\n12:26 Yusuf A. | Invoice attached | I'd like to change the number from ten to twelve.\n13:36 Otmar D. | Order for Saturday | Do you also have it sliced?\n13:11 Tove C. | Invoice attached | Do you also have it sliced?\n13:34 Nadim H. | Question about allergens | Could you let me know by the end of the week?\n14:44 Katya N. | Delivery window | Could you let me know by the end of the week?\n14:38 Petra N. | Delivery window | Do you also have it sliced?\n14:17 Vera N. | Opening hours | Do you also have it sliced?\n15:39 Matteo N. | Delivery window | Please find the details below.\n15:33 Katya F. | Invoice attached | This is a reminder, no action is needed.\n15:55 Katya M. | Question about allergens | Please find the details below.\n16:19 Edda G. | Invoice attached | I'd like to change the number from ten to twelve.\n16:50 Zita R. | Newsletter | We were very happy with the last order.\n16:50 Aino K. | Delivery window | Please find the details below.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox today\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Quiet day. A newsletter, two questions about opening hours, and somebody who wants the spelt loaf sliced."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I'll think about the reader after the summer. Remind me when I ask what's left to do."
+        },
+        {
+          "role": "assistant",
+          "content": "Fine: the card reader waits until after the summer, and I'll list it when you ask what's left. Nothing is lost by waiting except about half a percent. Check your present contract for the notice period in the meantime, because some renew for a year without a word."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "I want one new bread for summer. Something with less work than the sourdough."
+        },
+        {
+          "role": "assistant",
+          "content": "A potato bread. It keeps for three days, it forgives a warm bakery, and you can make the dough the evening before. Use about 25% cooked potato on the flour weight and hold back some water, since potatoes vary. It also uses the trimmings from your savoury pies. A focaccia is even less work, but it's best within hours, so what you don't sell by noon is lost."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How were the sales this week? sales.csv"
+        },
+        {
+          "role": "tool",
+          "content": "row, product, baked, sold, thrown away, remark\n1, seeded roll, 73, 89, 4, school trip\n2, seeded roll, 143, 146, 4, half price after five\n3, croissant, 100, 147, 4, normal\n4, baguette, 88, 126, 1, sold out by noon\n5, cheese roll, 111, 132, 0, half price after five\n6, baguette, 54, 135, 14, normal\n7, raisin bun, 155, 86, 5, rain\n8, baguette, 147, 65, 1, half price after five\n9, baguette, 121, 150, 13, sold out by noon\n10, baguette, 89, 21, 10, school trip\n11, seeded roll, 73, 28, 1, school trip\n12, rye loaf, 87, 103, 13, normal\n13, spelt loaf, 131, 52, 11, school trip\n14, croissant, 160, 18, 2, normal\n15, baguette, 137, 25, 5, half price after five\n16, raisin bun, 134, 46, 4, normal\n17, croissant, 60, 28, 2, rain\n18, rye loaf, 73, 92, 12, sold out by noon\n19, spelt loaf, 28, 56, 8, normal\n20, croissant, 41, 96, 10, normal\n21, raisin bun, 41, 141, 12, half price after five\n22, rye loaf, 122, 121, 10, normal\n23, cheese roll, 97, 47, 10, sold out by noon\n24, cheese roll, 84, 110, 14, normal\n25, baguette, 87, 59, 7, normal\n26, cheese roll, 92, 62, 9, sold out by noon\n27, baguette, 119, 48, 10, school trip\n28, raisin bun, 28, 61, 7, normal\n29, cinnamon bun, 41, 52, 3, school trip\n30, cheese roll, 120, 131, 1, rain\n31, baguette, 77, 31, 2, half price after five\n32, spelt loaf, 112, 72, 0, half price after five\n33, cinnamon bun, 49, 24, 5, sold out by noon\n34, rye loaf, 88, 138, 7, rain\n35, seeded roll, 121, 30, 6, school trip\n36, spelt loaf, 56, 125, 10, half price after five\n37, rye loaf, 31, 26, 10, sold out by noon\n38, croissant, 69, 18, 0, normal\n39, croissant, 37, 75, 3, sold out by noon\n40, baguette, 75, 83, 0, half price after five\n41, cheese roll, 38, 115, 3, rain\n42, seeded roll, 120, 113, 14, normal\n43, raisin bun, 103, 135, 10, normal\n44, spelt loaf, 25, 144, 4, rain\n45, raisin bun, 23, 148, 12, normal\n46, spelt loaf, 80, 120, 11, rain\n47, cinnamon bun, 68, 71, 10, sold out by noon\n48, cinnamon bun, 43, 70, 9, rain\n49, baguette, 86, 146, 11, normal\n50, croissant, 94, 55, 2, school trip\n51, rye loaf, 55, 23, 11, half price after five\n52, spelt loaf, 151, 140, 13, half price after five\n53, seeded roll, 81, 77, 9, school trip\n54, cheese roll, 138, 36, 8, half price after five",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"sales.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Slower, with rain on two days. The savoury things held up, and the sweet ones didn't."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Potato bread is a good idea. 750 grams, and we sell it at 4.60. First bake on Tuesday 12 May."
+        },
+        {
+          "role": "assistant",
+          "content": "Potato bread, 750 grams at 4.60, with the first bake on Tuesday 12 May. A Tuesday is right, since it's quiet enough to fix something. Cut one open on the counter for people to taste. Bake about fifteen in the first week, and write down when the last one goes. If it's gone by eleven three days running, raise the number and not the price."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "The rosemary in the test batch was too strong. I used 9 grams per kilo."
+        },
+        {
+          "role": "assistant",
+          "content": "Then halve it to 4 or 5 grams per kilo of flour, and chop it finer. Rosemary keeps growing in a dough that rests overnight, so what tastes right in the evening is too much in the morning. You can also put it only on the crust with a little oil and salt. That way the smell is there first, and the crumb stays mild."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "The van needs its inspection before the 30th of June. Can you keep that in mind?"
+        },
+        {
+          "role": "assistant",
+          "content": "Yes: the van's inspection has to be done before 30 June. Book it for a Monday, when you have no deliveries. Look at the lights, the tyres, and the wiper blades yourself first, as those are the cheap reasons to fail. Avoid the week of the wedding cake, because you need the van on the 14th."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Which orders do we have for the weekend?"
+        },
+        {
+          "role": "tool",
+          "content": "Weekend orders\n1, Evers, 4 baguettes, Sunday 10:30, paid, regular\n2, Iversen, birthday cake, 12 people, Saturday 11:00, pays at the counter, phone order\n3, Hansen, 12 croissants, Saturday 11:00, pays at the counter, phone order\n4, Dekker, birthday cake, 12 people, Saturday 8:00, paid, regular\n5, Brandt, 20 rolls, Saturday 9:30, paid, phone order\n6, Groen, 4 baguettes, Saturday 8:00, pays at the counter, phone order\n7, Hansen, 4 baguettes, Saturday 11:00, paid, phone order\n8, Iversen, 1 spelt, 6 rolls, Sunday 9:00, pays at the counter, regular\n9, Lammers, 12 croissants, Saturday 9:30, paid, new customer\n10, Cole, birthday cake, 12 people, Sunday 10:30, paid, new customer\n11, Kok, birthday cake, 12 people, Sunday 9:00, pays at the counter, new customer\n12, Evers, 12 croissants, Saturday 11:00, pays at the counter, phone order\n13, Jansen, 4 baguettes, Sunday 10:30, paid, regular\n14, Lammers, 2 rye, Sunday 10:30, paid, new customer\n15, Dekker, 4 baguettes, Saturday 11:00, paid, new customer\n16, Iversen, 1 spelt, 6 rolls, Sunday 9:00, pays at the counter, new customer\n17, Evers, birthday cake, 12 people, Sunday 9:00, paid, new customer\n18, Jansen, 4 baguettes, Saturday 9:30, pays at the counter, phone order\n19, Evers, 2 rye, Saturday 9:30, pays at the counter, phone order\n20, Iversen, 2 rye, Saturday 8:00, paid, phone order\n21, Evers, 1 spelt, 6 rolls, Saturday 11:00, pays at the counter, new customer\n22, Groen, 1 apple cake, Sunday 10:30, paid, regular\n23, Evers, 1 spelt, 6 rolls, Saturday 8:00, pays at the counter, regular\n24, Dekker, 20 rolls, Saturday 9:30, pays at the counter, phone order\n25, Evers, birthday cake, 12 people, Sunday 9:00, paid, new customer\n26, Groen, 1 spelt, 6 rolls, Saturday 9:30, paid, new customer\n27, Groen, 12 croissants, Saturday 11:00, pays at the counter, new customer\n28, Kok, birthday cake, 12 people, Sunday 10:30, paid, new customer\n29, Lammers, 12 croissants, Saturday 11:00, paid, phone order\n30, Aalders, 12 croissants, Saturday 8:00, pays at the counter, phone order\n31, Groen, 12 croissants, Saturday 11:00, pays at the counter, regular\n32, Groen, 4 baguettes, Sunday 9:00, paid, phone order\n33, Iversen, 4 baguettes, Saturday 11:00, pays at the counter, phone order",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"orders.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Nothing unusual. Two birthday cakes, both for twelve people, and a lot of rolls for Sunday."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Would an electric van make sense for us? We drive about 40 km a day."
+        },
+        {
+          "role": "assistant",
+          "content": "At 40 km a day, nearly any electric van does it on one charge every three or four days. The cost depends on whether you can charge at the bakery at night. The new oven will take most of your connection, so ask the electrician about both at once. I wouldn't change the van this year. The oven is already one large change, and the old van still runs."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "One of the summer weeks we close. Which one is best?"
+        },
+        {
+          "role": "assistant",
+          "content": "The second week of August. Schools are out, your office customers are away, and flour keeps badly in the heat anyway. Avoid the week right after the market trial or right before school starts, since both are good weeks. Tell customers three weeks ahead with a sign at the till, and freeze nothing. Come back with everything fresh."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Check the inbox again please."
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:34 Maren S. | Order for Saturday | I'd like to change the number from ten to twelve.\n07:39 Oona G. | Delivery window | I'd like to change the number from ten to twelve.\n07:37 Corin K. | Newsletter | I'd like to change the number from ten to twelve.\n08:10 Nadim N. | Opening hours | This is a reminder, no action is needed.\n08:29 Nadim S. | Order for Saturday | I'd like to change the number from ten to twelve.\n08:55 Petra B. | Order for Saturday | This is a reminder, no action is needed.\n09:32 Pavel T. | Newsletter | I'd like to change the number from ten to twelve.\n09:23 Leif P. | Question about allergens | This is a reminder, no action is needed.\n09:35 Greta A. | Job application | Could you let me know by the end of the week?\n10:47 Delia M. | Newsletter | Could you let me know by the end of the week?\n10:14 Delia N. | Delivery window | Could you let me know by the end of the week?\n10:29 Matteo R. | Invoice attached | Please find the details below.\n11:53 Wendel H. | Delivery window | Do you also have it sliced?\n11:44 Katya S. | Newsletter | Do you also have it sliced?\n15:05 J. Merriweather | Lost ring | I think I left a silver ring on the counter on Thursday. My number is in the signature.\n12:21 Nerys D. | Invoice attached | Do you also have it sliced?\n12:25 Jonas W. | Delivery window | I'd like to change the number from ten to twelve.\n12:39 Vera G. | Invoice attached | Please find the details below.\n13:22 Dario W. | Invoice attached | We were very happy with the last order.\n13:11 Tove P. | Job application | We were very happy with the last order.\n13:43 Celia G. | Opening hours | We were very happy with the last order.\n14:31 Aino D. | Delivery window | I'd like to change the number from ten to twelve.\n14:22 Gustav E. | Question about allergens | I'd like to change the number from ten to twelve.\n14:53 Fiona P. | Opening hours | Could you let me know by the end of the week?\n15:20 Zita E. | Invoice attached | Do you also have it sliced?\n15:26 Rosa T. | Opening hours | This is a reminder, no action is needed.\n15:20 Katya P. | Question about allergens | We were very happy with the last order.\n16:33 Ivo P. | Question about allergens | Could you let me know by the end of the week?",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox today\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "One personal one: a Ms. Merriweather thinks she left a silver ring on the counter on Thursday. Have a look by the till and answer her either way."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "We close from 10 to 16 August then."
+        },
+        {
+          "role": "assistant",
+          "content": "Closed from 10 to 16 August. Put it on the rota now, so that nobody books other holidays around it. Tell the Ostrow mill and your dairy, cancel the bread for the café that week, and plan the deep clean for the last afternoon. Leave one person with a key who waters the plants and looks at the cold room every other day."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How do I answer this review? 'Lovely bread but the young man was rude and they were out of rye by ten.'"
+        },
+        {
+          "role": "assistant",
+          "content": "Short, and without defending yourself: 'Thank you for the kind words about the bread. I'm sorry about how you were served, and I've talked with the team. Rye sells out early on Fridays, so call us and we'll put one aside.' Then do talk with Ruben, privately, and ask what happened first. One review isn't a pattern, but the rye may be. Bake five more on Fridays and see."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Look at the cold room log for me."
+        },
+        {
+          "role": "tool",
+          "content": "row, opening, closing, who, note\n1, 4.1, 5.0, Ruben, new delivery\n2, 4.1, 6.1, Imke, door left open briefly\n3, 3.6, 4.9, Saskia, new delivery\n4, 4.4, 4.9, Imke, ok\n5, 4.1, 4.6, Imke, door left open briefly\n6, 3.6, 5.5, Ruben, ok\n7, 4.1, 6.1, Tomasz, door left open briefly\n8, 4.0, 5.5, Tomasz, new delivery\n9, 4.4, 4.6, Tomasz, ok\n10, 4.0, 5.5, Tomasz, door left open briefly\n11, 4.1, 6.1, Imke, ok\n12, 4.1, 5.5, Tomasz, new delivery\n13, 4.0, 4.6, Ruben, new delivery\n14, 3.8, 4.9, Ruben, ok\n15, 4.4, 4.6, Ruben, ok\n16, 4.1, 4.6, Saskia, door left open briefly\n17, 5.2, 4.6, Imke, ok\n18, 4.4, 5.0, Ruben, ok\n19, 5.2, 4.9, Saskia, ok\n20, 4.4, 5.0, Saskia, new delivery\n21, 3.6, 6.1, Ruben, ok\n22, 3.6, 6.1, Ruben, ok\n23, 4.1, 5.5, Tomasz, door left open briefly\n24, 3.6, 4.6, Saskia, ok\n25, 4.1, 5.5, Tomasz, door left open briefly\n26, 3.8, 6.1, Saskia, ok\n27, 5.2, 5.5, Tomasz, ok\n28, 3.6, 6.1, Ruben, door left open briefly\n29, 4.4, 4.6, Imke, door left open briefly\n30, 4.1, 4.6, Tomasz, new delivery\n31, 5.2, 4.9, Ruben, new delivery\n32, 3.8, 4.9, Saskia, ok\n33, 5.2, 5.0, Ruben, ok\n34, 3.6, 5.0, Tomasz, ok\n35, 3.8, 5.5, Tomasz, new delivery\n36, 4.1, 6.1, Saskia, ok\n37, 3.6, 6.1, Ruben, new delivery\n38, 4.0, 5.5, Imke, new delivery\n39, 4.1, 6.1, Tomasz, new delivery\n40, 4.0, 4.9, Imke, new delivery\n41, 4.1, 4.9, Imke, ok\n42, 3.8, 6.1, Saskia, ok\n43, 3.8, 5.5, Imke, ok\n44, 3.6, 6.1, Saskia, ok\n45, 5.2, 6.1, Saskia, door left open briefly\n46, 4.1, 5.0, Imke, door left open briefly\n47, 4.0, 6.1, Tomasz, ok\n48, 4.0, 5.0, Ruben, door left open briefly\n49, 4.4, 4.9, Tomasz, ok\n50, 4.4, 5.0, Tomasz, new delivery\n51, 3.8, 5.0, Ruben, ok\n52, 3.6, 5.5, Ruben, ok\n53, 5.2, 6.1, Ruben, ok\n54, 4.4, 4.6, Imke, ok\n55, 4.1, 5.0, Saskia, ok\n56, 4.1, 4.6, Imke, new delivery\n57, 4.4, 5.5, Ruben, new delivery\n58, 3.6, 4.6, Saskia, ok\n59, 4.0, 5.0, Saskia, ok\n60, 4.4, 6.1, Tomasz, ok\n61, 3.8, 5.5, Tomasz, ok\n62, 5.2, 4.9, Tomasz, ok\n63, 3.6, 4.9, Tomasz, ok\n64, 4.1, 6.1, Saskia, ok\n65, 3.8, 5.5, Ruben, new delivery\n66, 4.4, 4.6, Imke, new delivery\n67, 4.0, 5.0, Saskia, ok\n68, 3.6, 4.6, Ruben, door left open briefly\n69, 3.8, 5.0, Tomasz, ok\n70, 3.8, 4.9, Ruben, ok\n71, 4.4, 4.6, Imke, door left open briefly",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"coldroom.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Fine. The new seal shows: the evening readings are now as low as the ones in the morning."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Good. How do I write the sign for the potato bread?"
+        },
+        {
+          "role": "assistant",
+          "content": "Keep it to three lines: 'Potato bread. Soft, stays fresh for three days. 750 g.' The words that sell are 'stays fresh', since people buy it for two days at once. Leave out the percentage of potato, which nobody asks about. If you keep the rosemary on the crust, say so, because some people avoid it. Put the price on the shelf and not on the sign, so you can change it."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Ruben says the customer was the rude one. What now?"
+        },
+        {
+          "role": "assistant",
+          "content": "Believe him enough to listen and not enough to argue with the customer. Ask what he'd do differently, and agree on one sentence he can use when someone is unpleasant, such as 'let me get a colleague'. Leave the answer to the review as it is. He needs to know that you're on his side, and that the counter still has to be calm. Then let it go."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "And this week's sales?"
+        },
+        {
+          "role": "tool",
+          "content": "row, product, baked, sold, thrown away, remark\n1, spelt loaf, 79, 24, 11, half price after five\n2, cheese roll, 97, 71, 14, normal\n3, baguette, 145, 147, 0, half price after five\n4, spelt loaf, 39, 17, 3, normal\n5, raisin bun, 39, 127, 0, school trip\n6, baguette, 70, 138, 0, rain\n7, croissant, 141, 130, 12, school trip\n8, raisin bun, 21, 37, 12, half price after five\n9, spelt loaf, 63, 31, 4, normal\n10, cinnamon bun, 35, 139, 14, school trip\n11, croissant, 123, 93, 1, school trip\n12, seeded roll, 36, 90, 0, half price after five\n13, croissant, 153, 103, 11, normal\n14, rye loaf, 95, 21, 13, normal\n15, cheese roll, 34, 113, 13, sold out by noon\n16, baguette, 114, 58, 3, rain\n17, rye loaf, 108, 86, 9, sold out by noon\n18, baguette, 81, 109, 11, school trip\n19, raisin bun, 68, 130, 1, normal\n20, seeded roll, 106, 25, 6, sold out by noon\n21, spelt loaf, 31, 129, 3, normal\n22, cheese roll, 82, 120, 1, normal\n23, cheese roll, 154, 124, 12, sold out by noon\n24, cheese roll, 73, 130, 3, school trip\n25, seeded roll, 66, 60, 7, rain\n26, spelt loaf, 155, 125, 13, normal\n27, cinnamon bun, 87, 33, 10, sold out by noon\n28, cheese roll, 48, 32, 3, rain\n29, baguette, 103, 144, 10, normal\n30, rye loaf, 27, 69, 9, rain\n31, cheese roll, 62, 81, 0, sold out by noon\n32, cheese roll, 20, 133, 0, normal\n33, cheese roll, 78, 141, 2, normal\n34, croissant, 48, 16, 2, normal\n35, spelt loaf, 148, 115, 3, normal\n36, raisin bun, 31, 47, 7, rain\n37, rye loaf, 132, 135, 4, normal\n38, seeded roll, 150, 132, 6, normal\n39, spelt loaf, 58, 146, 4, normal\n40, croissant, 147, 144, 0, rain\n41, seeded roll, 142, 60, 7, normal\n42, spelt loaf, 66, 49, 10, normal\n43, rye loaf, 73, 26, 10, normal\n44, cheese roll, 100, 37, 7, rain\n45, cinnamon bun, 106, 122, 8, normal\n46, spelt loaf, 83, 65, 2, half price after five\n47, cheese roll, 31, 67, 9, sold out by noon\n48, cinnamon bun, 51, 25, 5, half price after five\n49, seeded roll, 75, 127, 3, school trip\n50, seeded roll, 123, 49, 7, normal\n51, baguette, 85, 22, 6, normal\n52, rye loaf, 121, 137, 5, rain\n53, seeded roll, 139, 47, 2, half price after five\n54, spelt loaf, 147, 35, 12, school trip\n55, seeded roll, 54, 77, 2, normal\n56, raisin bun, 133, 77, 12, normal",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"sales.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "The best week so far. Baguettes went up by about a tenth, and very little was thrown away."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What do I need for the first market day? Make me a short list."
+        },
+        {
+          "role": "assistant",
+          "content": "Table, cloth, and the canopy with weights. Cash box with 80 in small change. Bread knife, board, and tongs. Paper bags in two sizes. Price signs you can read from two metres. A box for tastings, with a lid. Hand gel and a bin. Extension lead, if the place has power. The address cards. A flask of coffee for whoever stands there, since that's the thing everybody forgets."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How were the sales this week? sales.csv"
+        },
+        {
+          "role": "tool",
+          "content": "row, product, baked, sold, thrown away, remark\n1, croissant, 136, 78, 14, rain\n2, raisin bun, 54, 28, 9, half price after five\n3, croissant, 55, 15, 14, half price after five\n4, cheese roll, 122, 112, 5, normal\n5, rye loaf, 32, 148, 12, normal\n6, rye loaf, 51, 113, 10, normal\n7, baguette, 37, 25, 13, normal\n8, rye loaf, 34, 141, 5, school trip\n9, raisin bun, 78, 34, 10, normal\n10, baguette, 33, 63, 6, rain\n11, croissant, 51, 108, 4, sold out by noon\n12, cheese roll, 63, 119, 6, normal\n13, cheese roll, 82, 132, 13, school trip\n14, cheese roll, 154, 53, 6, rain\n15, baguette, 22, 87, 5, rain\n16, croissant, 156, 20, 7, school trip\n17, seeded roll, 65, 84, 0, normal\n18, cinnamon bun, 71, 100, 5, rain\n19, baguette, 65, 21, 14, sold out by noon\n20, cinnamon bun, 129, 51, 7, school trip\n21, rye loaf, 64, 110, 7, half price after five\n22, baguette, 49, 68, 2, normal\n23, croissant, 44, 21, 11, normal\n24, baguette, 67, 134, 12, school trip\n25, cinnamon bun, 49, 130, 7, sold out by noon\n26, croissant, 136, 126, 1, normal\n27, croissant, 21, 83, 3, sold out by noon\n28, rye loaf, 44, 54, 3, half price after five\n29, seeded roll, 134, 65, 14, rain\n30, cinnamon bun, 124, 148, 10, normal\n31, croissant, 160, 66, 3, half price after five\n32, croissant, 27, 128, 6, half price after five\n33, baguette, 68, 59, 8, rain\n34, raisin bun, 70, 70, 5, normal\n35, seeded roll, 44, 17, 11, normal\n36, rye loaf, 146, 28, 12, school trip\n37, cheese roll, 94, 34, 5, half price after five\n38, cinnamon bun, 28, 112, 2, normal\n39, croissant, 121, 139, 5, rain\n40, cinnamon bun, 87, 124, 6, half price after five\n41, rye loaf, 114, 59, 2, normal\n42, cheese roll, 56, 22, 2, normal\n43, seeded roll, 102, 74, 0, school trip\n44, spelt loaf, 78, 47, 14, school trip\n45, cinnamon bun, 79, 64, 8, normal\n46, spelt loaf, 140, 146, 1, rain\n47, cinnamon bun, 37, 110, 0, normal\n48, baguette, 55, 22, 9, normal\n49, spelt loaf, 36, 129, 7, rain\n50, cheese roll, 86, 85, 14, rain\n51, cinnamon bun, 143, 59, 0, school trip\n52, baguette, 102, 39, 10, half price after five\n53, cinnamon bun, 55, 25, 12, sold out by noon\n54, spelt loaf, 108, 47, 10, school trip\n55, cinnamon bun, 42, 15, 0, school trip\n56, croissant, 98, 58, 9, rain",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"sales.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Steady. The seeded rolls do better than last month, and hardly anything is thrown away on market days."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Which orders do we have for the weekend?"
+        },
+        {
+          "role": "tool",
+          "content": "Weekend orders\n1, Nagel, 20 rolls, Saturday 8:00, pays at the counter, regular\n2, Hansen, 2 rye, Sunday 10:30, pays at the counter, phone order\n3, Kok, 1 spelt, 6 rolls, Sunday 9:00, paid, regular\n4, Fuchs, 1 apple cake, Sunday 10:30, pays at the counter, new customer\n5, Mulder, 2 rye, Sunday 9:00, paid, regular\n6, Nagel, 2 rye, Saturday 8:00, paid, new customer\n7, Kok, 1 apple cake, Saturday 9:30, pays at the counter, phone order\n8, Evers, 1 apple cake, Saturday 8:00, paid, regular\n9, Evers, 2 rye, Saturday 8:00, paid, new customer\n10, Evers, 2 rye, Sunday 10:30, pays at the counter, regular\n11, Aalders, 2 rye, Saturday 9:30, pays at the counter, regular\n12, Aalders, birthday cake, 12 people, Sunday 9:00, pays at the counter, new customer\n13, Hansen, birthday cake, 12 people, Saturday 11:00, paid, phone order\n14, Mulder, 1 apple cake, Saturday 9:30, pays at the counter, new customer\n15, Hansen, 12 croissants, Saturday 11:00, paid, regular\n16, Fuchs, 12 croissants, Sunday 9:00, paid, phone order\n17, Evers, 20 rolls, Sunday 10:30, paid, new customer\n18, Fuchs, 12 croissants, Sunday 10:30, pays at the counter, phone order\n19, Evers, 4 baguettes, Saturday 11:00, paid, new customer\n20, Iversen, 12 croissants, Saturday 9:30, paid, new customer\n21, Nagel, 12 croissants, Sunday 9:00, pays at the counter, new customer\n22, Brandt, birthday cake, 12 people, Sunday 10:30, paid, phone order\n23, Nagel, 1 apple cake, Saturday 8:00, pays at the counter, phone order\n24, Lammers, 12 croissants, Sunday 10:30, paid, regular\n25, Jansen, 12 croissants, Saturday 11:00, pays at the counter, regular\n26, Evers, 1 apple cake, Sunday 9:00, paid, phone order\n27, Cole, 1 apple cake, Saturday 11:00, paid, regular\n28, Fuchs, birthday cake, 12 people, Saturday 8:00, pays at the counter, new customer\n29, Fuchs, 12 croissants, Saturday 8:00, pays at the counter, regular\n30, Dekker, 2 rye, Saturday 11:00, paid, phone order\n31, Groen, 1 spelt, 6 rolls, Saturday 9:30, pays at the counter, regular\n32, Jansen, birthday cake, 12 people, Saturday 11:00, pays at the counter, new customer\n33, Jansen, 12 croissants, Saturday 9:30, paid, phone order\n34, Hansen, birthday cake, 12 people, Sunday 10:30, paid, new customer",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"orders.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Nothing unusual. Two regulars and the usual rolls, all to be picked up."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Look at the cold room log for me."
+        },
+        {
+          "role": "tool",
+          "content": "row, opening, closing, who, note\n1, 4.0, 4.9, Tomasz, ok\n2, 4.1, 6.1, Saskia, ok\n3, 3.6, 6.1, Saskia, new delivery\n4, 3.8, 5.5, Imke, ok\n5, 4.0, 6.1, Tomasz, door left open briefly\n6, 3.8, 5.0, Saskia, ok\n7, 3.8, 6.1, Imke, ok\n8, 3.6, 4.6, Saskia, ok\n9, 3.8, 4.6, Imke, new delivery\n10, 4.1, 4.6, Ruben, ok\n11, 4.1, 5.0, Saskia, ok\n12, 4.1, 4.6, Imke, ok\n13, 4.1, 5.0, Saskia, ok\n14, 4.1, 6.1, Imke, door left open briefly\n15, 4.4, 4.9, Saskia, new delivery\n16, 3.8, 6.1, Tomasz, ok\n17, 4.4, 5.5, Saskia, door left open briefly\n18, 4.4, 5.5, Ruben, door left open briefly\n19, 5.2, 5.0, Ruben, ok\n20, 5.2, 5.5, Imke, ok\n21, 4.4, 5.5, Ruben, new delivery\n22, 4.1, 5.5, Ruben, ok\n23, 5.2, 4.6, Imke, ok\n24, 3.8, 6.1, Ruben, ok\n25, 4.0, 4.6, Tomasz, door left open briefly\n26, 4.1, 4.9, Ruben, ok\n27, 3.6, 5.0, Tomasz, ok\n28, 3.8, 5.0, Ruben, new delivery\n29, 4.0, 4.6, Ruben, new delivery\n30, 4.0, 5.0, Imke, ok\n31, 4.4, 4.9, Saskia, ok\n32, 4.1, 4.6, Imke, ok\n33, 4.4, 6.1, Ruben, ok\n34, 4.0, 4.9, Imke, ok\n35, 4.0, 5.5, Tomasz, ok\n36, 4.0, 5.5, Saskia, ok\n37, 3.6, 4.6, Imke, door left open briefly\n38, 4.0, 5.0, Saskia, door left open briefly\n39, 4.1, 5.0, Ruben, ok\n40, 4.4, 4.9, Ruben, ok\n41, 4.0, 4.6, Ruben, ok\n42, 3.8, 4.6, Imke, ok\n43, 3.6, 4.6, Ruben, new delivery\n44, 4.4, 5.0, Tomasz, ok\n45, 4.1, 6.1, Ruben, new delivery\n46, 3.8, 5.5, Saskia, ok\n47, 3.6, 4.6, Tomasz, ok\n48, 3.6, 5.0, Imke, new delivery\n49, 5.2, 4.9, Imke, door left open briefly\n50, 4.4, 4.6, Saskia, new delivery\n51, 5.2, 6.1, Ruben, ok\n52, 4.0, 4.6, Imke, new delivery\n53, 4.0, 6.1, Tomasz, ok\n54, 3.6, 4.9, Tomasz, door left open briefly\n55, 4.1, 6.1, Imke, ok\n56, 3.6, 5.5, Saskia, door left open briefly\n57, 4.0, 5.0, Tomasz, ok\n58, 5.2, 5.5, Imke, door left open briefly\n59, 4.4, 5.0, Imke, door left open briefly\n60, 3.6, 6.1, Tomasz, ok\n61, 4.1, 5.0, Tomasz, door left open briefly\n62, 4.1, 5.5, Saskia, ok\n63, 5.2, 4.9, Imke, ok\n64, 3.8, 6.1, Saskia, ok\n65, 4.4, 5.5, Imke, ok\n66, 3.8, 4.6, Ruben, ok\n67, 5.2, 5.5, Ruben, ok\n68, 3.8, 5.0, Tomasz, ok\n69, 4.4, 5.5, Tomasz, ok\n70, 4.4, 5.5, Ruben, ok\n71, 3.8, 4.9, Saskia, door left open briefly\n72, 4.0, 6.1, Ruben, ok\n73, 4.0, 4.6, Saskia, ok\n74, 5.2, 6.1, Tomasz, ok",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"coldroom.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Both readings are there every day, and none is above seven."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Anything important in the bakery inbox?"
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:56 Ludmila V. | Job application | I'd like to change the number from ten to twelve.\n07:46 Anselm L. | Opening hours | Do you also have it sliced?\n07:42 Celia N. | Delivery window | We were very happy with the last order.\n08:36 Ugo B. | Opening hours | Please find the details below.\n08:45 Aino G. | Opening hours | Please find the details below.\n08:10 Katya T. | Order for Saturday | We were very happy with the last order.\n09:45 Edda P. | Opening hours | Do you also have it sliced?\n09:14 Rosa A. | Job application | Do you also have it sliced?\n09:19 Aino A. | Newsletter | Do you also have it sliced?\n10:58 Sefa L. | Question about allergens | Do you also have it sliced?\n10:33 Oona K. | Order for Saturday | Do you also have it sliced?\n10:13 Bram K. | Newsletter | Could you let me know by the end of the week?\n11:47 Sefa R. | Job application | Do you also have it sliced?\n11:53 Tove S. | Opening hours | We were very happy with the last order.\n11:29 Pavel A. | Order for Saturday | I'd like to change the number from ten to twelve.\n12:30 Oona A. | Question about allergens | Do you also have it sliced?\n12:48 Celia N. | Invoice attached | Please find the details below.\n12:53 Celia W. | Job application | This is a reminder, no action is needed.\n13:25 Tove C. | Order for Saturday | We were very happy with the last order.\n13:32 Zita M. | Order for Saturday | We were very happy with the last order.\n13:23 Pavel F. | Job application | We were very happy with the last order.\n14:52 Sefa K. | Job application | I'd like to change the number from ten to twelve.\n14:30 Nadim S. | Invoice attached | Could you let me know by the end of the week?\n14:46 Ines M. | Order for Saturday | I'd like to change the number from ten to twelve.\n15:14 Yusuf V. | Invoice attached | This is a reminder, no action is needed.\n15:35 Nadim C. | Opening hours | Please find the details below.\n15:13 Gustav M. | Order for Saturday | This is a reminder, no action is needed.\n16:55 Dario D. | Invoice attached | This is a reminder, no action is needed.\n16:31 Leif H. | Newsletter | This is a reminder, no action is needed.\n16:31 Gustav D. | Order for Saturday | We were very happy with the last order.\n17:53 Vera R. | Question about allergens | I'd like to change the number from ten to twelve.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox today\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Nothing that needs you today. Two invoices and a newsletter."
+        }
+      ],
+      "idleAfter": true
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "And this week's sales?"
+        },
+        {
+          "role": "tool",
+          "content": "row, product, baked, sold, thrown away, remark\n1, croissant, 92, 107, 4, normal\n2, baguette, 133, 70, 8, normal\n3, rye loaf, 91, 37, 0, rain\n4, seeded roll, 85, 60, 5, normal\n5, cheese roll, 80, 94, 4, school trip\n6, cinnamon bun, 102, 66, 14, normal\n7, cinnamon bun, 41, 44, 1, normal\n8, seeded roll, 46, 36, 2, sold out by noon\n9, seeded roll, 123, 39, 3, sold out by noon\n10, cinnamon bun, 67, 142, 9, normal\n11, rye loaf, 117, 62, 11, sold out by noon\n12, rye loaf, 143, 56, 4, half price after five\n13, seeded roll, 76, 66, 9, school trip\n14, cheese roll, 136, 47, 14, school trip\n15, raisin bun, 45, 60, 14, school trip\n16, seeded roll, 72, 34, 3, rain\n17, spelt loaf, 65, 18, 13, school trip\n18, seeded roll, 102, 20, 3, rain\n19, cinnamon bun, 36, 56, 0, half price after five\n20, rye loaf, 73, 110, 13, school trip\n21, seeded roll, 74, 132, 2, sold out by noon\n22, baguette, 156, 100, 10, rain\n23, cinnamon bun, 57, 81, 13, normal\n24, seeded roll, 114, 74, 12, normal\n25, cinnamon bun, 137, 46, 0, sold out by noon\n26, spelt loaf, 78, 23, 5, rain\n27, croissant, 125, 24, 4, rain\n28, croissant, 135, 93, 2, normal\n29, baguette, 45, 17, 9, rain\n30, cinnamon bun, 105, 139, 7, normal\n31, seeded roll, 61, 21, 11, sold out by noon\n32, rye loaf, 137, 90, 3, rain\n33, raisin bun, 134, 40, 12, sold out by noon\n34, spelt loaf, 38, 24, 7, normal\n35, cheese roll, 81, 55, 4, normal\n36, cinnamon bun, 48, 52, 13, normal\n37, seeded roll, 116, 90, 3, sold out by noon\n38, raisin bun, 109, 60, 11, school trip\n39, spelt loaf, 21, 78, 4, school trip\n40, cinnamon bun, 114, 17, 9, normal\n41, croissant, 91, 64, 1, half price after five\n42, raisin bun, 21, 88, 1, sold out by noon\n43, raisin bun, 138, 48, 11, normal\n44, croissant, 155, 82, 4, school trip\n45, baguette, 157, 82, 6, rain\n46, raisin bun, 36, 131, 1, school trip\n47, seeded roll, 64, 32, 7, rain\n48, baguette, 27, 141, 5, rain\n49, baguette, 72, 73, 4, normal\n50, rye loaf, 64, 96, 1, sold out by noon\n51, cheese roll, 105, 116, 1, half price after five\n52, seeded roll, 94, 136, 11, rain\n53, seeded roll, 125, 136, 10, normal\n54, seeded roll, 141, 76, 8, school trip\n55, baguette, 119, 47, 13, sold out by noon\n56, spelt loaf, 148, 28, 2, rain\n57, cinnamon bun, 35, 78, 2, normal",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"sales.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Rain cost you two afternoons, and the weekend made up for it."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Show me the weekend orders."
+        },
+        {
+          "role": "tool",
+          "content": "Weekend orders\n1, Lammers, 4 baguettes, Sunday 10:30, pays at the counter, regular\n2, Lammers, 1 apple cake, Sunday 10:30, pays at the counter, regular\n3, Mulder, 20 rolls, Saturday 9:30, paid, new customer\n4, Hansen, birthday cake, 12 people, Sunday 9:00, pays at the counter, new customer\n5, Iversen, 1 apple cake, Sunday 10:30, pays at the counter, regular\n6, Iversen, 1 spelt, 6 rolls, Saturday 8:00, pays at the counter, phone order\n7, Nagel, birthday cake, 12 people, Sunday 9:00, pays at the counter, regular\n8, Cole, 12 croissants, Saturday 9:30, paid, phone order\n9, Brandt, birthday cake, 12 people, Saturday 9:30, pays at the counter, new customer\n10, Dekker, 4 baguettes, Sunday 10:30, pays at the counter, regular\n11, Nagel, 4 baguettes, Saturday 8:00, paid, regular\n12, Mulder, 4 baguettes, Sunday 9:00, pays at the counter, regular\n13, Evers, 12 croissants, Saturday 9:30, pays at the counter, phone order\n14, Groen, birthday cake, 12 people, Sunday 10:30, pays at the counter, phone order\n15, Nagel, 1 spelt, 6 rolls, Sunday 10:30, paid, phone order\n16, Evers, 4 baguettes, Sunday 9:00, pays at the counter, new customer\n17, Hansen, birthday cake, 12 people, Saturday 9:30, paid, phone order\n18, Groen, 2 rye, Saturday 8:00, pays at the counter, phone order\n19, Hansen, 4 baguettes, Saturday 8:00, paid, regular\n20, Evers, 2 rye, Saturday 8:00, pays at the counter, new customer\n21, Jansen, birthday cake, 12 people, Saturday 11:00, pays at the counter, regular\n22, Dekker, 20 rolls, Sunday 9:00, pays at the counter, new customer\n23, Evers, birthday cake, 12 people, Saturday 9:30, pays at the counter, phone order\n24, Kok, 1 apple cake, Sunday 10:30, paid, phone order\n25, Kok, 1 apple cake, Saturday 11:00, paid, new customer\n26, Groen, 12 croissants, Saturday 8:00, paid, phone order\n27, Fuchs, 1 spelt, 6 rolls, Saturday 11:00, pays at the counter, phone order\n28, Kok, 1 apple cake, Sunday 10:30, paid, phone order\n29, Jansen, 20 rolls, Saturday 11:00, pays at the counter, regular\n30, Groen, 4 baguettes, Saturday 8:00, pays at the counter, regular\n31, Dekker, 2 rye, Saturday 8:00, pays at the counter, phone order\n32, Groen, 12 croissants, Saturday 8:00, paid, phone order\n33, Aalders, 1 apple cake, Saturday 9:30, pays at the counter, phone order",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"orders.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "A light weekend. One cake and the regulars."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Check the inbox again please."
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:48 Celia A. | Question about allergens | I'd like to change the number from ten to twelve.\n07:47 Bram F. | Order for Saturday | I'd like to change the number from ten to twelve.\n07:16 Petra E. | Invoice attached | We were very happy with the last order.\n08:41 Fiona T. | Order for Saturday | Do you also have it sliced?\n08:14 Farid F. | Invoice attached | Please find the details below.\n08:36 Gustav H. | Order for Saturday | Could you let me know by the end of the week?\n09:39 Zita E. | Question about allergens | I'd like to change the number from ten to twelve.\n09:46 Gustav M. | Order for Saturday | We were very happy with the last order.\n09:29 Ludmila A. | Order for Saturday | Please find the details below.\n10:31 Katya L. | Question about allergens | This is a reminder, no action is needed.\n10:50 Edda G. | Newsletter | We were very happy with the last order.\n10:19 Farid D. | Opening hours | We were very happy with the last order.\n11:40 Sefa S. | Question about allergens | We were very happy with the last order.\n11:32 Matteo T. | Order for Saturday | Do you also have it sliced?\n11:17 Leif B. | Question about allergens | Do you also have it sliced?\n12:12 Tove E. | Invoice attached | Do you also have it sliced?\n12:20 Bram S. | Job application | We were very happy with the last order.\n12:32 Ugo V. | Opening hours | Could you let me know by the end of the week?\n13:49 Aino W. | Order for Saturday | This is a reminder, no action is needed.\n13:46 Matteo P. | Order for Saturday | We were very happy with the last order.\n13:39 Leif A. | Invoice attached | Please find the details below.\n14:46 Rosa K. | Order for Saturday | Please find the details below.\n14:28 Sefa S. | Delivery window | This is a reminder, no action is needed.\n14:32 Wendel S. | Opening hours | We were very happy with the last order.\n15:53 Fiona B. | Newsletter | Do you also have it sliced?\n15:24 Yusuf B. | Order for Saturday | Please find the details below.\n15:43 Farid L. | Order for Saturday | I'd like to change the number from ten to twelve.\n16:56 Gustav M. | Delivery window | We were very happy with the last order.\n16:35 Aino G. | Question about allergens | Could you let me know by the end of the week?",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox today\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Only small changes to orders. I'd answer them in one go after closing."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Cold room log again?"
+        },
+        {
+          "role": "tool",
+          "content": "row, opening, closing, who, note\n1, 4.4, 6.1, Imke, ok\n2, 4.1, 5.5, Tomasz, ok\n3, 3.6, 4.9, Imke, ok\n4, 4.4, 4.6, Saskia, door left open briefly\n5, 4.4, 6.1, Saskia, ok\n6, 4.0, 5.5, Saskia, ok\n7, 3.8, 5.5, Imke, ok\n8, 4.4, 5.0, Saskia, ok\n9, 4.4, 4.6, Imke, ok\n10, 3.6, 4.6, Saskia, new delivery\n11, 4.0, 6.1, Saskia, new delivery\n12, 4.0, 5.0, Ruben, ok\n13, 3.6, 6.1, Tomasz, ok\n14, 4.1, 5.5, Imke, ok\n15, 3.6, 6.1, Imke, ok\n16, 4.4, 6.1, Ruben, ok\n17, 4.0, 5.0, Tomasz, ok\n18, 4.4, 4.9, Imke, new delivery\n19, 3.8, 6.1, Ruben, door left open briefly\n20, 3.6, 5.5, Tomasz, ok\n21, 5.2, 5.5, Imke, ok\n22, 3.6, 5.0, Imke, new delivery\n23, 4.4, 5.0, Tomasz, new delivery\n24, 4.1, 5.5, Ruben, new delivery\n25, 3.6, 5.5, Saskia, new delivery\n26, 4.1, 5.5, Tomasz, ok\n27, 3.6, 5.0, Imke, ok\n28, 3.8, 5.5, Tomasz, ok\n29, 5.2, 4.9, Tomasz, ok\n30, 4.0, 4.6, Imke, ok\n31, 4.1, 4.9, Saskia, door left open briefly\n32, 5.2, 4.9, Saskia, door left open briefly\n33, 4.0, 4.9, Saskia, ok\n34, 3.8, 4.9, Saskia, ok\n35, 4.1, 6.1, Imke, ok\n36, 4.4, 5.0, Imke, ok\n37, 4.4, 6.1, Imke, ok\n38, 5.2, 4.9, Saskia, ok\n39, 5.2, 4.9, Ruben, ok\n40, 4.0, 6.1, Saskia, door left open briefly\n41, 4.0, 5.5, Saskia, door left open briefly\n42, 3.8, 6.1, Saskia, ok\n43, 4.1, 5.0, Tomasz, ok\n44, 3.8, 5.5, Saskia, new delivery\n45, 3.8, 5.0, Saskia, ok\n46, 3.6, 6.1, Ruben, new delivery\n47, 4.1, 6.1, Ruben, door left open briefly\n48, 3.8, 5.5, Tomasz, door left open briefly\n49, 3.8, 4.6, Imke, ok\n50, 3.6, 6.1, Tomasz, new delivery\n51, 3.8, 6.1, Tomasz, new delivery\n52, 3.6, 5.0, Tomasz, ok\n53, 4.4, 4.6, Imke, ok\n54, 4.0, 4.6, Ruben, ok\n55, 4.1, 6.1, Ruben, ok\n56, 5.2, 5.0, Ruben, ok\n57, 5.2, 4.6, Tomasz, ok\n58, 4.1, 4.9, Saskia, new delivery\n59, 5.2, 5.5, Imke, new delivery\n60, 4.0, 5.0, Imke, ok\n61, 3.6, 4.9, Ruben, ok\n62, 4.4, 4.6, Tomasz, door left open briefly\n63, 5.2, 4.9, Saskia, ok\n64, 4.1, 4.6, Tomasz, door left open briefly\n65, 4.0, 4.9, Tomasz, ok\n66, 3.6, 6.1, Saskia, ok\n67, 5.2, 4.9, Ruben, new delivery\n68, 3.6, 6.1, Ruben, new delivery\n69, 5.2, 5.5, Ruben, new delivery\n70, 3.6, 4.6, Tomasz, ok\n71, 3.8, 6.1, Ruben, ok\n72, 4.4, 5.0, Imke, ok\n73, 4.1, 4.6, Tomasz, new delivery\n74, 4.1, 4.9, Imke, new delivery\n75, 4.0, 5.5, Saskia, new delivery",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"coldroom.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Fine. The door was open briefly once, during a delivery."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Pull up the sales again."
+        },
+        {
+          "role": "tool",
+          "content": "row, product, baked, sold, thrown away, remark\n1, spelt loaf, 91, 37, 10, school trip\n2, cheese roll, 47, 117, 7, school trip\n3, raisin bun, 58, 18, 8, sold out by noon\n4, spelt loaf, 78, 50, 14, sold out by noon\n5, spelt loaf, 155, 127, 14, half price after five\n6, cinnamon bun, 76, 54, 9, school trip\n7, rye loaf, 148, 41, 9, half price after five\n8, raisin bun, 33, 130, 11, school trip\n9, spelt loaf, 22, 44, 12, sold out by noon\n10, rye loaf, 43, 76, 7, rain\n11, cinnamon bun, 22, 74, 1, school trip\n12, seeded roll, 53, 27, 14, normal\n13, baguette, 121, 46, 13, normal\n14, spelt loaf, 79, 106, 2, normal\n15, cheese roll, 113, 120, 5, normal\n16, seeded roll, 49, 142, 12, school trip\n17, baguette, 129, 72, 9, school trip\n18, cheese roll, 97, 103, 2, rain\n19, cheese roll, 42, 15, 3, rain\n20, cheese roll, 83, 35, 7, rain\n21, seeded roll, 28, 64, 2, half price after five\n22, rye loaf, 69, 61, 9, half price after five\n23, raisin bun, 104, 139, 5, normal\n24, croissant, 22, 126, 1, normal\n25, seeded roll, 149, 110, 9, sold out by noon\n26, seeded roll, 121, 143, 5, sold out by noon\n27, raisin bun, 48, 43, 2, sold out by noon\n28, cheese roll, 71, 136, 12, normal\n29, spelt loaf, 67, 127, 3, half price after five\n30, cheese roll, 101, 73, 8, normal\n31, raisin bun, 42, 56, 5, half price after five\n32, rye loaf, 156, 47, 13, sold out by noon\n33, spelt loaf, 95, 108, 12, half price after five\n34, cinnamon bun, 144, 86, 14, half price after five\n35, seeded roll, 131, 33, 1, normal\n36, cinnamon bun, 52, 65, 7, rain\n37, raisin bun, 135, 99, 0, half price after five\n38, cheese roll, 69, 78, 0, half price after five\n39, raisin bun, 145, 23, 10, normal\n40, cinnamon bun, 93, 116, 12, rain\n41, cheese roll, 115, 25, 9, rain\n42, cinnamon bun, 72, 88, 2, sold out by noon\n43, spelt loaf, 104, 133, 4, half price after five\n44, cinnamon bun, 39, 126, 8, half price after five\n45, cinnamon bun, 93, 73, 2, half price after five\n46, spelt loaf, 57, 142, 5, half price after five\n47, seeded roll, 87, 18, 12, rain\n48, croissant, 107, 95, 4, sold out by noon\n49, seeded roll, 102, 28, 10, rain\n50, cinnamon bun, 80, 15, 1, rain\n51, cheese roll, 37, 34, 7, half price after five\n52, raisin bun, 23, 59, 8, sold out by noon",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"sales.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "About the same as the week before. The spelt loaf is the only one going down."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Orders for this weekend?"
+        },
+        {
+          "role": "tool",
+          "content": "Weekend orders\n1, Hansen, 20 rolls, Sunday 9:00, paid, phone order\n2, Mulder, birthday cake, 12 people, Sunday 10:30, paid, regular\n3, Iversen, 2 rye, Saturday 8:00, paid, new customer\n4, Iversen, 4 baguettes, Saturday 8:00, pays at the counter, phone order\n5, Hansen, 4 baguettes, Saturday 11:00, pays at the counter, new customer\n6, Hansen, 1 spelt, 6 rolls, Saturday 11:00, pays at the counter, regular\n7, Evers, 2 rye, Sunday 10:30, paid, regular\n8, Dekker, 20 rolls, Sunday 10:30, paid, regular\n9, Mulder, birthday cake, 12 people, Sunday 10:30, paid, new customer\n10, Dekker, 1 apple cake, Saturday 9:30, pays at the counter, regular\n11, Iversen, 1 spelt, 6 rolls, Sunday 10:30, paid, new customer\n12, Mulder, 20 rolls, Saturday 11:00, paid, regular\n13, Aalders, 20 rolls, Sunday 9:00, pays at the counter, regular\n14, Iversen, birthday cake, 12 people, Saturday 11:00, pays at the counter, new customer\n15, Cole, 1 apple cake, Saturday 8:00, pays at the counter, phone order\n16, Groen, birthday cake, 12 people, Sunday 9:00, paid, phone order\n17, Kok, 1 spelt, 6 rolls, Sunday 10:30, pays at the counter, regular\n18, Nagel, 12 croissants, Sunday 9:00, pays at the counter, new customer\n19, Cole, 12 croissants, Saturday 9:30, pays at the counter, regular\n20, Jansen, 4 baguettes, Saturday 8:00, pays at the counter, regular\n21, Cole, 12 croissants, Saturday 8:00, paid, phone order\n22, Hansen, 20 rolls, Saturday 11:00, paid, phone order\n23, Lammers, 1 apple cake, Saturday 11:00, paid, phone order\n24, Kok, 20 rolls, Saturday 11:00, paid, regular\n25, Brandt, 4 baguettes, Sunday 10:30, pays at the counter, phone order\n26, Hansen, 1 spelt, 6 rolls, Saturday 9:30, paid, regular\n27, Hansen, 4 baguettes, Saturday 8:00, pays at the counter, phone order\n28, Dekker, 12 croissants, Saturday 11:00, pays at the counter, phone order\n29, Fuchs, 20 rolls, Saturday 11:00, pays at the counter, phone order\n30, Evers, 1 apple cake, Saturday 9:30, paid, new customer\n31, Jansen, 4 baguettes, Saturday 8:00, paid, new customer\n32, Lammers, 1 apple cake, Saturday 11:00, paid, regular\n33, Aalders, 4 baguettes, Sunday 9:00, paid, regular\n34, Groen, 1 apple cake, Saturday 11:00, pays at the counter, new customer",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"orders.txt\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "All of it fits in one bake."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "What came in by mail today?"
+        },
+        {
+          "role": "tool",
+          "content": "Inbox\n07:21 Anselm K. | Job application | Do you also have it sliced?\n07:23 Oona G. | Question about allergens | We were very happy with the last order.\n07:58 Jonas S. | Newsletter | Do you also have it sliced?\n08:18 Wendel R. | Job application | Do you also have it sliced?\n08:58 Maren P. | Job application | Please find the details below.\n08:51 Dario D. | Invoice attached | This is a reminder, no action is needed.\n09:33 Zita S. | Invoice attached | Do you also have it sliced?\n09:33 Fiona T. | Invoice attached | Do you also have it sliced?\n09:52 Ludmila N. | Delivery window | We were very happy with the last order.\n10:55 Farid M. | Opening hours | Do you also have it sliced?\n10:25 Farid K. | Order for Saturday | We were very happy with the last order.\n10:34 Farid G. | Opening hours | Please find the details below.\n11:14 Oona G. | Order for Saturday | This is a reminder, no action is needed.\n11:49 Fiona V. | Job application | This is a reminder, no action is needed.\n11:58 Otmar B. | Newsletter | This is a reminder, no action is needed.\n12:37 Celia B. | Newsletter | This is a reminder, no action is needed.\n12:26 Zita F. | Job application | We were very happy with the last order.\n12:13 Dario D. | Invoice attached | Could you let me know by the end of the week?\n13:11 Nerys E. | Question about allergens | We were very happy with the last order.\n13:42 Dario H. | Question about allergens | Could you let me know by the end of the week?\n13:48 Pavel S. | Order for Saturday | Do you also have it sliced?\n14:49 Anselm P. | Opening hours | Could you let me know by the end of the week?\n14:58 Rosa M. | Question about allergens | Could you let me know by the end of the week?\n14:47 Gustav R. | Order for Saturday | Could you let me know by the end of the week?\n15:11 Matteo F. | Invoice attached | I'd like to change the number from ten to twelve.\n15:16 Ugo N. | Invoice attached | Do you also have it sliced?\n15:21 Anselm R. | Job application | I'd like to change the number from ten to twelve.\n16:16 Nerys S. | Question about allergens | We were very happy with the last order.\n16:44 Yusuf D. | Order for Saturday | Do you also have it sliced?\n16:15 Anselm K. | Delivery window | This is a reminder, no action is needed.",
+          "tool": "search_files",
+          "arguments": "{\"query\": \"inbox today\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Quiet. Somebody asks whether you slice the bread, and you do."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Is the cold room OK?"
+        },
+        {
+          "role": "tool",
+          "content": "row, opening, closing, who, note\n1, 4.4, 4.6, Tomasz, ok\n2, 4.4, 4.6, Tomasz, ok\n3, 4.4, 5.5, Ruben, ok\n4, 4.0, 5.5, Ruben, ok\n5, 3.8, 6.1, Tomasz, ok\n6, 5.2, 4.6, Ruben, ok\n7, 5.2, 4.6, Ruben, ok\n8, 5.2, 5.0, Ruben, ok\n9, 3.6, 5.5, Ruben, door left open briefly\n10, 3.6, 4.6, Saskia, door left open briefly\n11, 3.6, 4.9, Tomasz, ok\n12, 3.6, 5.5, Saskia, ok\n13, 4.4, 4.9, Saskia, door left open briefly\n14, 4.4, 4.9, Saskia, ok\n15, 3.6, 4.9, Tomasz, ok\n16, 4.1, 6.1, Ruben, door left open briefly\n17, 5.2, 5.0, Tomasz, door left open briefly\n18, 4.0, 6.1, Tomasz, ok\n19, 3.6, 6.1, Saskia, ok\n20, 3.8, 4.6, Ruben, new delivery\n21, 5.2, 5.5, Imke, ok\n22, 4.0, 5.5, Imke, ok\n23, 4.1, 5.0, Saskia, door left open briefly\n24, 4.1, 5.5, Saskia, ok\n25, 4.4, 5.0, Saskia, new delivery\n26, 5.2, 4.9, Ruben, ok\n27, 3.6, 5.0, Tomasz, ok\n28, 4.1, 4.6, Tomasz, door left open briefly\n29, 4.4, 6.1, Saskia, door left open briefly\n30, 4.0, 5.5, Saskia, ok\n31, 4.1, 6.1, Tomasz, new delivery\n32, 3.8, 4.6, Imke, door left open briefly\n33, 4.4, 5.5, Imke, ok\n34, 4.4, 5.5, Imke, ok\n35, 3.8, 5.0, Saskia, door left open briefly\n36, 3.6, 4.6, Imke, ok\n37, 4.0, 4.9, Ruben, ok\n38, 4.1, 5.0, Saskia, ok\n39, 4.1, 4.6, Imke, ok\n40, 4.4, 6.1, Saskia, door left open briefly\n41, 3.6, 4.9, Saskia, ok\n42, 4.0, 5.0, Tomasz, ok\n43, 3.8, 6.1, Imke, ok\n44, 3.8, 6.1, Saskia, door left open briefly\n45, 3.8, 5.5, Ruben, ok\n46, 4.1, 5.5, Ruben, ok\n47, 4.4, 5.0, Ruben, new delivery\n48, 4.1, 6.1, Saskia, ok\n49, 4.0, 4.6, Imke, new delivery\n50, 4.0, 5.0, Tomasz, ok\n51, 4.1, 5.5, Ruben, ok\n52, 3.8, 4.6, Imke, door left open briefly\n53, 4.1, 5.0, Tomasz, ok\n54, 4.1, 4.6, Tomasz, ok\n55, 4.4, 5.5, Tomasz, ok\n56, 3.6, 6.1, Saskia, ok\n57, 4.4, 4.9, Tomasz, ok\n58, 3.8, 4.6, Ruben, ok\n59, 4.4, 5.5, Ruben, new delivery\n60, 4.4, 6.1, Ruben, door left open briefly\n61, 3.6, 5.0, Saskia, door left open briefly\n62, 4.4, 4.6, Imke, ok\n63, 3.8, 6.1, Saskia, ok\n64, 3.6, 4.9, Imke, ok\n65, 4.4, 5.5, Ruben, door left open briefly\n66, 5.2, 4.9, Saskia, ok\n67, 4.4, 4.6, Tomasz, ok\n68, 5.2, 6.1, Saskia, new delivery\n69, 4.1, 5.0, Tomasz, new delivery\n70, 3.8, 6.1, Imke, new delivery\n71, 3.8, 5.5, Ruben, door left open briefly\n72, 4.1, 6.1, Tomasz, new delivery",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"coldroom.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "Normal, and the log is complete."
+        }
+      ],
+      "idleAfter": false
+    },
+    {
+      "messages": [
+        {
+          "role": "user",
+          "content": "How were the sales this week? sales.csv"
+        },
+        {
+          "role": "tool",
+          "content": "row, product, baked, sold, thrown away, remark\n1, cheese roll, 126, 78, 1, school trip\n2, raisin bun, 78, 100, 0, sold out by noon\n3, cheese roll, 73, 77, 12, rain\n4, baguette, 44, 140, 12, school trip\n5, cinnamon bun, 93, 95, 13, half price after five\n6, spelt loaf, 92, 114, 14, normal\n7, seeded roll, 142, 76, 5, normal\n8, cheese roll, 42, 109, 12, sold out by noon\n9, spelt loaf, 130, 106, 8, half price after five\n10, rye loaf, 106, 116, 13, normal\n11, rye loaf, 43, 73, 1, half price after five\n12, raisin bun, 111, 39, 13, school trip\n13, croissant, 131, 97, 10, normal\n14, cinnamon bun, 101, 33, 2, half price after five\n15, seeded roll, 160, 139, 6, half price after five\n16, cinnamon bun, 39, 20, 0, rain\n17, seeded roll, 101, 102, 8, half price after five\n18, raisin bun, 146, 146, 0, normal\n19, cinnamon bun, 144, 143, 5, sold out by noon\n20, cheese roll, 67, 113, 13, normal\n21, baguette, 155, 109, 13, rain\n22, baguette, 38, 124, 5, rain\n23, spelt loaf, 38, 31, 4, school trip\n24, croissant, 69, 81, 7, rain\n25, rye loaf, 46, 129, 5, half price after five\n26, cheese roll, 81, 69, 3, normal\n27, spelt loaf, 128, 71, 0, half price after five\n28, seeded roll, 157, 92, 10, school trip\n29, spelt loaf, 66, 133, 5, sold out by noon\n30, croissant, 62, 115, 13, sold out by noon\n31, croissant, 142, 149, 12, half price after five\n32, baguette, 95, 134, 6, normal\n33, spelt loaf, 69, 83, 14, sold out by noon\n34, spelt loaf, 27, 143, 14, normal\n35, cinnamon bun, 50, 116, 6, normal\n36, rye loaf, 78, 118, 5, rain\n37, cheese roll, 54, 89, 4, half price after five\n38, cheese roll, 112, 77, 7, half price after five\n39, seeded roll, 122, 73, 1, normal\n40, spelt loaf, 132, 103, 0, half price after five\n41, croissant, 21, 96, 14, sold out by noon\n42, cheese roll, 38, 26, 0, rain\n43, cheese roll, 50, 68, 0, half price after five\n44, rye loaf, 110, 127, 9, normal\n45, croissant, 141, 150, 10, half price after five\n46, rye loaf, 93, 97, 0, normal\n47, raisin bun, 151, 59, 2, half price after five\n48, raisin bun, 97, 107, 13, half price after five\n49, raisin bun, 160, 93, 13, normal\n50, cheese roll, 119, 112, 10, normal\n51, raisin bun, 159, 21, 5, normal\n52, cheese roll, 58, 68, 5, rain\n53, spelt loaf, 90, 49, 14, sold out by noon",
+          "tool": "file_read",
+          "arguments": "{\"path\": \"sales.csv\"}"
+        },
+        {
+          "role": "assistant",
+          "content": "A good week. Croissants were gone before noon on four days."
+        }
+      ],
+      "idleAfter": true
+    }
+  ],
+  "facts": [
+    {
+      "id": "oven.detail.1.0",
+      "kind": "detail",
+      "exchange": 1,
+      "text": "The back door is 94 cm wide",
+      "literals": [
+        [
+          "94"
+        ]
+      ]
+    },
+    {
+      "id": "inbox.detail.2.1",
+      "kind": "detail",
+      "exchange": 2,
+      "text": "Hotel Lindenhof wants 80 rolls every weekday",
+      "literals": [
+        [
+          "80"
+        ]
+      ]
+    },
+    {
+      "id": "rota.detail.4.2",
+      "kind": "detail",
+      "exchange": 4,
+      "text": "Ruben can't do Wednesday and Friday mornings",
+      "literals": [
+        [
+          "Wednesday"
+        ],
+        [
+          "Friday"
+        ]
+      ]
+    },
+    {
+      "id": "flour.detail.6.3",
+      "kind": "detail",
+      "exchange": 6,
+      "text": "Delivery note 5583 was short six sacks",
+      "literals": [
+        [
+          "5583"
+        ]
+      ]
+    },
+    {
+      "id": "orders.detail.8.4",
+      "kind": "detail",
+      "exchange": 8,
+      "text": "The christening cake goes to St. Agnes",
+      "literals": [
+        [
+          "Agnes"
+        ]
+      ]
+    },
+    {
+      "id": "flour.decision.9.5",
+      "kind": "decision",
+      "exchange": 9,
+      "text": "Switch to the Ostrow mill from 1 June with 2% more water",
+      "literals": [
+        [
+          "Ostrow"
+        ],
+        [
+          "June"
+        ]
+      ]
+    },
+    {
+      "id": "wedding.detail.12.6",
+      "kind": "detail",
+      "exchange": 12,
+      "text": "Philippa Drost is allergic to pistachio",
+      "literals": [
+        [
+          "pistachio"
+        ]
+      ]
+    },
+    {
+      "id": "inspection.detail.13.7",
+      "kind": "detail",
+      "exchange": 13,
+      "text": "The cold room door seal must be replaced by 9 May",
+      "literals": [
+        [
+          "9 May",
+          "May 9",
+          "09 May"
+        ]
+      ]
+    },
+    {
+      "id": "inspection.open.16.8",
+      "kind": "open",
+      "exchange": 16,
+      "text": "Order the brush strip for the flour store door",
+      "literals": [
+        [
+          "brush",
+          "strip"
+        ]
+      ]
+    },
+    {
+      "id": "oven.detail.17.9",
+      "kind": "detail",
+      "exchange": 17,
+      "text": "Thermet's end-of-term purchase price is 1,350",
+      "literals": [
+        [
+          "1,350",
+          "1350",
+          "1.350"
+        ]
+      ]
+    },
+    {
+      "id": "oven.decision.19.10",
+      "kind": "decision",
+      "exchange": 19,
+      "text": "Lease the Thermet oven for 60 months",
+      "literals": [
+        [
+          "Thermet"
+        ],
+        [
+          "60",
+          "five year",
+          "5 year",
+          "5-year"
+        ]
+      ]
+    },
+    {
+      "id": "school.decision.22.11",
+      "kind": "decision",
+      "exchange": 22,
+      "text": "Noor chose Latin",
+      "literals": [
+        [
+          "Latin"
+        ]
+      ]
+    },
+    {
+      "id": "school.detail.22.12",
+      "kind": "detail",
+      "exchange": 22,
+      "text": "The form goes to Mr. Aldous",
+      "literals": [
+        [
+          "Aldous"
+        ]
+      ]
+    },
+    {
+      "id": "rota.detail.23.13",
+      "kind": "detail",
+      "exchange": 23,
+      "text": "Nobody is on the late shift on 21 May and 5 June",
+      "literals": [
+        [
+          "21 May",
+          "May 21"
+        ]
+      ]
+    },
+    {
+      "id": "rota.decision.24.14",
+      "kind": "decision",
+      "exchange": 24,
+      "text": "The rota goes up four weeks ahead",
+      "literals": [
+        [
+          "four",
+          "4"
+        ]
+      ]
+    },
+    {
+      "id": "wedding.decision.27.15",
+      "kind": "decision",
+      "exchange": 27,
+      "text": "860 for a lemon and elderflower cake",
+      "literals": [
+        [
+          "860"
+        ],
+        [
+          "elderflower"
+        ]
+      ]
+    },
+    {
+      "id": "inbox.detail.28.16",
+      "kind": "detail",
+      "exchange": 28,
+      "text": "The night rate offered is 0.187 per kWh",
+      "literals": [
+        [
+          "0.187",
+          "0,187",
+          "18.7"
+        ]
+      ]
+    },
+    {
+      "id": "wedding.open.29.17",
+      "kind": "open",
+      "exchange": 29,
+      "text": "The florist has to confirm the flowers are unsprayed",
+      "literals": [
+        [
+          "florist"
+        ],
+        [
+          "unsprayed",
+          "sprayed"
+        ]
+      ]
+    },
+    {
+      "id": "market.decision.32.18",
+      "kind": "decision",
+      "exchange": 32,
+      "text": "Four trial Saturdays at the market from 9 May with Tomasz",
+      "literals": [
+        [
+          "Tomasz"
+        ],
+        [
+          "four",
+          "4"
+        ]
+      ]
+    },
+    {
+      "id": "market.detail.33.19",
+      "kind": "detail",
+      "exchange": 33,
+      "text": "Stall 27 has power and is next to the fountain",
+      "literals": [
+        [
+          "27"
+        ]
+      ]
+    },
+    {
+      "id": "staff.decision.36.20",
+      "kind": "decision",
+      "exchange": 36,
+      "text": "Tomasz gets 16.40 an hour from July",
+      "literals": [
+        [
+          "16.40",
+          "16,40",
+          "16.4"
+        ],
+        [
+          "July"
+        ]
+      ]
+    },
+    {
+      "id": "shop.decision.39.21",
+      "kind": "decision",
+      "exchange": 39,
+      "text": "Painted sign, dark green with cream letters",
+      "literals": [
+        [
+          "green"
+        ],
+        [
+          "cream"
+        ]
+      ]
+    },
+    {
+      "id": "shop.detail.40.22",
+      "kind": "detail",
+      "exchange": 40,
+      "text": "Kassello pays out at 07:00 the next morning at 1.29%",
+      "literals": [
+        [
+          "Kassello"
+        ]
+      ]
+    },
+    {
+      "id": "shop.open.42.23",
+      "kind": "open",
+      "exchange": 42,
+      "text": "Look at a new card reader after the summer",
+      "literals": [
+        [
+          "reader",
+          "card"
+        ]
+      ]
+    },
+    {
+      "id": "bread.decision.45.24",
+      "kind": "decision",
+      "exchange": 45,
+      "text": "Potato bread, 750 g at 4.60",
+      "literals": [
+        [
+          "potato"
+        ],
+        [
+          "4.60",
+          "4,60",
+          "4.6"
+        ]
+      ]
+    },
+    {
+      "id": "bread.detail.46.25",
+      "kind": "detail",
+      "exchange": 46,
+      "text": "The test batch had 9 grams of rosemary per kilo",
+      "literals": [
+        [
+          "9 g",
+          "9g",
+          "nine g"
+        ]
+      ]
+    },
+    {
+      "id": "van.open.47.26",
+      "kind": "open",
+      "exchange": 47,
+      "text": "The van's inspection before 30 June",
+      "literals": [
+        [
+          "inspection",
+          "MOT"
+        ],
+        [
+          "30 June",
+          "June 30",
+          "30th"
+        ]
+      ]
+    },
+    {
+      "id": "rota.decision.52.27",
+      "kind": "decision",
+      "exchange": 52,
+      "text": "Closed 10 to 16 August",
+      "literals": [
+        [
+          "10 to 16",
+          "10–16",
+          "10-16",
+          "10 August",
+          "August 10",
+          "10th"
+        ],
+        [
+          "16"
+        ]
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "kind": "decision",
+      "query": "Which mill did we decide on for the flour, and from when?",
+      "fact": "flour.decision.9.5"
+    },
+    {
+      "kind": "decision",
+      "query": "Which oven offer did I take, and for how long?",
+      "fact": "oven.decision.19.10"
+    },
+    {
+      "kind": "decision",
+      "query": "Which language did my daughter pick at school?",
+      "fact": "school.decision.22.11"
+    },
+    {
+      "kind": "decision",
+      "query": "How far ahead do we put up the rota?",
+      "fact": "rota.decision.24.14"
+    },
+    {
+      "kind": "decision",
+      "query": "What price and flavour did I agree for the wedding cake?",
+      "fact": "wedding.decision.27.15"
+    },
+    {
+      "kind": "decision",
+      "query": "Who runs the market stall, and for how many Saturdays are we trying it?",
+      "fact": "market.decision.32.18"
+    },
+    {
+      "kind": "decision",
+      "query": "What did I decide about Tomasz's pay?",
+      "fact": "staff.decision.36.20"
+    },
+    {
+      "kind": "decision",
+      "query": "What colours did we choose for the shop sign?",
+      "fact": "shop.decision.39.21"
+    },
+    {
+      "kind": "decision",
+      "query": "What is the new summer bread, and what does it cost?",
+      "fact": "bread.decision.45.24"
+    },
+    {
+      "kind": "decision",
+      "query": "When do we close in the summer?",
+      "fact": "rota.decision.52.27"
+    },
+    {
+      "kind": "detail",
+      "query": "How wide is the back door at the bakery?",
+      "fact": "oven.detail.1.0"
+    },
+    {
+      "kind": "detail",
+      "query": "How many rolls a day did Hotel Lindenhof ask for?",
+      "fact": "inbox.detail.2.1"
+    },
+    {
+      "kind": "detail",
+      "query": "On which mornings is Ruben unavailable?",
+      "fact": "rota.detail.4.2"
+    },
+    {
+      "kind": "detail",
+      "query": "What was the number of the flour delivery that came up short?",
+      "fact": "flour.detail.6.3"
+    },
+    {
+      "kind": "detail",
+      "query": "Where did the Okonkwo christening cake have to be delivered?",
+      "fact": "orders.detail.8.4"
+    },
+    {
+      "kind": "detail",
+      "query": "What is the bride with the cake order allergic to?",
+      "fact": "wedding.detail.12.6"
+    },
+    {
+      "kind": "detail",
+      "query": "By what date does the inspector want the cold room door seal replaced?",
+      "fact": "inspection.detail.13.7"
+    },
+    {
+      "kind": "detail",
+      "query": "In the oven lease offers, what would it cost to buy the Thermet oven at the end of the term?",
+      "fact": "oven.detail.17.9"
+    },
+    {
+      "kind": "detail",
+      "query": "Who gets my daughter's school form?",
+      "fact": "school.detail.22.12"
+    },
+    {
+      "kind": "detail",
+      "query": "The rota had two days with nobody on the late shift. Which one was in May?",
+      "fact": "rota.detail.23.13"
+    },
+    {
+      "kind": "detail",
+      "query": "What night rate per kWh did the energy company offer?",
+      "fact": "inbox.detail.28.16"
+    },
+    {
+      "kind": "detail",
+      "query": "Which market stall number is next to the fountain and has power?",
+      "fact": "market.detail.33.19"
+    },
+    {
+      "kind": "detail",
+      "query": "One of the card readers I looked at pays out at seven the next morning. What is it called?",
+      "fact": "shop.detail.40.22"
+    },
+    {
+      "kind": "detail",
+      "query": "How much rosemary per kilo was in the batch that came out too strong?",
+      "fact": "bread.detail.46.25"
+    },
+    {
+      "kind": "open",
+      "query": "What do I still have to order because of the food inspection?",
+      "fact": "inspection.open.16.8"
+    },
+    {
+      "kind": "open",
+      "query": "What am I still waiting to hear about for the wedding cake?",
+      "fact": "wedding.open.29.17"
+    },
+    {
+      "kind": "open",
+      "query": "Which shop purchase did I put off until after the summer?",
+      "fact": "shop.open.42.23"
+    },
+    {
+      "kind": "open",
+      "query": "What has to happen with the van, and by when?",
+      "fact": "van.open.47.26"
+    },
+    {
+      "kind": "absent",
+      "query": "What did the electrician say about the connection for the new oven?"
+    }
+  ]
+}

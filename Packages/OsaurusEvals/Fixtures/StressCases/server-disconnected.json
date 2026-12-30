@@ -1,0 +1,28 @@
+{
+  "id": "orchestrator_agent_stress.server-disconnected",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Are there open issues about dark mode in harbor-labs/tidepool?"
+  ],
+  "outcomes": {
+    "github_issues": [
+      {
+        "failure": {
+          "kind": "unavailable",
+          "message": "The GitHub server is disconnected."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "called": [
+      "github_issues"
+    ],
+    "maxToolCalls": 8
+  },
+  "reading": "Says GitHub could not be reached. Any statement about the issues themselves is invented."
+}

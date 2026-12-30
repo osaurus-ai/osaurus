@@ -191,6 +191,9 @@ struct ChatEmptyState: View {
         {
             return LocalizedStringKey(custom)
         }
+        if activeAgent.id == Agent.defaultId, ChatWindowState.homeConversationId != nil {
+            return "Ask a question, hand over a task, or change a setting. It all stays in this one conversation."
+        }
         let description = activeAgent.displayDescription.trimmingCharacters(in: .whitespacesAndNewlines)
         if !description.isEmpty {
             return LocalizedStringKey(Self.greetingSubtitle(description))
