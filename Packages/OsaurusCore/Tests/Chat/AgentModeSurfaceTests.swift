@@ -54,6 +54,27 @@ struct AgentModeSurfaceTests {
         #expect(blocks.last?.kind == .topicEnd(topic: id))
     }
 
+    /// The minimap and find list messages inside closed topics too.
+    @Test func jumpingToAMessageInAClosedTopicOpensIt() async throws {
+        try await AgentModeChat.run { window in
+            try await ChatWindowManager.shared.withRegisteredWindowStateForTesting(window) {
+                let session = window.session
+                try await AgentModeChat.send(
+                    ["My boat is named Peregrine.", "It is blue."], to: session, engine: ScriptedChatEngine())
+                session.saveAsTopic()
+                let message = try #require(AgentModeChat.userTurns(session).last)
+                let topic = try #require(session.homeThread?.folds.first { $0.coveredTurnIDs.contains(message) })
+                func isDrawn() -> Bool { session.visibleBlocks.contains { $0.id == "usermsg-\(message.uuidString)" } }
+                session.rebuildVisibleBlocks()
+                #expect(!isDrawn())
+
+                session.revealTurn(message)
+                #expect(session.expandedBlocksStore.isExpanded(FoldedTopicRows.blockId(topic)))
+                #expect(isDrawn())
+            }
+        }
+    }
+
     // MARK: Topics in the sidebar
 
     @Test func theSidebarListsTheNewestTopicsAndEveryOpenOrSavingOne() {

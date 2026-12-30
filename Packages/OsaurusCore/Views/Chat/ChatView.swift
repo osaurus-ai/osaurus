@@ -2443,8 +2443,12 @@ final class ChatSession: ObservableObject {
     }
 
     /// Make sure `turnId` has a row to scroll to, however far back it is.
-    /// The thread normally holds only the latest blocks.
+    /// The thread normally holds only the latest blocks, and a closed topic
+    /// draws none of its turns, so the topic opens.
     func revealTurn(_ turnId: UUID) {
+        if let topic = homeThread?.folds.first(where: { $0.coveredTurnIDs.contains(turnId) }) {
+            expandedBlocksStore.expand(FoldedTopicRows.blockId(topic))
+        }
         blockMemoizer.reveal(turnId: turnId)
         rebuildVisibleBlocks()
     }
