@@ -252,8 +252,8 @@ state machine; `SyncVersion2` holds the switch, the upgrade card's rules and the
 
 ### The switch
 
-Nightly builds offer the upgrade and release builds don't yet (`SyncVersion2.offeredByDefault`,
-from `UpdateChannel.isNightlyBuild`): release builds wait for the removal fix below.
+No build offers the upgrade for now (`SyncVersion2.offeredByDefault`). Nightly builds did until
+osaurus-sync 0.2.0-beta.10; accounts upgraded then stay on version 2 and work as before.
 Developer Tools → Sync → Account → **Offer Account Version 2** overrides it either way
 (`SyncConfiguration.offersAccountVersion2`, absent from `sync.json` unless set). With the switch
 off, a version 1 account looks exactly as before: no card, the version 1 Add Device and Remove
@@ -262,7 +262,7 @@ chooses **Upgrade** on the card (`SyncAccountModel.upgrade`), never when the swi
 account another device already upgraded is version 2 on every build, and a Mac holding an
 unsaved new phrase shows it whatever the switch says.
 
-Version 2 ships on in nightly builds with osaurus-sync 0.2.0-beta.2's accepted limitations (its
+Version 2 has osaurus-sync 0.2.0-beta.2's accepted limitations (its
 changelog and upstream `docs/security/device-grants.md`). The main one: the removal fix
 (osaurus-sync #41, open point 15) comes in a later beta, so a removal reaches a device only through a synced
 conversation the remover has received, and on an account with no synced conversation it
