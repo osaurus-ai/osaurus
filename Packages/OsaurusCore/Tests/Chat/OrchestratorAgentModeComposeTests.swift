@@ -6,6 +6,7 @@
 //  mode leaves the router output as it was before the switch.
 //
 
+import Combine
 import Foundation
 import Testing
 
@@ -45,14 +46,16 @@ struct OrchestratorAgentModeComposeTests {
             var agent = before
             var after = before
             // The prompt lists the user's agents, and other suites add and
-            // delete some meanwhile, so one difference can be theirs. What the
-            // switch itself left behind would differ every time.
-            for attempt in 0 ..< 20 {
-                if attempt > 0 { try await Task.sleep(for: .milliseconds(50)) }
+            // delete some meanwhile. Compare again only when that happened.
+            for _ in 0 ..< 20 {
+                var agentsChanged = false
+                let watch = AgentManager.shared.$agents.dropFirst().sink { _ in agentsChanged = true }
                 before = await compose(model: model, mode: .router)
                 agent = await compose(model: model, mode: .agent)
                 after = await compose(model: model, mode: .router)
-                if after.prompt == before.prompt { break }
+                watch.cancel()
+                if !agentsChanged { break }
+                try await Task.sleep(for: .milliseconds(50))
             }
             #expect(agent.prompt != before.prompt)
             #expect(after.prompt == before.prompt)
