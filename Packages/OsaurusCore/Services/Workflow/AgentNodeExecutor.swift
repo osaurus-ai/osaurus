@@ -569,11 +569,15 @@ enum AgentNodeExecutor {
     /// reusing the saved agent bookmark when the standardized paths match), else
     /// the launching agent's saved Working Folder. Nil for a run someone else
     /// started: their task text must not get write access to the owner's folder.
+    /// The same goes for a run from outside the app (a webhook, feed, or channel
+    /// message) that names no agent: only a folder set on the automation counts,
+    /// never the Orchestrator's.
     static func launcherWorkingFolder(
         for caller: WorkflowCaller,
         agentFolder: (UUID) -> (bookmark: Data?, path: String?)?
     ) -> DelegatedWorkingFolder? {
         guard caller.onBehalfOf == nil else { return nil }
+        if caller.isExternalSurface, caller.agentID == nil, caller.folderPath?.isEmpty != false { return nil }
         let saved = agentFolder(caller.agentID ?? Agent.defaultId)
         if let chatPath = caller.folderPath, !chatPath.isEmpty {
             let standardizedChat = URL(fileURLWithPath: chatPath, isDirectory: true).standardizedFileURL.path
