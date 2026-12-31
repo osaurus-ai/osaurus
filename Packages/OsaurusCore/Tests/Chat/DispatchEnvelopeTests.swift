@@ -22,6 +22,20 @@ struct DispatchEnvelopeTests {
     }
 
     @Test
+    func withoutDelegationContract_keepsOnlyTheTask_andLeavesOtherTextAlone() {
+        let task = "Check this sentence."
+        for resuming in [false, true] {
+            let prompt = AgentDelegationDispatcher.delegatedPrompt(
+                input: task, workingFolderPath: "/tmp/project", resuming: resuming)
+            #expect(prompt != task)
+            #expect(DispatchEnvelope.withoutDelegationContract(prompt) == task)
+        }
+        for text in ["Hello", "I saw [Delegated task] in a log once", "  spaced  ", ""] {
+            #expect(DispatchEnvelope.withoutDelegationContract(text) == text)
+        }
+    }
+
+    @Test
     func partialMarkers_returnNil() {
         // Opener without a closer, closer without an opener, a quoted marker
         // in the middle of a normal message.

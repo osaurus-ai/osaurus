@@ -225,6 +225,107 @@ struct HostContinuationMemoryProvenanceTests {
         }
     }
 
+    @Test func messageFromAnotherDeviceAndDelegatedTaskAreRecordedAsWritten() async throws {
+        try await ChatHistoryTestStorage.run {
+            try await DynamicCatalogTestLock.shared.run {
+                let lease = await acquireSubagentStoreSandbox("host-report-memory")
+                defer { lease.release() }
+                let previousScan = ModelManager.scanLocalModelsOverrideForTests
+                let previousExternal = ExternalModelLocator.testRootsOverride
+                ExternalModelLocator.testRootsOverride = []
+                ExternalModelLocator.invalidateInMemory()
+                _ = ExternalModelLocator.rescan()
+                ModelManager.scanLocalModelsOverrideForTests = { _ in [
+                    MLXModel(id: Self.modelID, name: "Report memory fixture", description: "Runnable metadata fixture",
+                        downloadURL: "https://example.invalid/report-memory-parent")
+                ] }
+                ModelManager.invalidateLocalModelsCache()
+                _ = await ModelManager.discoverLocalModelsOffMain()
+                defer {
+                    ModelManager.scanLocalModelsOverrideForTests = previousScan
+                    ExternalModelLocator.testRootsOverride = previousExternal
+                    ExternalModelLocator.invalidateInMemory()
+                    ModelManager.invalidateLocalModelsCache()
+                }
+                DefaultAgentConfigurationStore.save(.init(defaultModel: Self.modelID,
+                    autonomousExec: .init(enabled: false), toolSelectionMode: .auto))
+                DefaultAgentConfigurationStore.resetCacheForTests()
+                AgentManager.shared.refresh()
+
+                try seedStaleMemory()
+                defer {
+                    MemoryDatabase.shared.close()
+                    MemoryConfigurationStore.invalidateCache()
+                }
+                await MemoryContextAssembler.shared.invalidateCache()
+                try #require(!AgentManager.shared.effectiveMemoryDisabled(for: Agent.defaultId))
+
+                let capture = Capture()
+                let engine = ChatEngine(services: [Service(capture: capture)],
+                    installedModelsProvider: { [] }, remoteServicesProvider: { [] })
+                @MainActor func session(_ turns: [ChatTurn]) -> ChatSession {
+                    let session = ChatSession()
+                    session.selectedModel = Self.modelID
+                    session.forceChatEngineRouteForTests = true
+                    session.chatEngineFactory = { _ in engine }
+                    session.turns = turns
+                    session.sessionId = UUID()
+                    return session
+                }
+                @MainActor func finish(_ session: ChatSession, requests: Int) async throws {
+                    try await waitUntil { await capture.messages.count >= requests && !session.isStreaming }
+                    if let task = session.currentSendTaskForTesting { await task.value }
+                }
+                @MainActor func recorded(
+                    by session: ChatSession
+                ) async throws -> (transcript: [TranscriptTurn], signals: [PendingSignal]) {
+                    let sessionId = session.sessionId
+                    let id = try #require(sessionId).uuidString
+                    try await waitUntil {
+                        let rows = try? MemoryDatabase.shared.loadTranscriptForConversation(conversationId: id)
+                        let signals = try? MemoryDatabase.shared.loadPendingSignals(conversationId: id)
+                        return rows?.count == 2 && signals?.count == 1
+                    }
+                    return (
+                        try MemoryDatabase.shared.loadTranscriptForConversation(conversationId: id),
+                        try MemoryDatabase.shared.loadPendingSignals(conversationId: id)
+                    )
+                }
+
+                // A run asked for on the phone: the message is already in the
+                // chat, so the run sends no text.
+                let asked = "My warranty number is WARRANTY-55."
+                let synced = session([ChatTurn(role: .user, content: asked)])
+                ChatExecutionContext.$syncReviewerScope.withValue("scope") { synced.send("") }
+                try await finish(synced, requests: 1)
+                let fromPhone = try await recorded(by: synced)
+                #expect(fromPhone.transcript.map(\.role) == ["user", "assistant"])
+                #expect(fromPhone.transcript.first?.content == asked)
+                #expect(fromPhone.signals.map(\.userMessage) == [asked])
+
+                // Regenerate sends no text either, and its turn is not new.
+                let again = session([ChatTurn(role: .user, content: "Already recorded.")])
+                again.send("")
+                try await finish(again, requests: 2)
+                try await Task.sleep(for: .milliseconds(200))
+                let againId = again.sessionId
+                let regenerated = try #require(againId).uuidString
+                #expect(try MemoryDatabase.shared.loadTranscriptForConversation(conversationId: regenerated).isEmpty)
+
+                // A delegated task is stored without its contract.
+                let delegated = session([])
+                delegated.source = .delegation
+                delegated.send(AgentDelegationDispatcher.delegatedPrompt(input: "Explain the word lantern."))
+                try await finish(delegated, requests: 3)
+                let sent = await capture.messages.last?.last(where: { $0.role == "user" })?.content
+                #expect(sent?.contains("[Delegated task]") == true, "the agent still gets the contract")
+                let task = try await recorded(by: delegated)
+                #expect(task.transcript.first?.content == "Explain the word lantern.")
+                #expect(task.signals.map(\.userMessage) == ["Explain the word lantern."])
+            }
+        }
+    }
+
     @Test func helperReportIsNeitherRecalledAgainstNorRecordedAsTheUser() async throws {
         try await ChatHistoryTestStorage.run {
             try await DynamicCatalogTestLock.shared.run {

@@ -2072,6 +2072,16 @@ struct SystemPromptComposerToolResolutionTests {
     }
 
     @Test
+    func resolveEffectiveQuery_searchesADelegatedTaskWithoutItsContract() {
+        let prompt = AgentDelegationDispatcher.delegatedPrompt(input: "Explain the word lantern.")
+        #expect(
+            SystemPromptComposer.resolveEffectiveQuery(query: prompt, messages: []) == "Explain the word lantern.")
+        #expect(
+            SystemPromptComposer.resolveEffectiveQuery(
+                query: "", messages: [ChatMessage(role: "user", content: prompt)]) == "Explain the word lantern.")
+    }
+
+    @Test
     func resolveEffectiveQuery_returnsEmptyWhenNothingAvailable() {
         let resolved = SystemPromptComposer.resolveEffectiveQuery(
             query: "",
