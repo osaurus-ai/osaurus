@@ -37,21 +37,22 @@ enum SyncAccountBed {
             directory = OsaurusPaths.root().appendingPathComponent(name, isDirectory: true)
                 .appendingPathComponent("sync", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            core = try Self.open(name, platform: platform, directory: directory)
+            core = try Self.open(name, platform: platform, directory: directory, online: true)
             core.setListener { [events] in events.append($0) }
         }
 
         var key: String { core.deviceKey() }
 
-        /// The core again from the same folder, as after `signOut`, `moveToNewAccount` or a relaunch.
-        func reopen() throws {
-            core = try Self.open(name, platform: platform, directory: directory)
+        /// The core again from the same folder, as after `signOut`, `moveToNewAccount` or a relaunch. `online` false
+        /// is a device nobody reaches.
+        func reopen(online: Bool = true) throws {
+            core = try Self.open(name, platform: platform, directory: directory, online: online)
             core.setListener { [events] in events.append($0) }
         }
 
-        private static func open(_ name: String, platform: Platform, directory: URL) throws -> SyncCore {
+        private static func open(_ name: String, platform: Platform, directory: URL, online: Bool) throws -> SyncCore {
             var network = localNetworkConfig()
-            network.enabled = true
+            network.enabled = online
             return try SyncCore.open(
                 dataDirectory: directory, deviceName: name, platform: platform, network: network,
                 keyStore: SyncKeyStores.make(dataDirectory: directory))
