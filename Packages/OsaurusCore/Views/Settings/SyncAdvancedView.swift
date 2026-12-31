@@ -476,20 +476,25 @@ struct SyncAdvancedView: View {
             ) {
                 if account.isRemoved {
                     SyncAccountActions.leaveAfterRemoval(account: account, onError: { actionError = $0 })
+                } else if account.isVersion2 {
+                    SyncAccountActions.leaveAccount(account: account, onError: { actionError = $0 })
                 } else {
                     confirmSignOut(keepConversations: true)
                 }
             }
-            .disabled(!model.isOpen || isSigningOut || cannotKeepChats)
-            SettingsDestructiveRow(
-                title: "Sign Out and Remove Chats",
-                description: SyncWayBack.removeChatsDescription(removed: model.revoked),
-                actionTitle: "Remove…",
-                anchorId: "settings.sync.signOutRemove"
-            ) {
-                confirmSignOut(keepConversations: false)
+            .disabled(!model.isOpen || isSigningOut || account.isLeaving || cannotKeepChats)
+            // Nothing erases this Mac's chats on version 2.
+            if !account.isVersion2 {
+                SettingsDestructiveRow(
+                    title: "Sign Out and Remove Chats",
+                    description: SyncWayBack.removeChatsDescription(removed: model.revoked),
+                    actionTitle: "Remove…",
+                    anchorId: "settings.sync.signOutRemove"
+                ) {
+                    confirmSignOut(keepConversations: false)
+                }
+                .disabled(!model.isOpen || isSigningOut)
             }
-            .disabled(!model.isOpen || isSigningOut)
         }
     }
 

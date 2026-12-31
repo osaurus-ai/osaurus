@@ -114,6 +114,12 @@ enum SyncVersion2 {
         return (Data(bytes), .random)
     }
 
+    /// A chat's title for a list of them, or that it has none here.
+    static func chatName(_ scope: String, core: SyncCore?) -> String {
+        let title = (try? core?.conversation(scope: scope))?.title ?? ""
+        return title.isEmpty ? L("An untitled chat") : title
+    }
+
     // MARK: - After a removal
 
     /// Why this Mac may start over with a new identity, as the core reports it.

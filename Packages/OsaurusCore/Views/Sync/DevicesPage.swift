@@ -215,6 +215,7 @@ struct DevicesPage: View {
         SyncStartOverNotice(account: account, status: model, onError: { actionError = $0 })
         SyncConflictNotice(account: account, status: model)
         SyncPhraseAfterLeaving(account: account)
+        SyncChatsNotReachedNotice(account: account)
         if model.recoveryAvailable { recoveryNotice }
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
         SyncUpgradeCard(account: account, status: model, onRemove: remove)
@@ -222,7 +223,7 @@ struct DevicesPage: View {
             SettingsCallout(
                 icon: "person.badge.shield.checkmark",
                 title: "This Mac Is a Member",
-                message: "It syncs your chats. Devices are added from your account's main device.",
+                message: "It syncs your chats. Devices are added and removed on your account's main device.",
                 tone: .info
             )
         }
@@ -409,11 +410,27 @@ struct DevicesPage: View {
                                     Text(L("Can Use This Mac"))
                                 }
                             }
-                            Divider()
-                            Button(role: .destructive) { remove(device) } label: {
-                                Label(L("Remove Device…"), systemImage: "trash")
+                            // On version 2 only the account's main device takes devices out.
+                            if !account.isVersion2 || account.isMainDevice {
+                                Divider()
+                                Button(role: .destructive) { remove(device) } label: {
+                                    Label(L("Remove Device…"), systemImage: "trash")
+                                }
+                                .disabled(removingId != nil)
                             }
-                            .disabled(removingId != nil || account.inConflict)
+                        }
+                    }
+                }
+                if device.isSelf, account.accountStatus?.standing == .active, !account.inConflict {
+                    if account.isLeaving {
+                        SettingsSpinner(size: .small)
+                    } else {
+                        SettingsOverflowMenu(help: "Device actions") {
+                            Button(role: .destructive) {
+                                SyncAccountActions.leaveAccount(account: account, onError: { actionError = $0 })
+                            } label: {
+                                Label(L("Leave Account…"), systemImage: "rectangle.portrait.and.arrow.right")
+                            }
                         }
                     }
                 }

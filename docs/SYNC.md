@@ -411,11 +411,29 @@ account"):
 - **Devices a removed device still vouches for.** `removeDevices` re-grants, as this Mac, only the
   devices a removed admin added that have no other chain. A device
   still in the account whose `addedBy` is a removed device (`SyncVersion2.notRegranted`) kept
-  another chain's role, which may be lower than the one it had, or may miss new chats. On an admin
-  Mac the Devices page names these devices in **Check Devices Added by a Removed Device**, with
+  another chain's role, which may be lower than the one it had, or may miss new chats. On the main
+  device the Devices page names these devices in **Check Devices Added by a Removed Device**, with
   **Remove <name>** for each (the usual Remove Device) and a close button that hides it for those
   devices (`sync.notRegrantedDismissed`). The core gives neither the new role nor a way to raise
   it, so the answer is to remove the device and add it again after reinstalling Osaurus on it.
+
+### Removing and leaving
+
+Only the account's main device removes devices, so on version 2 **Remove Device…** shows only while the core
+names this Mac as that one (`SyncAccountModel.isMainDevice`). `removeDevices` returns the chats it couldn't take
+the device out of, normally none. The Devices page then names them (`SyncChatsNotReachedNotice`).
+
+**Leave Account…**, in this Mac's own ⋯ menu, and **Sign Out and Keep Chats** in Developer Tools → Sync both run
+`SyncAccountModel.leaveAccount`, after a confirm and the owner check:
+
+1. `leaveAccount()`, then `syncNow()`. The core refuses it with `mainDeviceCantLeave` on the main device of an
+   account with other devices, and nothing changes.
+2. Up to 10 seconds for `leavePending()` to reach 0, which means another device has it.
+3. `signOut(keepConversations: true)`, whether or not one has. The new identity goes on telling the account, and
+   the card with the new phrase says that the others list this Mac until then.
+
+A Mac cut off between 1 and 3 shows **This Mac Hasn't Finished Leaving**, with the button that does 3.
+**Sign Out and Remove Chats** isn't shown on version 2.
 
 ### This Mac removed
 
@@ -931,6 +949,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncServedChatsTests` | The `servedBy` tag and promotion, authors, which owner turns are delivered, delivery once across a restart and approvals answered from another device over loopback, mirrors on the other device. |
 | `SyncHostPathsTests` | No Mac path in any synced byte for shared files, `/screenshot` captures, share and image tool results and generated image links; this Mac reads its turns back with their paths and re-saves without writing; artifacts still open without the local record; an old turn's paths leave its current copy on the next save; streams hold back partial paths. |
 | `SyncRemoveDeviceTests` | Remove Device by account version, the admin's added-devices list, and a removed device keeping its chats. |
+| `SyncLeaveAccountTests` | Over loopback: leaving a version 2 account with another device in reach and with none, the main device refused while it has others, and naming the chats a removal couldn't reach. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
 | `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code, every device joining as a member, a Mac that isn't the main device turned down, this Mac reopening after an admin removed it. |
 

@@ -171,7 +171,7 @@ struct SyncNotRegrantedNotice: View {
 
     var body: some View {
         let devices = devices
-        if account.isVersion2, account.isAdmin, !devices.isEmpty {
+        if account.isVersion2, account.isMainDevice, !devices.isEmpty {
             SettingsCallout(
                 icon: "person.crop.circle.badge.exclamationmark",
                 title: "Check Devices Added by a Removed Device",
@@ -282,6 +282,31 @@ struct SyncConflictNotice: View {
     }
 }
 
+/// After a removal that couldn't take the device out of some chats: which ones. Normally there are none.
+struct SyncChatsNotReachedNotice: View {
+    @ObservedObject var account: SyncAccountModel
+
+    var body: some View {
+        if !account.chatsNotReached.isEmpty {
+            SettingsCallout(
+                icon: "exclamationmark.triangle.fill",
+                title: "The Removed Device Is Still in Some Chats",
+                message: Self.message(account.chatsNotReached),
+                verbatimMessage: true,
+                tone: .warning
+            ) {
+                SettingsButton(.tertiary, "Dismiss") { account.dismissChatsNotReached() }
+            }
+        }
+    }
+
+    static func message(_ names: [String]) -> String {
+        String(
+            format: L("It's out of your account, but it took away this Mac's say in these chats and can still read them: %@."),
+            names.formatted(.list(type: .and)))
+    }
+}
+
 /// On a Mac removed from its version 2 account: what happened, that its chats are read-only, and the
 /// way out that keeps them.
 struct SyncRemovedNotice: View {
@@ -291,8 +316,10 @@ struct SyncRemovedNotice: View {
     var body: some View {
         SettingsCallout(
             icon: "iphone.slash",
-            title: "This Mac Was Removed",
-            message: "Another of your devices removed it, so it no longer syncs. Its chats are still here to read. To write chats or pair this Mac again, leave the account first.",
+            title: account.hasLeft ? "This Mac Hasn't Finished Leaving" : "This Mac Was Removed",
+            message: account.hasLeft
+                ? "It told your account that it leaves, and no longer syncs. Its chats are still here to read. To write chats or pair this Mac again, finish leaving."
+                : "Another of your devices removed it, so it no longer syncs. Its chats are still here to read. To write chats or pair this Mac again, leave the account first.",
             tone: .warning
         ) {
             SettingsButton(.primary, "Leave and Keep Chats…", isLoading: account.isLeaving) {
@@ -303,7 +330,7 @@ struct SyncRemovedNotice: View {
     }
 }
 
-/// This Mac's own recovery phrase, after it left the account it was removed from.
+/// This Mac's own recovery phrase, after it left an account.
 struct SyncPhraseAfterLeaving: View {
     @Environment(\.theme) private var theme
     @ObservedObject var account: SyncAccountModel
@@ -314,7 +341,9 @@ struct SyncPhraseAfterLeaving: View {
                 SettingsCallout(
                     icon: "key.horizontal.fill",
                     title: "Write Down Your New Recovery Phrase",
-                    message: "This Mac left the account and has its own recovery phrase. These 24 words open its chats if its sync keys are ever lost. To see them again, go to Developer Tools → Sync.",
+                    message: account.leftUnheard
+                        ? "This Mac left the account and has its own recovery phrase. These 24 words open its chats if its sync keys are ever lost. To see them again, go to Developer Tools → Sync. None of your other devices was in reach, so they list this Mac until one of them connects to it."
+                        : "This Mac left the account and has its own recovery phrase. These 24 words open its chats if its sync keys are ever lost. To see them again, go to Developer Tools → Sync.",
                     tone: .warning
                 ) {
                     SettingsButton(.secondary, "I Wrote It Down") { account.dismissPhraseAfterLeaving() }

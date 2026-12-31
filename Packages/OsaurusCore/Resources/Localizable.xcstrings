@@ -409201,6 +409201,40 @@
         }
       }
     },
+    "An untitled chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Chat ohne Titel"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "제목 없는 채팅"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чат без названия"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无标题聊天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未命名的聊天"
+          }
+        }
+      }
+    },
     "an unknown device" : {
       "localizations" : {
         "de" : {
@@ -409417,40 +409451,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "将指针悬停在行上进行测试"
-          }
-        }
-      }
-    },
-    "It syncs your chats. Devices are added from your account's main device." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Er synchronisiert deine Chats. Geräte werden auf dem Hauptgerät deines Kontos hinzugefügt."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "채팅이 동기화됩니다. 기기는 계정의 기본 기기에서 추가합니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Он синхронизирует ваши чаты. Устройства добавляются с главного устройства вашей учётной записи."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "它会同步你的聊天。设备需从你账户的主设备添加。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "它會同步你的聊天。裝置需從你帳號的主要裝置新增。"
           }
         }
       }
@@ -409829,6 +409829,108 @@
         }
       }
     },
+    "It syncs your chats. Devices are added and removed on your account's main device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er synchronisiert deine Chats. Geräte werden auf dem Hauptgerät deines Accounts hinzugefügt und entfernt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅을 동기화합니다. 기기는 계정의 주 기기에서 추가하고 제거합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Он синхронизирует ваши чаты. Устройства добавляются и удаляются на главном устройстве аккаунта."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它会同步你的聊天。设备在你账户的主设备上添加和移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它會同步你的聊天。裝置在你帳號的主裝置上新增和移除。"
+          }
+        }
+      }
+    },
+    "It told your account that it leaves, and no longer syncs. Its chats are still here to read. To write chats or pair this Mac again, finish leaving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er hat deinem Account mitgeteilt, dass er ihn verlässt, und synchronisiert nicht mehr. Seine Chats sind hier weiterhin lesbar. Schließe das Verlassen ab, um Chats zu schreiben oder diesen Mac wieder zu koppeln."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정에 나간다고 알렸으며 더 이상 동기화하지 않습니다. 채팅은 여기에서 계속 읽을 수 있습니다. 채팅을 작성하거나 이 Mac을 다시 페어링하려면 나가기를 완료하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Он сообщил аккаунту, что выходит, и больше не синхронизируется. Его чаты по-прежнему можно читать здесь. Чтобы писать в чаты или снова подключить этот Mac, завершите выход."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它已告知你的账户即将退出，不再同步。聊天仍可在此阅读。要撰写聊天或重新配对这台 Mac，请完成退出。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它已告知你的帳號即將退出，不再同步。聊天仍可在此閱讀。要撰寫聊天或重新配對這部 Mac，請完成退出。"
+          }
+        }
+      }
+    },
+    "It's out of your account, but it took away this Mac's say in these chats and can still read them: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es ist nicht mehr in deinem Account, hat diesem Mac aber die Rechte in diesen Chats entzogen und kann sie weiterhin lesen: %@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정에서는 제거되었지만 이 채팅에서 이 Mac의 권한을 없앴으며 여전히 읽을 수 있습니다: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Оно больше не в аккаунте, но лишило этот Mac прав в этих чатах и по-прежнему может их читать: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它已不在你的账户中，但它取消了这台 Mac 在这些聊天中的权限，仍可阅读它们：%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它已不在你的帳號中，但它取消了這部 Mac 在這些聊天中的權限，仍可閱讀它們：%@。"
+          }
+        }
+      }
+    },
     "Its devices aren't known: there are too many lists." : {
       "localizations" : {
         "de" : {
@@ -409961,6 +410063,74 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "主要裝置：%@"
+          }
+        }
+      }
+    },
+    "Leave Account…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Account verlassen…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정 나가기…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выйти из аккаунта…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "退出账户…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "退出帳號…"
+          }
+        }
+      }
+    },
+    "Leave your sync account?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sync-Account verlassen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화 계정에서 나가시겠습니까?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выйти из аккаунта синхронизации?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要退出同步账户吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要退出同步帳號嗎？"
           }
         }
       }
@@ -410303,6 +410473,40 @@
         }
       }
     },
+    "The Removed Device Is Still in Some Chats" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das entfernte Gerät ist noch in einigen Chats"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "제거한 기기가 아직 일부 채팅에 있습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Удалённое устройство всё ещё в некоторых чатах"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已移除的设备仍在部分聊天中"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已移除的裝置仍在部分聊天中"
+          }
+        }
+      }
+    },
     "There is more than one list of the devices in it. Your chats are safe. Open Devices to see the lists." : {
       "localizations" : {
         "de" : {
@@ -410435,6 +410639,74 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "此 Mac 無法新增裝置"
+          }
+        }
+      }
+    },
+    "This Mac Hasn't Finished Leaving" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac hat das Verlassen nicht abgeschlossen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac의 나가기가 완료되지 않았습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac не завершил выход"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 尚未完成退出"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 尚未完成退出"
+          }
+        }
+      }
+    },
+    "This Mac is your account's main device, so it can't leave while other devices are in the account. Make another device the main one first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac ist das Hauptgerät deines Accounts. Er kann ihn nicht verlassen, solange andere Geräte im Account sind. Mache zuerst ein anderes Gerät zum Hauptgerät."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 계정의 주 기기이므로 계정에 다른 기기가 있는 동안에는 나갈 수 없습니다. 먼저 다른 기기를 주 기기로 만드세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac — главное устройство аккаунта, поэтому он не может выйти, пока в аккаунте есть другие устройства. Сначала сделайте главным другое устройство."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 是你账户的主设备，账户中还有其他设备时无法退出。请先将另一台设备设为主设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 是你帳號的主裝置，帳號中還有其他裝置時無法退出。請先將另一部裝置設為主裝置。"
           }
         }
       }
@@ -410575,6 +410847,74 @@
         }
       }
     },
+    "This Mac left the account and has its own recovery phrase. These 24 words open its chats if its sync keys are ever lost. To see them again, go to Developer Tools → Sync. None of your other devices was in reach, so they list this Mac until one of them connects to it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac hat den Account verlassen und eine eigene Wiederherstellungsphrase. Diese 24 Wörter öffnen seine Chats, falls seine Sync-Schlüssel einmal verloren gehen. Du findest sie wieder unter Entwicklertools → Sync. Keines deiner anderen Geräte war erreichbar. Sie führen diesen Mac auf, bis sich eines mit ihm verbindet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 계정에서 나갔으며 자체 복구 문구가 있습니다. 동기화 키를 잃어버리면 이 24개 단어로 채팅을 엽니다. 다시 보려면 개발자 도구 → 동기화로 이동하세요. 연결할 수 있는 다른 기기가 없었으므로, 그중 하나가 이 Mac에 연결될 때까지 목록에 이 Mac이 표시됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac вышел из аккаунта, и у него своя фраза восстановления. Эти 24 слова откроют его чаты, если ключи синхронизации будут потеряны. Посмотреть их снова можно в разделе «Инструменты разработчика → Синхронизация». Ни одно другое устройство не было доступно, поэтому этот Mac останется в их списках, пока одно из них не подключится к нему."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 已退出账户，并拥有自己的恢复短语。如果同步密钥丢失，这 24 个单词可以打开它的聊天。要再次查看，请前往“开发者工具 → 同步”。你的其他设备当时均无法连接，因此在其中一台连接到这台 Mac 之前，它们仍会列出这台 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 已退出帳號，並擁有自己的復原短語。如果同步金鑰遺失，這 24 個單字可以打開它的聊天。要再次查看，請前往「開發者工具 → 同步」。你的其他裝置當時均無法連接，因此在其中一部連接到這部 Mac 之前，它們仍會列出這部 Mac。"
+          }
+        }
+      }
+    },
+    "This Mac stops syncing and keeps its chats. The ones that synced can be read but not continued. Your other devices keep theirs. This Mac gets its own recovery phrase to write down. To sync again, add it from your account's main device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac synchronisiert nicht mehr und behält seine Chats. Synchronisierte Chats können gelesen, aber nicht fortgesetzt werden. Deine anderen Geräte behalten ihre. Dieser Mac erhält eine eigene Wiederherstellungsphrase zum Aufschreiben. Füge ihn über das Hauptgerät deines Accounts wieder hinzu, um erneut zu synchronisieren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 동기화를 중단하고 채팅을 유지합니다. 동기화된 채팅은 읽을 수 있지만 이어서 쓸 수 없습니다. 다른 기기의 채팅은 그대로 유지됩니다. 이 Mac에는 적어 둘 자체 복구 문구가 생깁니다. 다시 동기화하려면 계정의 주 기기에서 추가하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac перестанет синхронизироваться и сохранит свои чаты. Синхронизированные чаты можно читать, но не продолжать. На других устройствах чаты останутся. Этот Mac получит собственную фразу восстановления, которую нужно записать. Чтобы снова синхронизировать его, добавьте его с главного устройства аккаунта."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 将停止同步并保留聊天。已同步的聊天可以阅读，但不能继续。其他设备保留各自的聊天。这台 Mac 会获得自己的恢复短语，请写下来。要再次同步，请从你账户的主设备添加它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 將停止同步並保留聊天。已同步的聊天可以閱讀，但不能繼續。其他裝置保留各自的聊天。這部 Mac 會獲得自己的復原短語，請寫下來。要再次同步，請從你帳號的主裝置新增它。"
+          }
+        }
+      }
+    },
     "This Mac was removed from your account, so its chats are read-only." : {
       "localizations" : {
         "de" : {
@@ -410639,40 +410979,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "此 Mac 已從你的帳號中移除。請在「裝置」頁面離開該帳號，即可再次變更聊天。"
-          }
-        }
-      }
-    },
-    "This Mac is your account's main device, so it can't leave while other devices are in the account." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Dieser Mac ist das Hauptgerät deines Accounts. Er kann ihn nicht verlassen, solange andere Geräte im Account sind."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "이 Mac은 계정의 주 기기이므로 계정에 다른 기기가 있는 동안에는 나갈 수 없습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Этот Mac — главное устройство аккаунта, поэтому он не может выйти, пока в аккаунте есть другие устройства."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "这台 Mac 是你账户的主设备，账户中还有其他设备时无法退出。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "這部 Mac 是你帳號的主裝置，帳號中還有其他裝置時無法退出。"
           }
         }
       }
