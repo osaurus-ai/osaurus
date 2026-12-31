@@ -2480,7 +2480,7 @@ final class NativeMessageCellView: NSTableCellView {
         case let .topicEnd(topic):
             configureAsTopicEnd(topic: topic, context: context, sameKind: sameKind)
 
-        case let .userMessage(text, attachments, timestamp, responseTurnId, envelope, author):
+        case let .userMessage(text, attachments, timestamp, responseTurnId, envelope, author, movedFrom):
             configureAsUserMessage(
                 block: block,
                 text: text,
@@ -2489,6 +2489,7 @@ final class NativeMessageCellView: NSTableCellView {
                 responseTurnId: responseTurnId,
                 envelope: envelope,
                 author: author,
+                movedFrom: movedFrom,
                 context: context,
                 sameKind: sameKind
             )
@@ -3233,6 +3234,7 @@ final class NativeMessageCellView: NSTableCellView {
         responseTurnId: UUID?,
         envelope: DispatchEnvelope?,
         author: ParticipantRef?,
+        movedFrom: String?,
         context: CellRenderingContext,
         sameKind: Bool
     ) {
@@ -3252,7 +3254,7 @@ final class NativeMessageCellView: NSTableCellView {
         // human-authored text; the raw envelope stays in `rawText` for the
         // inline-edit fallback only.
         let text = envelope?.displayText ?? rawText
-        let badges = DispatchEnvelope.badges(for: envelope, author: author)
+        let badges = DispatchEnvelope.badges(for: envelope, author: author, movedFrom: movedFrom)
         let badgeSignature = badges.isEmpty ? nil : NativeDispatchBadgeRow.signature(for: badges)
 
         let wantsInlineEdit =
@@ -4643,13 +4645,13 @@ enum NativeCellHeightEstimator {
             let lines = max(1, (text.count + chars - 1) / chars)
             return max(minimumHeight, CGFloat(lines) * theme.lineHeight(.body) + insets)
 
-        case let .userMessage(rawText, attachments, _, _, envelope, author):
+        case let .userMessage(rawText, attachments, _, _, envelope, author, movedFrom):
             let theme = theme.catalogFamily(28)
             let insetX = theme.catalogLayoutMetric("component.library.28.elements.layout.bubblePaddingX", inheriting: UserMessageInspectionStyle.metric("padding", theme.space.s12, theme))
             let insetY = theme.catalogLayoutMetric("component.library.28.elements.layout.bubblePaddingY", inheriting: UserMessageInspectionStyle.metric("padding", NativeMessageCellView.userBubbleTextInset, theme))
             // Enveloped turns paint the human-authored text under a badge row.
             let text = envelope?.displayText ?? rawText
-            let hasBadges = !DispatchEnvelope.badges(for: envelope, author: author).isEmpty
+            let hasBadges = !DispatchEnvelope.badges(for: envelope, author: author, movedFrom: movedFrom).isEmpty
             var h = MessageBubbleInspectionStyle.layout(28, "topGap", fallback: theme.space.s8, theme: theme)  // outerTopGap
             let innerW = max(width - 2 * rowInset, 100)
 

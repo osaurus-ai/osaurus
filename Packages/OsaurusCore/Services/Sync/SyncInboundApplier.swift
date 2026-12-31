@@ -396,6 +396,12 @@ final class SyncInboundApplier {
         }.value
 
         for id in found.changedIds where watchers[id] != nil { staleSessions.insert(id) }
+        // An open chat whose conversation is gone goes on in another one after a move: follow that one.
+        for (id, watch) in scopeWatches where removed.contains(watch.scope) {
+            watch.subscription.cancel()
+            scopeWatches[id] = nil
+            staleSessions.insert(id)
+        }
         if !found.metadata.isEmpty {
             for session in found.metadata {
                 for live in Self.liveSessions(for: session.id) { live.applyRemoteMetadata(from: session) }

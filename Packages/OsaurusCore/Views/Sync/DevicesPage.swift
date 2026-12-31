@@ -64,6 +64,8 @@ struct DevicesPage: View {
     @State private var isRestoring = false
     @State private var restoreText = ""
     @State private var isMoving = false
+    @ObservedObject private var move = SyncMoveModel.shared
+    @State private var isReviewingChats = false
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
@@ -96,6 +98,9 @@ struct DevicesPage: View {
         .sheet(isPresented: $isMoving) {
             SyncMoveSheet(account: account, status: model) { isMoving = false }
         }
+        .sheet(isPresented: $isReviewingChats) {
+            SyncMoveChatsSheet(move: move) { isReviewingChats = false }
+        }
         .onChange(of: listTab) { _, tab in
             var instant = Transaction()
             instant.disablesAnimations = true
@@ -109,6 +114,8 @@ struct DevicesPage: View {
             model.start()
             account.start()
             account.refresh()
+            move.start()
+            move.refresh()
             model.beginWatching()
             if addRequest.take() { startAdding() }
         }
@@ -220,6 +227,7 @@ struct DevicesPage: View {
         SyncConflictNotice(account: account, status: model)
         SyncPhraseAfterLeaving(account: account)
         SyncChatsNotReachedNotice(account: account)
+        SyncMoveChatsNotice(move: move) { isReviewingChats = true }
         if model.recoveryAvailable { recoveryNotice }
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
         SyncUpgradeCard(account: account, status: model, onRemove: remove, onJoin: startAdding)

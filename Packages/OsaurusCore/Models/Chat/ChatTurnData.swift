@@ -91,6 +91,9 @@ public struct ChatTurnData: Codable, Identifiable, Sendable, Equatable {
     /// The host's id for a message its owner posted into this shared-agent
     /// conversation, so it is shown once.
     public var remoteParticipantMessageId: String?
+    /// Who wrote this message before the chat was moved here from another account, when someone else did.
+    /// A label only: the message is this account's now. Read from the core each time, never stored.
+    public var movedFrom: String?
     /// On a user turn: the request for another device to run the agent.
     /// Nil for turns this device answers itself.
     public var hostRun: HostRunRequest?
@@ -353,6 +356,7 @@ extension ChatTurnData {
         self.injectedContextPrefix = turn.injectedContextPrefix
         self.author = turn.author
         self.remoteParticipantMessageId = turn.remoteParticipantMessageId
+        self.movedFrom = turn.movedFrom
         self.hostRun = turn.hostRun
         self.generationControls = turn.generationControls
         self.origin = turn.origin
@@ -401,6 +405,7 @@ extension ChatTurn {
         self.injectedContextPrefix = data.injectedContextPrefix
         self.author = data.author
         self.remoteParticipantMessageId = data.remoteParticipantMessageId
+        self.movedFrom = data.movedFrom
         self.hostRun = data.hostRun
         self.generationControls = data.generationControls
         self.origin = data.origin

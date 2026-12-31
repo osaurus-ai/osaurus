@@ -234,14 +234,17 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
             !SyncConversationMapper.isAppInternal(conversation)
         else { return nil }
         let id = SyncConversationMapper.sessionId(of: conversation)
-        lock.withLock { scopes[id] = scope }
+        // A copy kept from an account this Mac left doesn't take the chat over from the one that goes on.
+        lock.withLock { if !conversation.fromLeftAccount || scopes[id] == nil { scopes[id] = scope } }
         return id
     }
 
     /// The conversation is gone from the core: drops what was cached for it
-    /// and returns its session id, if it was known.
+    /// and returns its session id, if it was known. Nil too when the chat goes
+    /// on in another conversation, as after a move into a new account: the
+    /// caller deletes what this returns.
     func forget(scope: String) -> UUID? {
-        lock.withLock {
+        let id = lock.withLock { () -> UUID? in
             guard let id = scopes.first(where: { $0.value == scope })?.key else { return nil }
             scopes[id] = nil
             indexes[id] = nil
@@ -249,21 +252,58 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
             removedHere[id] = nil
             return id
         }
+        guard let id, let core = currentCore() else { return id }
+        guard let other = Self.tagged(id, core: core) else { return id }
+        lock.withLock { scopes[id] = other.scope }
+        return nil
+    }
+
+    /// The conversation tagged with session `id`. After a move from another device there can be two for a while:
+    /// the one in the account, and this Mac's copy from the account it left. The first is the chat.
+    private static func tagged(_ id: UUID, core: SyncCore) -> Conversation? {
+        // Tag filters match exactly. This Mac writes lowercase; a client
+        // using Swift's `uuidString` as is writes uppercase.
+        var kept: Conversation?
+        for value in [id.uuidString.lowercased(), id.uuidString.uppercased()] {
+            let filter = ConversationFilter(tags: [Tag(key: SyncConversationMapper.TagKey.session, value: value)])
+            for match in (try? core.conversationsFiltered(filter: filter)) ?? [] {
+                if !match.fromLeftAccount { return match }
+                if kept.map({ $0.lastActivityHlc < match.lastActivityHlc }) ?? true { kept = match }
+            }
+        }
+        return kept
+    }
+
+    /// One conversation per chat, as `tagged` picks it.
+    static func onePerChat(_ conversations: [Conversation]) -> [Conversation] {
+        var picked: [UUID: Conversation] = [:]
+        for conversation in conversations {
+            let id = SyncConversationMapper.sessionId(of: conversation)
+            guard let other = picked[id] else {
+                picked[id] = conversation
+                continue
+            }
+            let better =
+                other.fromLeftAccount == conversation.fromLeftAccount
+                ? other.lastActivityHlc < conversation.lastActivityHlc : other.fromLeftAccount
+            if better { picked[id] = conversation }
+        }
+        guard picked.count < conversations.count else { return conversations }
+        let scopes = Set(picked.values.map(\.scope))
+        return conversations.filter { scopes.contains($0.scope) }
+    }
+
+    /// A chat another device is about to move here: the main device has it before it has anything in it.
+    static func isOnItsWay(_ conversation: Conversation) -> Bool {
+        conversation.title.isEmpty && conversation.messageCount == 0
+            && conversation.tag(SyncConversationMapper.TagKey.session) == nil
     }
 
     private func scope(for id: UUID, core: SyncCore) -> String? {
         if let cached = lock.withLock({ scopes[id] }) { return cached }
-        // Tag filters match exactly. This Mac writes lowercase; a client
-        // using Swift's `uuidString` as is writes uppercase.
-        for value in [id.uuidString.lowercased(), id.uuidString.uppercased()] {
-            let filter = ConversationFilter(
-                tags: [Tag(key: SyncConversationMapper.TagKey.session, value: value)],
-                limit: 1
-            )
-            if let match = try? core.conversationsFiltered(filter: filter).first {
-                lock.withLock { scopes[id] = match.scope }
-                return match.scope
-            }
+        if let match = Self.tagged(id, core: core) {
+            lock.withLock { scopes[id] = match.scope }
+            return match.scope
         }
         // Conversations from clients that don't tag them carry a derived id.
         for conversation in (try? core.conversations()) ?? []
@@ -908,6 +948,7 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
                 decoded.turn.toolCallLogs = logs
             }
             missing = missing || incomplete
+            if let by = message.carried?.by, !by.isAgent { decoded.turn.movedFrom = by.name }
             turns.append(decoded.turn)
             index.order.append(decoded.turn.id)
             let appData = message.appData(SyncConversationMapper.turnNamespace)
@@ -1023,7 +1064,7 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
     private func turnCountsNow(forAgent agentId: UUID?) -> [UUID: Int] {
         guard let core = currentCore() else { return [:] }
         var counts: [UUID: Int] = [:]
-        for conversation in (try? core.conversations()) ?? []
+        for conversation in Self.onePerChat((try? core.conversations()) ?? [])
         where conversation.kind == .conversation && !SyncConversationMapper.isAppInternal(conversation) {
             if let agentId,
                 conversation.tag(SyncConversationMapper.TagKey.agentId) != agentId.uuidString.lowercased()
@@ -1128,7 +1169,10 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
             conversations = (try? core.conversations()) ?? []
         }
         var found: [UUID: String] = [:]
-        let chats = conversations.filter { $0.kind == .conversation && !SyncConversationMapper.isAppInternal($0) }
+        let chats = Self.onePerChat(
+            conversations.filter {
+                $0.kind == .conversation && !SyncConversationMapper.isAppInternal($0) && !Self.isOnItsWay($0)
+            })
         let sessions = chats.map { conversation -> ChatSessionData in
             let session = SyncConversationMapper.session(from: conversation)
             found[session.id] = conversation.scope

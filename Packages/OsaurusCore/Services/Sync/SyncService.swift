@@ -150,6 +150,7 @@ final class SyncService: @unchecked Sendable {
             _lastOpenError = nil
             _lastOpenAfterNewerBuild = false
             stateLock.unlock()
+            SyncDeviceKeys.read(core)
             PersistenceHealth.shared.clearStoreIssue(store: StorageRecoveryService.Store.sync.rawValue)
             core.setListener { [weak self] event in self?.handle(event) }
             refreshDevices(core)
