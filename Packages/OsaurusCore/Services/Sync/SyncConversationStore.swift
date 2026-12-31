@@ -978,6 +978,17 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
         }
     }
 
+    /// Whether the core still lists the conversation: it's stored, and this
+    /// Mac is in it. True when it can't tell, so nothing is deleted on a guess.
+    func isListed(scope: String) -> Bool {
+        guard let core = currentCore() else { return true }
+        do {
+            return try core.conversation(scope: scope)?.myRole != nil
+        } catch {
+            return true
+        }
+    }
+
     /// Whether the open store has no such session. False when it can't tell.
     func isMissing(_ id: UUID) -> Bool {
         afterQueuedWrites {

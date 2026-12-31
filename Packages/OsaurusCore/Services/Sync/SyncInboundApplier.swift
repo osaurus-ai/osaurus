@@ -376,14 +376,19 @@ final class SyncInboundApplier {
         let home = removed.isEmpty ? nil : ChatWindowState.homeWithTopics
         let found = await Task.detached(priority: .userInitiated) { () -> Flushed in
             var found = Flushed()
-            for scope in changed where !store.wroteLocally(scope: scope, within: echoWindow) {
+            // KEEP the second look: a removal deletes this Mac's copy of the chat. The core also reports one
+            // while a chat started before the account's phrase changed is still arriving, and lists it a moment
+            // later. Taken at its word, that deleted the chat and stopped its reply (2026-12-31).
+            let back = removed.filter { store.isListed(scope: $0) }
+            let gone = removed.subtracting(back)
+            for scope in changed.union(back) where !store.wroteLocally(scope: scope, within: echoWindow) {
                 guard let id = store.sessionId(forScope: scope) else { continue }
                 found.changedIds.append(id)
                 store.invalidate(sessionId: id)
             }
             if !found.changedIds.isEmpty { found.metadata = store.loadMetadata(ids: found.changedIds) }
-            found.removedIds = removed.compactMap { store.forget(scope: $0) }
-            found.removedUnknown = found.removedIds.count < removed.count
+            found.removedIds = gone.compactMap { store.forget(scope: $0) }
+            found.removedUnknown = found.removedIds.count < gone.count
             // The Orchestrator's topics are kept apart from its chat, so a
             // reload of the list wouldn't clear them.
             if found.removedUnknown, let home, store.isMissing(home) { found.removedIds.append(home) }

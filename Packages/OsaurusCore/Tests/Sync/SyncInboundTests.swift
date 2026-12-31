@@ -345,6 +345,26 @@ struct SyncInboundTests {
         }
     }
 
+    /// The core reports a chat as removed while it's still arriving, when it was started before the account's
+    /// phrase changed.
+    @Test func aChatReportedRemovedButStillListedStays() async throws {
+        try await withStore { store, core in
+            let stored = session(["Where to?", "Lisbon."])
+            try store.saveSession(stored)
+            let window = windowShowing(stored, inBackgroundTab: false)
+            let scope = try #require(store.scope(forSession: stored.id))
+
+            await ChatWindowManager.shared.withRegisteredWindowStateForTesting(window) {
+                SyncInboundApplier.shared._receiveForTesting([.removed(scope: scope)])
+                await SyncInboundApplier.shared._flushForTesting()
+                #expect(window.tabs.contains { $0.session.sessionId == stored.id })
+                window.cleanup()
+            }
+            #expect(store.loadSession(id: stored.id)?.turns.count == 2)
+            #expect(try core.conversation(scope: scope)?.myRole != nil)
+        }
+    }
+
     @Test(arguments: [false, true])
     func anOpenTabTakesFlagsChangedElsewhereEvenWhileBusy(inBackgroundTab: Bool) async throws {
         try await withStore { store, core in
