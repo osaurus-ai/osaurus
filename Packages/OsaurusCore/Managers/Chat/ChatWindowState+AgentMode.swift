@@ -51,9 +51,6 @@ extension ChatWindowState {
         DefaultAgentConfigurationStore.save(configuration)
         for state in ChatWindowManager.shared.allWindowStates { state.startOverHome() }
         HomeThread.forget(deleted)
-        Task.detached(priority: .utility) {
-            try? MemoryDatabase.shared.deleteTranscriptForConversation(deleted.uuidString)
-        }
     }
 
     /// The tab that showed the deleted conversation takes the empty one.

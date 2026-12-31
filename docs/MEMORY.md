@@ -77,6 +77,8 @@ Raw user/assistant turns. Searched for context only when the message points back
 
 A task one agent delegates to another is stored as the task itself, without the delegation instructions sent around it. A message sent from a paired device to this Mac is stored like one typed here.
 
+Deleting a chat deletes its transcript rows and their vectors, for the agent and for the project the chat was in. Pinned facts, episodes and identity learned from it stay; remove those in Settings → Memory.
+
 ### Memory vs. SOUL.md (sandbox)
 
 Memory and `SOUL.md` are **separate surfaces by design** — do not cross-pollinate them.

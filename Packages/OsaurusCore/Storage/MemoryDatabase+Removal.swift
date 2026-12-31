@@ -44,6 +44,13 @@ struct RemovedMemory: Sendable, Equatable {
     var texts: [String] = []
 }
 
+/// The transcript rows one agent or project held of a deleted chat.
+struct RemovedTranscript: Sendable, Equatable {
+    let agentId: String
+    let conversation: String
+    let chunks: [Int]
+}
+
 extension MemoryDatabase {
     static let removedTurnsTable = """
         CREATE TABLE IF NOT EXISTS memory_removed_turns (
@@ -93,6 +100,30 @@ extension MemoryDatabase {
                 try Self.run(on: connection, "DELETE FROM episodes WHERE id = ?1", [id])
                 try Self.dropSources(.episode, id, on: connection)
                 if let id = Int(id) { removed.episodes.append(id) }
+            }
+            return removed
+        }
+    }
+
+    /// Takes every transcript row of these conversations out, whichever agent
+    /// or project holds it. Returns what went, for the search indexes.
+    func removeTranscripts(of conversations: Set<String>) throws -> [RemovedTranscript] {
+        try inTransaction { connection in
+            var removed: [RemovedTranscript] = []
+            for conversation in conversations.sorted() {
+                var chunks: [String: [Int]] = [:]
+                try Self.prepareAndExecute(
+                    on: connection, "SELECT agent_id, chunk_index FROM transcript WHERE conversation_id = ?1",
+                    bind: { Self.bindText($0, index: 1, value: conversation) },
+                    process: { stmt in
+                        while sqlite3_step(stmt) == SQLITE_ROW {
+                            chunks[String(cString: sqlite3_column_text(stmt, 0)), default: []]
+                                .append(Int(sqlite3_column_int(stmt, 1)))
+                        }
+                    })
+                guard !chunks.isEmpty else { continue }
+                try Self.run(on: connection, "DELETE FROM transcript WHERE conversation_id = ?1", [conversation])
+                removed += chunks.map { RemovedTranscript(agentId: $0.key, conversation: conversation, chunks: $0.value) }
             }
             return removed
         }
