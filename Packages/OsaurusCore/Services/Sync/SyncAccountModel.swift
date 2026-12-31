@@ -5,8 +5,8 @@
 //  Account version 2 on the Devices page: the account's version and this
 //  Mac's role, the upgrade and its new phrase, Add a Device by grant
 //  (`SyncAddDevice`), devices waiting for approval and held-back root
-//  resets. `SyncStatusModel` keeps the rest (devices, connections, version 1
-//  pairing, whether this Mac was removed).
+//  resets, and leaving after this Mac was removed. `SyncStatusModel` keeps the
+//  rest (devices, connections, version 1 pairing).
 //
 
 import Foundation
@@ -33,6 +33,12 @@ final class SyncAccountModel: ObservableObject {
     @Published private(set) var rootSource: SyncVersion2.RootSource?
     @Published private(set) var addDevice: SyncAddDevice?
     @Published private(set) var isApproving = false
+    /// The core says this Mac was removed from its version 2 account: everything it holds is
+    /// read-only until it leaves.
+    @Published private(set) var isRemoved = false
+    @Published private(set) var isLeaving = false
+    /// This Mac's own recovery phrase after it left an account, until the user wrote it down.
+    @Published private(set) var phraseAfterLeaving: [String] = []
 
     nonisolated private static let log = Logger(subsystem: "ai.osaurus", category: "sync.account")
     private var observers: [NSObjectProtocol] = []
@@ -65,6 +71,7 @@ final class SyncAccountModel: ObservableObject {
     private struct Snapshot: Sendable {
         var version: UInt32 = 1
         var role: DeviceRole?
+        var removed = false
         var blockers: [UpgradeBlocker] = []
         var holdsPhrase = false
     }
@@ -86,6 +93,7 @@ final class SyncAccountModel: ObservableObject {
         guard let core = SyncService.shared.core else {
             accountVersion = nil
             role = nil
+            isRemoved = false
             blockers = []
             holdsUnsavedPhrase = false
             return
@@ -96,6 +104,7 @@ final class SyncAccountModel: ObservableObject {
             guard SyncService.shared.core === core else { return }
             self.accountVersion = snapshot.version
             self.role = snapshot.role
+            if self.isRemoved != snapshot.removed { self.isRemoved = snapshot.removed }
             self.blockers = snapshot.blockers
             self.holdsUnsavedPhrase = snapshot.holdsPhrase
             if !snapshot.holdsPhrase { self.revealedPhrase = [] }
@@ -107,7 +116,9 @@ final class SyncAccountModel: ObservableObject {
         var snapshot = Snapshot()
         snapshot.version = (try? core.accountVersion()) ?? 1
         if snapshot.version >= 2 {
-            snapshot.role = (try? core.devices())?.first(where: \.isSelf)?.role
+            let me = (try? core.devices())?.first(where: \.isSelf)
+            snapshot.role = me?.role
+            snapshot.removed = me?.revoked == true
             // On version 2 the phrase is there only while this Mac holds the root unconfirmed.
             snapshot.holdsPhrase = !((try? core.recoveryPhrase()) ?? []).isEmpty
         } else if offered {
@@ -127,7 +138,9 @@ final class SyncAccountModel: ObservableObject {
             // Either version: the core stops syncing and keeps every chat, read-only.
             ToastManager.shared.warning(
                 L("This Mac was removed from your devices"),
-                message: L("Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to bring it back."))
+                message: isVersion2
+                    ? L("Its chats are still here to read. Open Devices to leave the account.")
+                    : L("Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to bring it back."))
         default:
             break
         }
@@ -233,6 +246,28 @@ final class SyncAccountModel: ObservableObject {
     }
 
     func dismissUpgradeError() { upgradeError = nil }
+
+    // MARK: - Leaving after a removal
+
+    /// Leaves the account this Mac was removed from and keeps its chats, read-only except some
+    /// that never synced (docs/SYNC.md). This Mac is then a new device in no account, with
+    /// its own recovery phrase to write down. Nothing is sent to the old account.
+    func leaveAfterRemoval() async throws {
+        guard !isLeaving else { return }
+        isLeaving = true
+        defer { isLeaving = false }
+        try await SyncStatusModel.shared.signOut(keepConversations: true)
+        SyncWalletLink.clear()
+        isRemoved = false
+        if let core = SyncService.shared.core {
+            // This Mac has left either way; without the words here they're in Developer Tools → Sync.
+            phraseAfterLeaving =
+                await Task.detached(priority: .userInitiated) { (try? core.recoveryPhrase()) ?? [] }.value
+        }
+        refresh()
+    }
+
+    func dismissPhraseAfterLeaving() { phraseAfterLeaving = [] }
 
     // MARK: - Add a Device
 
