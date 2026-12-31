@@ -725,10 +725,11 @@ public actor CoreModelService {
         // failing primary only delays the answer the user is waiting on.
         let attempts = role == .primaryWithFallback ? 1 : Self.maxRetries
         let applyFirstTokenDeadline = role == .primaryWithFallback
+        let resolvedParams = Self.applyingUtilityThinkingOff(params, for: model)
         var lastError: Error?
         for attempt in 0 ..< attempts {
             let attemptParams: GenerationParameters = {
-                var copy = params
+                var copy = resolvedParams
                 copy.activityID = UUID()
                 return copy
             }()
@@ -754,6 +755,29 @@ public actor CoreModelService {
             }
         }
         throw lastError ?? CoreModelError.modelUnavailable(model)
+    }
+
+    /// Apply the target model's declared thinking-off option for utility
+    /// one-shots (`memory_distillation`, `chat_title`, `transcription_cleanup`,
+    /// etc.) when the caller did not specify an explicit reasoning preference.
+    /// Resolved per target model so chat-model fallbacks also disable thinking
+    /// when the primary had no toggle (e.g. `foundation` -> local Qwen3.5).
+    /// Models without a declared thinking-off rail are left untouched.
+    static func applyingUtilityThinkingOff(
+        _ params: GenerationParameters,
+        for model: String
+    ) -> GenerationParameters {
+        guard params.modelOptions["disableThinking"] == nil,
+            params.modelOptions["reasoningEffort"] == nil
+        else {
+            return params
+        }
+        guard let stored = ModelProfileRegistry.thinkingOffStoredOption(for: model) else {
+            return params
+        }
+        var updated = params
+        updated.modelOptions[stored.id] = stored.value
+        return updated
     }
 
     /// Whether an error from `executeModelCall` should trigger a
