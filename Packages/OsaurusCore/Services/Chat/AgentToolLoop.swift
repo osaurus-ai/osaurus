@@ -1407,7 +1407,7 @@ enum AgentToolLoop {
                     + "continues with the file tools once they pick; if they cancel, the turn ends "
                     + "with a notice and the content can go directly in your next answer"
             } else {
-                text += "Tell the user to attach a folder via the Folder chip "
+                text += "Tell the user to attach a folder with Add folder in the chat input's + menu "
                     + "(or enable Autonomous execution) and give them the content directly in your answer"
             }
             text += recovery.exposed.contains("share_artifact") ? " (share_artifact can carry it)." : "."

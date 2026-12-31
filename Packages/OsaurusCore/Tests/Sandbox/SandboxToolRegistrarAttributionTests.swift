@@ -598,12 +598,12 @@ struct SandboxToolRegistrarAttributionTests {
             }
             #expect(refused?.contains("runs in this agent's sandbox, which is not available") == true)
             #expect(refused?.contains("already owned by PID 1") == true)
-            #expect(refused?.contains("Folder chip") == false)
+            #expect(refused?.contains("Add folder") == false)
             let loadRefused = await ChatExecutionContext.$currentAgentId.withValue(fixture.agent.id) {
                 try? await CapabilitiesLoadTool().execute(argumentsJSON: #"{"ids":["tool/file_write"]}"#)
             }
             #expect(loadRefused?.contains("runs in this agent's sandbox") == true)
-            #expect(loadRefused?.contains("Folder chip") == false)
+            #expect(loadRefused?.contains("Add folder") == false)
 
             registrar.resetLeaseConflictForTests()
             await settle(fixture)

@@ -78,6 +78,21 @@ struct RemoteToolActivityTests {
         #expect(turn.toolCallDurations["c2"] == nil, "no start seen, so no duration")
     }
 
+    @Test func writingACallsArguments_isNotAlsoCountedAsThinking() {
+        let turn = makeTurn()
+        let start = Date()
+        turn.appendThinking("Plan the page.", at: start.addingTimeInterval(-2))
+        turn.pendingToolName = "file_write"
+        #expect(!turn.isReasoningActive)
+        usleep(200_000)
+        turn.markToolCallStarted("c1")
+        turn.setToolResult("ok", for: "c1")
+        let elapsed = Date().timeIntervalSince(start) + 2
+        let counted = (turn.thinkingDuration ?? 0) + (turn.toolCallDurations["c1"] ?? 0)
+        #expect((turn.toolCallDurations["c1"] ?? 0) >= 0.2)
+        #expect(counted <= elapsed + 0.01)
+    }
+
     @Test func doesNotPopulateToolCalls_soHistoryStaysClean() {
         let turn = makeTurn()
         turn.noteRemoteToolStarted(callId: "c1", name: "get_weather")

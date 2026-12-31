@@ -132,7 +132,7 @@ struct DefaultAgentSystemPromptBuilderTests {
                 exposure: .init(folderBound: false, runWorkflowAvailable: false))
             #expect(!bare.contains("`run_workflow`"))
             #expect(bare.contains("`architect_handoff`, which builds it and runs it now"))
-            #expect(bare.contains("Folder chip"))
+            #expect(bare.contains("Add folder"))
             let noFolder = DefaultAgentSystemPromptBuilder._renderForTests(
                 compact: compact,
                 exposure: .init(folderBound: false, runWorkflowAvailable: true))
@@ -145,7 +145,7 @@ struct DefaultAgentSystemPromptBuilderTests {
                 compact: compact,
                 exposure: .init(folderBound: false, runWorkflowAvailable: true, ownFolderAgents: ["Builder"]))
             #expect(builder.contains("No working folder is attached, but Builder has its own"))
-            #expect(builder.contains("Folder chip"))
+            #expect(builder.contains("Add folder"))
             let unroutable = DefaultAgentSystemPromptBuilder._renderForTests(
                 compact: compact,
                 exposure: .init(folderBound: false, runWorkflowAvailable: false, ownFolderAgents: ["Builder"]))

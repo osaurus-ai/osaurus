@@ -10,6 +10,11 @@ enum CodeBlockInspectionStyle {
     static func metric(_ property: String, _ fallback: CGFloat, _ theme: any ThemeProtocol) -> CGFloat {
         theme.assignedMetric(key + property, fallback: fallback)
     }
+    /// Code sits on its own soft surface, so it has no outline unless a theme
+    /// gives it one.
+    static func borderWidth(_ theme: any ThemeProtocol) -> CGFloat {
+        theme.customizedBorderWidth(key)
+    }
     static func headerHeight(_ theme: any ThemeProtocol, fallback: CGFloat = 28) -> CGFloat {
         let font = theme.assignedNativeFont(key + "caption", fallback: theme.nsFont(.caption))
         let natural = ceil(font.ascender - font.descender + font.leading)
@@ -21,9 +26,15 @@ extension View {
         assignedTypography(CodeBlockInspectionStyle.key + "caption", fallback: SettingsFont.caption)
     }
     @ViewBuilder func codeBlockSurface(_ theme: any ThemeProtocol) -> some View {
+        let border = CodeBlockInspectionStyle.borderWidth(theme)
         background(theme.surface.code)
             .clipShape(RoundedRectangle(cornerRadius: theme.radius.medium))
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.medium).stroke(theme.border.default, lineWidth: CodeBlockInspectionStyle.metric("borderWidth", 1, theme)))
+            .overlay {
+                if border > 0 {
+                    RoundedRectangle(cornerRadius: theme.radius.medium)
+                        .stroke(theme.border.default, lineWidth: border)
+                }
+            }
     }
     @ViewBuilder func codeCopyStyle(_ theme: any ThemeProtocol) -> some View {
         buttonStyle(InspectorCodeCopyStyle(theme: theme))

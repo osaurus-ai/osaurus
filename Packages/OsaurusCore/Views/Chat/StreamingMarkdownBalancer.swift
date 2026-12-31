@@ -22,7 +22,8 @@ enum StreamingMarkdownBalancer {
     /// instead of walking the whole message again.
     struct FenceScan {
         fileprivate var scannedPrefix = ""
-        fileprivate var openFence: CodeFence?
+        /// The fence open after the last complete line.
+        fileprivate(set) var openFence: CodeFence?
         fileprivate var tailStartUTF8 = 0
     }
 
@@ -88,8 +89,15 @@ enum StreamingMarkdownBalancer {
     /// Find the range of the last paragraph in `s` (everything after the last `\n\n`).
     private static func lastParagraphRange(in s: String) -> Range<String.Index>? {
         if s.isEmpty { return nil }
-        if let r = s.range(of: "\n\n", options: .backwards) {
-            return r.upperBound ..< s.endIndex
+        let utf8 = s.utf8
+        var index = utf8.endIndex
+        var followedByNewline = false
+        while index > utf8.startIndex {
+            let previous = utf8.index(before: index)
+            let isNewline = utf8[previous] == UInt8(ascii: "\n")
+            if isNewline, followedByNewline { return utf8.index(after: index) ..< s.endIndex }
+            followedByNewline = isNewline
+            index = previous
         }
         return s.startIndex ..< s.endIndex
     }
@@ -149,12 +157,8 @@ enum StreamingMarkdownBalancer {
         }
         if endIdx == s.startIndex { return s }
 
-        let lineStart: String.Index
-        if let nl = s.range(of: "\n", options: .backwards, range: s.startIndex ..< endIdx) {
-            lineStart = nl.upperBound
-        } else {
-            lineStart = s.startIndex
-        }
+        let lineStart =
+            s.utf8[..<endIdx].lastIndex(of: UInt8(ascii: "\n")).map { s.utf8.index(after: $0) } ?? s.startIndex
         let lastLine = String(s[lineStart ..< endIdx]).trimmingCharacters(in: .whitespaces)
         guard isIncompleteListMarker(lastLine) else { return s }
 
@@ -211,23 +215,23 @@ enum StreamingMarkdownBalancer {
 
     /// Counts `**` occurrences (non-overlapping). Odd → unbalanced bold.
     private static func hasOddDoubleAsteriskCount(_ s: String) -> Bool {
-        var count = 0
-        var search = s.startIndex
-        while let r = s.range(of: "**", range: search ..< s.endIndex) {
-            count += 1
-            search = r.upperBound
+        var isOdd = false
+        var afterAsterisk = false
+        for byte in s.utf8 {
+            guard byte == UInt8(ascii: "*") else {
+                afterAsterisk = false
+                continue
+            }
+            if afterAsterisk { isOdd.toggle() }
+            afterAsterisk.toggle()
         }
-        return count % 2 == 1
+        return isOdd
     }
 
     /// Counts single backticks (after stripping all `**`-like content is unnecessary
     /// since `*` and `` ` `` don't interact). Odd → unbalanced inline code.
     private static func hasOddSingleBacktickCount(_ s: String) -> Bool {
-        var count = 0
-        for ch in s where ch == "`" {
-            count += 1
-        }
-        return count % 2 == 1
+        s.utf8.reduce(false) { $1 == UInt8(ascii: "`") ? !$0 : $0 }
     }
 }
 
@@ -244,6 +248,18 @@ func utf8HasPrefix(_ text: String, _ prefix: String) -> Bool {
     }
     if let fast, let result = fast { return result }
     return text.utf8.starts(with: prefix.utf8)
+}
+
+/// Byte-wise substring test, for ASCII needles in long streamed text.
+func utf8Contains(_ text: String, _ needle: String) -> Bool {
+    let fast = text.utf8.withContiguousStorageIfAvailable { a in
+        needle.utf8.withContiguousStorageIfAvailable { b -> Bool in
+            guard let haystack = a.baseAddress, let bytes = b.baseAddress else { return b.isEmpty }
+            return memmem(haystack, a.count, bytes, b.count) != nil
+        }
+    }
+    if let fast, let result = fast { return result }
+    return text.contains(needle)
 }
 
 private extension String {

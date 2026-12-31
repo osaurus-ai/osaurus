@@ -15,6 +15,13 @@ enum RichTextInspectionStyle {
         guard (theme as? CatalogResolvedTheme)?.family == 31 else { return fallback }
         return theme.assignedMetric(key + property, fallback: fallback)
     }
+    /// Space above a text block. The library ships one gap for every kind of
+    /// block, which would leave a heading as close to the section before it as
+    /// to its own text; only a gap someone chose replaces the block's own.
+    static func blockGap(_ fallback: CGFloat, _ theme: any ThemeProtocol) -> CGFloat {
+        guard (theme as? CatalogResolvedTheme)?.family == 31 else { return fallback }
+        return theme.customizedMetric(key + "gap", stock: "space.8", fallback: fallback)
+    }
     static func spacing(before segment: ContentSegment, theme: any ThemeProtocol) -> CGFloat {
         let field: String
         switch segment.kind {

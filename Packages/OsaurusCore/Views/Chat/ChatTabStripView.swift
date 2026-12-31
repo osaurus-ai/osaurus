@@ -1264,7 +1264,6 @@ private struct TabActivityRing: View {
     @Environment(\.isEnabled) private var enabled
     private var theme: any ThemeProtocol { inheritedTheme.catalogFamily(43, enabled: enabled) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isSpinning = false
 
     static let diameter: CGFloat = 21
     private static let lineWidth: CGFloat = 1.5
@@ -1275,25 +1274,16 @@ private struct TabActivityRing: View {
             if reduceMotion {
                 ring(theme.status.info.foreground)
             } else {
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            gradient: Gradient(colors: [
-                                theme.status.info.background,
-                                theme.status.info.foreground,
-                            ]),
-                            center: .center
-                        ),
-                        style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round)
-                    )
-                    .frame(width: Self.diameter, height: Self.diameter)
-                    .rotationEffect(.degrees(isSpinning ? 360 : 0))
-                    .animation(
-                        theme.motion.loop(duration: 1.1),
-                        value: isSpinning
-                    )
-                    .onAppear { isSpinning = true }
-                    .onDisappear { isSpinning = false }
+                TurningRing(
+                    stops: [
+                        .init(color: theme.status.info.background, location: 0),
+                        .init(color: theme.status.info.foreground, location: 1),
+                    ],
+                    outline: RoundedRectangle(cornerRadius: Self.diameter / 2),
+                    lineWidth: Self.lineWidth,
+                    period: 1.1
+                )
+                .frame(width: Self.diameter, height: Self.diameter)
             }
         case .waitingForInput:
             ring(theme.status.warning.foreground)

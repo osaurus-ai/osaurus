@@ -78,6 +78,16 @@ final class ScrollAnchorManager {
     /// > 0 while a disclosure toggle holds the origin still (see `beginHoldingPosition`).
     private var positionHoldDepth = 0
     private let scrollAnimator = ChatFrameAnimator()
+    /// Carries a following reader down as a streamed line is added.
+    private let glide = ChatDisplayTicker()
+    private var lastGlideAt: CFTimeInterval = 0
+    /// Time for a glide to cover about two thirds of what is left.
+    private static let glideTimeConstant: CFTimeInterval = 0.07
+    /// Further than this is a jump (a card, a pasted block), not a new line.
+    private static let maxGlideDistance: CGFloat = 120
+    /// Whether content added at the bottom eases into place. Set while a
+    /// reply streams.
+    var easesFollowing = false
 
     /// > 0 during a live scroll: a scroller drag or a trackpad gesture,
     /// momentum included.
@@ -122,13 +132,13 @@ final class ScrollAnchorManager {
                 [weak self] _ in MainActor.assumeIsolated { self?.followBottomIfNeeded() }
             },
             center.addObserver(forName: NSView.frameDidChangeNotification, object: tableView, queue: nil) {
-                [weak self] _ in MainActor.assumeIsolated { self?.followBottomIfNeeded() }
+                [weak self] _ in MainActor.assumeIsolated { self?.followBottomIfNeeded(eased: true) }
             },
             center.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: scrollView, queue: nil) {
                 [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.liveScrollDepth += 1
-                    self?.scrollAnimator.stop()
+                    self?.stopMotion()
                 }
             },
             center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: scrollView, queue: nil) {
@@ -273,11 +283,11 @@ final class ScrollAnchorManager {
         setFollowing(true)
         let startY = scrollView.contentView.bounds.origin.y
         guard abs(startY - bottomOriginY) > 0.5 else {
-            scrollAnimator.stop()
+            stopMotion()
             return
         }
         guard animated, !ChatFrameAnimator.reduceMotion else {
-            scrollAnimator.stop()
+            stopMotion()
             setScrollOriginY(bottomOriginY)
             return
         }
@@ -298,7 +308,7 @@ final class ScrollAnchorManager {
     /// or find bar). Snapshot applies then preserve the anchor instead of
     /// going back to the bottom.
     func unpinFromBottom() {
-        scrollAnimator.stop()
+        stopMotion()
         setFollowing(false)
     }
 
@@ -306,7 +316,7 @@ final class ScrollAnchorManager {
     /// a scroll animation still running, and the origin changes it causes
     /// count as theirs.
     func userWillScroll() {
-        scrollAnimator.stop()
+        stopMotion()
         userScrollUntil = CACurrentMediaTime() + Self.userScrollWindow
     }
 
@@ -317,7 +327,7 @@ final class ScrollAnchorManager {
     func userScrolledUp() {
         guard let scrollView else { return }
         guard scrollView.contentView.bounds.origin.y > -scrollView.contentInsets.top + 0.5 else { return }
-        scrollAnimator.stop()
+        stopMotion()
         setFollowing(false)
     }
 
@@ -327,7 +337,7 @@ final class ScrollAnchorManager {
     /// `endHoldingPosition`.
     func beginHoldingPosition() {
         positionHoldDepth += 1
-        scrollAnimator.stop()
+        stopMotion()
     }
 
     /// End a hold. A reader the change left at the bottom follows (a
@@ -381,19 +391,61 @@ final class ScrollAnchorManager {
         followBottomIfNeeded()
     }
 
+    /// Re-pin a following reader after rows were added below. Eases while a
+    /// reply streams, like any other growth.
+    func followAppendedRows() {
+        followBottomIfNeeded(eased: true)
+    }
+
     // MARK: - Private Helpers
 
     /// Keep a following reader at the bottom. Runs synchronously from the
     /// document and clip-view frame changes, so every height change, row
-    /// insert and viewport resize re-pins in the pass that caused it.
-    private func followBottomIfNeeded() {
+    /// insert and viewport resize re-pins in the pass that caused it. With
+    /// `eased`, a line's worth of new content is scrolled to over a few
+    /// frames instead; the bottom inset keeps it in view meanwhile.
+    private func followBottomIfNeeded(eased: Bool = false) {
         guard isPinnedToBottom, positionHoldDepth == 0, !holdUnpinned, !scrollAnimator.isRunning,
             let scrollView
         else { return }
-        let target = bottomOriginY
-        guard abs(scrollView.contentView.bounds.origin.y - target) > 0.5 else { return }
+        let distance = bottomOriginY - scrollView.contentView.bounds.origin.y
+        guard abs(distance) > 0.5 else { return }
         ChatPerfTrace.shared.count("scrollAnchor.follow")
-        setScrollOriginY(target)
+        if eased, easesFollowing, distance > 0, distance <= Self.maxGlideDistance, !ChatFrameAnimator.reduceMotion {
+            if !glide.isRunning {
+                lastGlideAt = CACurrentMediaTime()
+                glide.start(on: scrollView) { [weak self] now in self?.glideStep(now: now) }
+            }
+            if glide.isRunning { return }
+        }
+        glide.stop()
+        setScrollOriginY(bottomOriginY)
+    }
+
+    /// Covers a share of the remaining distance each frame. Reading the
+    /// bottom every time means a line added mid-glide just extends it.
+    private func glideStep(now: CFTimeInterval) {
+        guard isPinnedToBottom, positionHoldDepth == 0, !holdUnpinned, let scrollView else {
+            glide.stop()
+            return
+        }
+        let originY = scrollView.contentView.bounds.origin.y
+        let distance = bottomOriginY - originY
+        let elapsed = min(now - lastGlideAt, 0.05)
+        lastGlideAt = now
+        guard distance > 0.5 else {
+            glide.stop()
+            setScrollOriginY(bottomOriginY)
+            return
+        }
+        let step = distance * CGFloat(1 - exp(-elapsed / Self.glideTimeConstant))
+        setScrollOriginY(min(bottomOriginY, originY + max(step, 0.25)))
+    }
+
+    /// Stop any scroll this manager is running, where it stands.
+    private func stopMotion() {
+        scrollAnimator.stop()
+        glide.stop()
     }
 
     /// Set the clip view's vertical scroll origin and notify the scroll view.
@@ -419,7 +471,7 @@ final class ScrollAnchorManager {
         lastOriginY = originY
         guard programmaticScrollDepth == 0, !scrollAnimator.isRunning, abs(delta) > 0.5 else { return }
         guard isUserScrolling else {
-            followBottomIfNeeded()
+            if !glide.isRunning { followBottomIfNeeded() }
             return
         }
         let distance = distanceFromBottom

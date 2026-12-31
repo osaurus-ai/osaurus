@@ -919,6 +919,16 @@ extension MessageTableRepresentable {
             // main thread on long conversations. An empty animation set keeps
             // the incremental path without any visible row animation.
             dataSource?.defaultRowAnimation = []
+            dataSource?.rowViewProvider = { tableView, _, _ in
+                if let reused = tableView.makeView(withIdentifier: MessageRowView.reuseId, owner: nil)
+                    as? NSTableRowView
+                {
+                    return reused
+                }
+                let rowView = MessageRowView()
+                rowView.identifier = MessageRowView.reuseId
+                return rowView
+            }
             tableView.delegate = self
         }
 
@@ -1052,10 +1062,11 @@ extension MessageTableRepresentable {
         /// Re-render the thread at `width`: the one place the column width,
         /// the cells' width and the height cache's width change.
         private func commitWidth(_ width: CGFloat) {
-            growCommitWork?.cancel()
+            // A commit with nothing to do leaves a scheduled widening alone.
             guard width > 100, abs(width - committedWidth) > 0.5, !isCommittingWidth,
                 let tableView
             else { return }
+            growCommitWork?.cancel()
             isCommittingWidth = true
             defer { isCommittingWidth = false }
             ChatPerfTrace.shared.count("width.commit")
@@ -1275,6 +1286,8 @@ extension MessageTableRepresentable {
             }
 
             ctx = context
+            // The update that ends a reply adds its footer, which eases in too.
+            scrollAnchor.easesFollowing = isStreaming || previousStreaming
             self.groupHeaderMap = groupHeaderMap
 
             let themeChanged = previousThemeFingerprint != context.theme.renderFingerprint
@@ -1674,7 +1687,7 @@ extension MessageTableRepresentable {
                 }
             }
             if wasPinnedToBottom {
-                scrollAnchor.scrollToBottom()
+                scrollAnchor.easesFollowing ? scrollAnchor.followAppendedRows() : scrollAnchor.scrollToBottom()
             } else {
                 scrollAnchor.restoreAnchor()
             }
@@ -2328,6 +2341,7 @@ extension MessageTableRepresentable {
                 if case let .activityGroup(children) = $0.kind {
                     return children.contains {
                         if case .thinking(_, _, true, _) = $0.kind { return true }
+                        if case let .fileDiff(diff) = $0.kind { return diff.isStreamingPreview }
                         return false
                     }
                 }

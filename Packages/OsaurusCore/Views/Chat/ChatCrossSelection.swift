@@ -17,9 +17,10 @@
 //  `draw(_:)` — these views run with drawsBackground = false, which makes
 //  AppKit skip the background pass where selection attributes would
 //  normally render, so native selectedRange / temporary attributes never
-//  show. Cmd+C is served from a snapshot string rebuilt on every drag
-//  tick, so copying still works after cell recycling has torn down
-//  off-screen block views.
+//  show. Each slice is kept by row, so a drag that scrolls past many rows of
+//  a long reply still copies the ones recycled on the way, and a row that
+//  comes back into view gets its highlight back. Cmd+C is served from a
+//  string rebuilt on every drag tick.
 //
 
 import AppKit
@@ -108,6 +109,22 @@ final class ChatCrossSelection {
     }
 
     private var applied: [AppliedHighlight] = []
+
+    /// One text view's part of the selection, found again by the block its
+    /// row shows and its place in that row's view tree (which, unlike its
+    /// position, is known before the row is laid out).
+    private struct SliceKey: Hashable {
+        let blockId: String
+        let ordinal: Int
+    }
+    private struct Slice {
+        let row: Int
+        /// Place in reading order among the text views of the last sweep.
+        let order: Int
+        let range: NSRange
+        let text: String
+    }
+    private var slices: [SliceKey: Slice] = [:]
     /// Concatenated text of the current selection in document order.
     /// Rebuilt on every drag tick; survives view recycling.
     private(set) var selectionString: String = ""
@@ -157,7 +174,11 @@ final class ChatCrossSelection {
         selectionWindow = window
         selectionThread = anchorView.enclosingScrollView?.documentView
 
-        let anchorPoint = documentPoint(of: event, in: anchorView)
+        // The row the drag started in can be recycled while the drag scrolls,
+        // so nothing past this point may lean on `anchorView`.
+        guard let scrollView = anchorView.enclosingScrollView, let documentView = scrollView.documentView
+        else { return }
+        let anchor = Anchor(documentView.convert(event.locationInWindow, from: nil), in: documentView)
         let anchorIndex = anchorView.characterIndexForInsertion(
             at: anchorView.convert(event.locationInWindow, from: nil))
 
@@ -175,13 +196,11 @@ final class ChatCrossSelection {
                 )
             else { break }
             if next.type == .leftMouseUp { break }
-            autoscrollIfNeeded(for: next, anchorView: anchorView)
+            autoscrollIfNeeded(for: next, scrollView: scrollView)
             updateSelection(
-                anchorView: anchorView,
-                anchorIndex: anchorIndex,
-                anchorPoint: anchorPoint,
-                focusEvent: next
-            )
+                in: documentView,
+                from: anchor.point(in: documentView),
+                to: documentView.convert(next.locationInWindow, from: nil))
         }
     }
 
@@ -191,9 +210,23 @@ final class ChatCrossSelection {
             entry.view?.crossSelectionRange = nil
         }
         applied = []
+        slices = [:]
         selectionString = ""
         selectionWindow = nil
         selectionThread = nil
+    }
+
+    /// Gives the text views of a row that was just filled their part of the
+    /// selection, or takes away one left from the row they showed before.
+    func restoreHighlight(in cell: NSView, blockId: String) {
+        guard !slices.isEmpty else { return }
+        for (ordinal, view) in textViews(in: cell).enumerated() {
+            let slice = slices[SliceKey(blockId: blockId, ordinal: ordinal)]
+            let range = slice.map(\.range).flatMap { $0.upperBound <= view.textStorage?.length ?? 0 ? $0 : nil }
+            view.crossSelectionRange = range
+            applied.removeAll { $0.view == nil || $0.view === view }
+            if let range { applied.append(AppliedHighlight(view: view, range: range)) }
+        }
     }
 
     /// Copies the current cross-block selection if one exists for `window`.
@@ -209,15 +242,29 @@ final class ChatCrossSelection {
 
     // MARK: - Selection computation
 
-    private func updateSelection(
-        anchorView: NSTextView,
-        anchorIndex: Int,
-        anchorPoint: NSPoint,
-        focusEvent: NSEvent
-    ) {
-        guard let documentView = anchorView.enclosingScrollView?.documentView else { return }
-        let focusPoint = documentPoint(of: focusEvent, in: anchorView)
+    /// Where a drag started, held by row so rows measured above it during the
+    /// drag don't move it.
+    private struct Anchor {
+        private let row: Int
+        private let offset: NSPoint
 
+        init(_ point: NSPoint, in documentView: NSView) {
+            let table = documentView as? NSTableView
+            row = table?.row(at: point) ?? -1
+            let origin = row >= 0 ? table?.rect(ofRow: row).origin ?? .zero : .zero
+            offset = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+        }
+
+        func point(in documentView: NSView) -> NSPoint {
+            guard row >= 0, let table = documentView as? NSTableView, row < table.numberOfRows else { return offset }
+            let origin = table.rect(ofRow: row).origin
+            return NSPoint(x: origin.x + offset.x, y: origin.y + offset.y)
+        }
+    }
+
+    /// Selects everything between two points of the chat, in document
+    /// coordinates.
+    func updateSelection(in documentView: NSView, from anchorPoint: NSPoint, to focusPoint: NSPoint) {
         // Reading order in the flipped table document: smaller y first,
         // then smaller x. Normalize so `start` precedes `end`.
         let anchorFirst =
@@ -227,9 +274,27 @@ final class ChatCrossSelection {
         let end = anchorFirst ? focusPoint : anchorPoint
 
         var newApplied: [AppliedHighlight] = []
-        var pieces: [String] = []
+        // Rows between the two ends that were recycled keep what they had.
+        let table = documentView as? NSTableView
+        var kept: [SliceKey: Slice] = [:]
+        if let table, !slices.isEmpty {
+            let rows = table.rows(in: NSRect(x: 0, y: start.y, width: 1, height: max(1, end.y - start.y)))
+            kept = slices.filter { rows.contains($0.value.row) }
+        }
+        var ordinals: [String: Int] = [:]
+        var places: [ObjectIdentifier: (row: Int, key: SliceKey)] = [:]
+        let views = textViews(in: documentView)
+        for view in views {
+            let place = Self.place(of: view, in: table)
+            let blockId = place?.blockId ?? ""
+            let ordinal = ordinals[blockId, default: 0]
+            ordinals[blockId] = ordinal + 1
+            places[ObjectIdentifier(view)] = (place?.row ?? 0, SliceKey(blockId: blockId, ordinal: ordinal))
+        }
 
-        for view in participatingViews(in: documentView) {
+        for (order, view) in inReadingOrder(views, in: documentView).enumerated() {
+            guard let (row, key) = places[ObjectIdentifier(view)] else { continue }
+            kept[key] = nil
             guard let storage = view.textStorage, storage.length > 0 else { continue }
             let frame = view.convert(view.bounds, to: documentView)
             let range: NSRange?
@@ -254,7 +319,8 @@ final class ChatCrossSelection {
             view.crossSelectionRange = range
             if let range {
                 newApplied.append(AppliedHighlight(view: view, range: range))
-                pieces.append((storage.string as NSString).substring(with: range))
+                kept[key] = Slice(
+                    row: row, order: order, range: range, text: (storage.string as NSString).substring(with: range))
             }
         }
 
@@ -266,14 +332,26 @@ final class ChatCrossSelection {
         }
 
         applied = newApplied
-        selectionString = pieces.joined(separator: "\n")
+        slices = kept
+        selectionString =
+            kept.sorted { ($0.value.row, $0.value.order) < ($1.value.row, $1.value.order) }
+            .map(\.value.text).joined(separator: "\n")
     }
 
-    /// All participating text views under `root` in reading order.
+    private static func place(of view: NSView, in table: NSTableView?) -> (row: Int, blockId: String)? {
+        guard let table else { return nil }
+        var ancestor = view.superview
+        while let current = ancestor, !(current is NativeMessageCellView) { ancestor = current.superview }
+        guard let cell = ancestor as? NativeMessageCellView, let blockId = cell.currentBlockId else { return nil }
+        let row = table.row(for: cell)
+        return row >= 0 ? (row, blockId) : nil
+    }
+
+    /// All participating text views under `root`, in view-tree order.
     /// Only instantiated (visible or near-visible) cells exist in an
     /// NSTableView, which is exactly the set a drag can sweep without
     /// autoscrolling; autoscroll re-enumerates on every tick.
-    private func participatingViews(in root: NSView) -> [NSTextView & CrossSelectableTextView] {
+    private func textViews(in root: NSView) -> [NSTextView & CrossSelectableTextView] {
         var found: [NSTextView & CrossSelectableTextView] = []
         func walk(_ view: NSView) {
             if let match = view as? NSTextView & CrossSelectableTextView,
@@ -285,7 +363,13 @@ final class ChatCrossSelection {
             for sub in view.subviews { walk(sub) }
         }
         walk(root)
-        return found.sorted { a, b in
+        return found
+    }
+
+    private func inReadingOrder(
+        _ views: [NSTextView & CrossSelectableTextView], in root: NSView
+    ) -> [NSTextView & CrossSelectableTextView] {
+        views.sorted { a, b in
             let fa = a.convert(a.bounds, to: root)
             let fb = b.convert(b.bounds, to: root)
             if abs(fa.minY - fb.minY) > 0.5 { return fa.minY < fb.minY }
@@ -303,21 +387,12 @@ final class ChatCrossSelection {
         return view.characterIndexForInsertion(at: p)
     }
 
-    /// Event location in the chat table's (flipped) document coordinates.
-    private func documentPoint(of event: NSEvent, in anyChatView: NSView) -> NSPoint {
-        guard let documentView = anyChatView.enclosingScrollView?.documentView else {
-            return anyChatView.convert(event.locationInWindow, from: nil)
-        }
-        return documentView.convert(event.locationInWindow, from: nil)
-    }
-
     // MARK: - Autoscroll
 
     /// Nudge the chat scroll view when the drag nears its vertical edges so
     /// selections can extend beyond the viewport, mirroring native NSTextView
     /// autoscroll (which we bypass by owning the tracking loop).
-    private func autoscrollIfNeeded(for event: NSEvent, anchorView: NSTextView) {
-        guard let scrollView = anchorView.enclosingScrollView else { return }
+    private func autoscrollIfNeeded(for event: NSEvent, scrollView: NSScrollView) {
         let clip = scrollView.contentView
         let inClip = clip.convert(event.locationInWindow, from: nil)
         let visible = clip.bounds

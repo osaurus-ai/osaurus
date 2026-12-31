@@ -30,7 +30,7 @@ private struct InspectorNativeThinking: NSViewRepresentable {
     func makeNSView(context: Context) -> NativeThinkingView { NativeThinkingView() }
     func updateNSView(_ view: NativeThinkingView, context: Context) {
         defer { view.updateCatalogInspection(context.environment.nativeCatalogInspection, selection: context.environment.nativeCatalogSelection) }
-        view.configure(thinking: "Compare the available options and **choose a small next step**.\n\n- Review the evidence\n- Check the tradeoffs", thinkingLength: nil, width: width, isStreaming: streaming, isExpanded: expanded, duration: streaming ? nil : 12, theme: theme, blockId: "inspector-native-thinking-33", onToggle: { expanded.toggle() }, onHeightChanged: { [weak view] in
+        view.configure(thinking: "Compare the available options and **choose a small next step**.\n\n- Review the evidence\n- Check the tradeoffs", width: width, isStreaming: streaming, isExpanded: expanded, duration: streaming ? nil : 12, theme: theme, blockId: "inspector-native-thinking-33", onToggle: { expanded.toggle() }, onHeightChanged: { [weak view] in
             guard let view else { return }
             let measured = view.measuredHeight()
             if abs(measured - height) > 0.5 { DispatchQueue.main.async { height = measured } }

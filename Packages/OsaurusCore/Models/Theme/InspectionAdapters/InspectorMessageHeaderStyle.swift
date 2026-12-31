@@ -14,6 +14,13 @@ enum MessageHeaderInspectionStyle {
         // Message actions reuse the actual Extra small icon-button component.
         return theme.assignedMetric("component.button.size.extraSmall.height", fallback: 28)
     }
+    /// How far a message action reaches past its glyph on each side. The
+    /// buttons are bare glyphs at rest, so a row of them lines up by glyph:
+    /// it starts on the icon column of activity rows, and ends on the edge of
+    /// the user bubble.
+    static func actionOutset(_ theme: any ThemeProtocol) -> CGFloat {
+        max(0, (side(theme) - ActivityRowMetrics.iconColumn) / 2)
+    }
     static func avatarSide(_ theme: any ThemeProtocol) -> CGFloat {
         return theme.assignedMetric("component.library.11.avatarSize", fallback: theme.controlSize.chatAvatar)
     }

@@ -134,6 +134,11 @@ struct CellRenderingContext {
     /// right edges of the user bubble and the composer card.
     static let threadRowInset: CGFloat = 0
 
+    /// Activity rows reach past the column by their hover outset, which puts
+    /// their glyphs, not their hover fill, on the column's edge.
+    var activityRowInset: CGFloat { rowHorizontalInset - ActivityRowMetrics.hoverOutset }
+    var activityRowWidth: CGFloat { width - 2 * activityRowInset }
+
     /// Block-local occurrence index of the find bar's current match, or nil
     /// when the current match isn't in this block's turn (or precedes this
     /// block). Indices past this block's own occurrences are handled by the
@@ -711,13 +716,13 @@ final class HeaderCircleActionControl: NSView {
         layer?.masksToBounds = false
         if let symbol = sharedSymbolName {
             host.rootView = AnyView(SettingsIconButton(symbol, help: button.toolTip, size: .extraSmall,
-                isActive: inspectedSelected, role: .secondary) { [weak self] in self?.block() }
+                isActive: inspectedSelected, role: .tertiary) { [weak self] in self?.block() }
                 .disabled(!button.isEnabled).environment(\.theme, theme))
         } else {
             let image = button.image ?? NSImage()
             host.rootView = AnyView(Button { [weak self] in self?.block() } label: {
                 Image(nsImage: image).renderingMode(.template)
-            }.assignedSettingsIconButtonStyle(size: .extraSmall, isActive: inspectedSelected, role: .secondary)
+            }.assignedSettingsIconButtonStyle(size: .extraSmall, isActive: inspectedSelected, role: .tertiary)
                 .disabled(!button.isEnabled).help(button.toolTip ?? "")
                 .accessibilityLabel(button.toolTip ?? "Message action").environment(\.theme, theme))
         }
@@ -2279,6 +2284,8 @@ final class NativeMessageCellView: NSTableCellView {
     private var lastBubbleBackgroundCGColor: CGColor?
     private var lastBubbleCornerRadius: CGFloat = 0
     private var lastBubbleMaskedCorners: CACornerMask = NativeMessageCellView.allCorners
+    private var joinedBorder: (clip: CALayer, outline: CALayer)?
+    private var borderJoins = (previous: false, next: false)
     private static let allCorners: CACornerMask = [
         .layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner,
     ]
@@ -2286,7 +2293,7 @@ final class NativeMessageCellView: NSTableCellView {
     // MARK: State
 
     private var currentKindTag: ContentBlockKindTag?
-    private var currentBlockId: String?
+    private(set) var currentBlockId: String?
 
     /// Bounding rect (in this cell's coordinate space) of the find-match
     /// occurrence at `index` within this cell's rendered text, or nil when
@@ -2338,11 +2345,28 @@ final class NativeMessageCellView: NSTableCellView {
         if let row = superview {
             autoresizingMask = [.width, .height]
             frame = row.bounds
+            (row as? MessageRowView)?.sideOutset = rowSideOutset
+        }
+    }
+
+    /// Room this cell's row leaves for hover fills beside the reading column.
+    private var rowSideOutset: CGFloat = 0 {
+        didSet { (superview as? MessageRowView)?.sideOutset = rowSideOutset }
+    }
+
+    private static func rowSideOutset(for kind: ContentBlockKind) -> CGFloat {
+        switch kind {
+        case .thinking, .toolCallGroup, .activityGroup, .foldedTopic, .pendingToolCall, .fileDiff,
+            .assistantActions, .userMessage, .followUpSuggestions:
+            return ActivityRowMetrics.hoverOutset
+        default:
+            return 0
         }
     }
 
     override func layout() {
         super.layout()
+        layoutJoinedBorder()
     }
 
     override func prepareForReuse() {
@@ -2412,6 +2436,8 @@ final class NativeMessageCellView: NSTableCellView {
         lastFullWidthMessages = context.fullWidthMessages
         currentKindTag = tag
         currentBlockId = block.id
+        rowSideOutset = Self.rowSideOutset(for: block.kind)
+        defer { ChatCrossSelection.shared.restoreHighlight(in: self, blockId: block.id) }
 
         switch block.kind {
         case .groupSpacer:
@@ -2855,8 +2881,11 @@ final class NativeMessageCellView: NSTableCellView {
             nativeMarkdownView = mv
         }
         let mv = nativeMarkdownView!
-        let verticalInset = Self.paragraphVerticalInset(for: role, theme: theme)
-        let topInset = Self.paragraphTopInset(for: role, theme: theme)
+        // A row cut from a longer reply meets its neighbor at the gap the text
+        // had before the cut, set here as the lower row's top inset.
+        mv.setJoins(previous: block.seamBefore != nil, next: block.seamAfter != nil)
+        let verticalInset = Self.paragraphBottomInset(for: block, role: role, theme: theme)
+        let topInset = Self.paragraphTopInset(for: block, role: role, theme: theme)
         paragraphTopConstraint?.constant = topInset
         paragraphLeadingConstraint?.constant = insetX
         paragraphTrailingConstraint?.constant = -insetX
@@ -2916,7 +2945,11 @@ final class NativeMessageCellView: NSTableCellView {
         }
         let borderWidth = role == .assistant ? MessageBubbleInspectionStyle.borderWidth(29, theme: theme) : 0
         let borderColor = borderWidth > 0 ? NSColor(theme.assignedColor(MessageBubbleInspectionStyle.key(29, "border"), fallback: theme.border.default)).cgColor : nil
-        let borderChanged = layer?.borderWidth != borderWidth || !cgColorsEqual(layer?.borderColor, borderColor)
+        let joins = role == .assistant ? (context.bubbleJoinsPrevious, context.bubbleJoinsNext) : (false, false)
+        let isJoined = joins.0 || joins.1
+        setJoinedBorder(isJoined && borderWidth > 0 ? borderColor : nil, width: borderWidth, radius: targetRadius)
+        let layerBorderWidth = isJoined ? 0 : borderWidth
+        let borderChanged = layer?.borderWidth != layerBorderWidth || !cgColorsEqual(layer?.borderColor, borderColor)
         if bgChanged || radiusChanged || borderChanged {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -2930,7 +2963,7 @@ final class NativeMessageCellView: NSTableCellView {
                 lastBubbleCornerRadius = targetRadius
             }
             if borderChanged {
-                layer?.borderWidth = borderWidth
+                layer?.borderWidth = layerBorderWidth
                 layer?.borderColor = borderColor
             }
             CATransaction.commit()
@@ -2960,6 +2993,14 @@ final class NativeMessageCellView: NSTableCellView {
         return role == .assistant ? inset - leadingAboveGlyphs(theme) : inset
     }
 
+    static func paragraphTopInset(for block: ContentBlock, role: MessageRole, theme: any ThemeProtocol) -> CGFloat {
+        block.seamBefore?.gap(theme: theme) ?? paragraphTopInset(for: role, theme: theme)
+    }
+
+    static func paragraphBottomInset(for block: ContentBlock, role: MessageRole, theme: any ThemeProtocol) -> CGFloat {
+        block.seamAfter == nil ? paragraphVerticalInset(for: role, theme: theme) : 0
+    }
+
     /// Text inset inside the user bubble, measured from the glyphs.
     static let userBubbleTextInset: CGFloat = 10
 
@@ -2987,22 +3028,18 @@ final class NativeMessageCellView: NSTableCellView {
             tv.translatesAutoresizingMaskIntoConstraints = false
             addSubview(tv)
             NSLayoutConstraint.activate([
-                tv.leadingAnchor.constraint(equalTo: leadingAnchor, constant: context.rowHorizontalInset),
-                tv.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -context.rowHorizontalInset),
-                tv.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+                tv.leadingAnchor.constraint(equalTo: leadingAnchor, constant: context.activityRowInset),
+                tv.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -context.activityRowInset),
+                tv.topAnchor.constraint(equalTo: topAnchor, constant: ActivityRowMetrics.cellInset),
             ])
             nativeThinkingView = tv
         }
         let tv = nativeThinkingView!
-        let thinkingLen: Int?
-        if case .thinking = block.kind { thinkingLen = text.count } else { thinkingLen = nil }
-
         let isExpanded = context.expandedIds.contains(block.id)
         tv.linkContextProvider = context.linkContextProvider
         tv.configure(
             thinking: text,
-            thinkingLength: thinkingLen,
-            width: context.width - 2 * context.rowHorizontalInset,
+            width: context.activityRowWidth,
             isStreaming: isStreaming,
             isExpanded: isExpanded,
             duration: duration,
@@ -3104,9 +3141,9 @@ final class NativeMessageCellView: NSTableCellView {
             gv.translatesAutoresizingMaskIntoConstraints = false
             addSubview(gv)
             NSLayoutConstraint.activate([
-                gv.leadingAnchor.constraint(equalTo: leadingAnchor, constant: context.rowHorizontalInset),
-                gv.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -context.rowHorizontalInset),
-                gv.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+                gv.leadingAnchor.constraint(equalTo: leadingAnchor, constant: context.activityRowInset),
+                gv.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -context.activityRowInset),
+                gv.topAnchor.constraint(equalTo: topAnchor, constant: ActivityRowMetrics.cellInset),
             ])
             nativeToolCallGroupView = gv
         }
@@ -3114,7 +3151,7 @@ final class NativeMessageCellView: NSTableCellView {
         nativeToolCallGroupView?.configure(
             calls: calls,
             expandedIds: context.expandedIds,
-            width: context.width - 2 * context.rowHorizontalInset,
+            width: context.activityRowWidth,
             theme: context.theme,
             isStreaming: context.isStreaming,
             onToggle: { id in context.onToggleExpand(id) },
@@ -3142,9 +3179,9 @@ final class NativeMessageCellView: NSTableCellView {
             av.translatesAutoresizingMaskIntoConstraints = false
             addSubview(av)
             NSLayoutConstraint.activate([
-                av.leadingAnchor.constraint(equalTo: leadingAnchor, constant: context.rowHorizontalInset),
-                av.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -context.rowHorizontalInset),
-                av.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+                av.leadingAnchor.constraint(equalTo: leadingAnchor, constant: context.activityRowInset),
+                av.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -context.activityRowInset),
+                av.topAnchor.constraint(equalTo: topAnchor, constant: ActivityRowMetrics.cellInset),
             ])
             nativeActivityGroupView = av
         }
@@ -3155,7 +3192,7 @@ final class NativeMessageCellView: NSTableCellView {
             title: title,
             isSaving: isSaving,
             expandedIds: context.expandedIds,
-            width: context.width - 2 * context.rowHorizontalInset,
+            width: context.activityRowWidth,
             theme: context.theme,
             isStreaming: context.isStreaming,
             blockId: block.id,
@@ -3409,7 +3446,9 @@ final class NativeMessageCellView: NSTableCellView {
                 NSLayoutConstraint.activate([
                     // Actions sit below the bubble, right-aligned with it
                     // (ChatGPT-style), rather than floating off its left edge.
-                    hv.trailingAnchor.constraint(equalTo: anchorView.trailingAnchor),
+                    hv.trailingAnchor.constraint(
+                        equalTo: anchorView.trailingAnchor,
+                        constant: MessageHeaderInspectionStyle.actionOutset(context.theme)),
                     hv.topAnchor.constraint(
                         equalTo: anchorView.bottomAnchor,
                         constant: NativeCellHeightEstimator.userActionsTopGap
@@ -3614,14 +3653,13 @@ final class NativeMessageCellView: NSTableCellView {
             pv.translatesAutoresizingMaskIntoConstraints = false
             addSubview(pv)
             NSLayoutConstraint.activate([
-                pv.leadingAnchor.constraint(equalTo: leadingAnchor),
-                pv.trailingAnchor.constraint(equalTo: trailingAnchor),
-                pv.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-                pv.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+                pv.leadingAnchor.constraint(equalTo: leadingAnchor, constant: context.activityRowInset),
+                pv.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -context.activityRowInset),
+                pv.topAnchor.constraint(equalTo: topAnchor, constant: ActivityRowMetrics.cellInset),
             ])
             nativePendingView = pv
         }
-        nativePendingView?.configure(toolName: toolName, argPreview: argPreview, argSize: argSize, theme: context.theme)
+        nativePendingView?.configure(toolName: toolName, argSize: argSize, theme: context.theme)
     }
 
     // MARK: - TypingIndicator
@@ -3719,7 +3757,12 @@ final class NativeMessageCellView: NSTableCellView {
             assistantActionInsetConstraints = constraints.filter { $0.firstItem as? NSView === av && [.leading, .trailing].contains($0.firstAttribute) }
         }
         assistantActionHeightConstraint?.constant = MessageHeaderInspectionStyle.side(context.theme)
-        for c in assistantActionInsetConstraints { c.constant = (c.firstAttribute == .trailing ? -1 : 1) * MessageHeaderInspectionStyle.layout("actionsPaddingX", "padding", context.theme.space.s16, context.theme) }
+        let actionsInset = context.theme.catalogLayoutMetric(
+            MessageHeaderInspectionStyle.key + "elements.layout.actionsPaddingX",
+            inheriting: context.theme.customizedMetric(
+                MessageHeaderInspectionStyle.key + "padding", stock: "space.12",
+                fallback: context.rowHorizontalInset - MessageHeaderInspectionStyle.actionOutset(context.theme)))
+        for c in assistantActionInsetConstraints { c.constant = c.firstAttribute == .trailing ? -actionsInset : actionsInset }
         assistantActionsTopConstraint?.constant = MessageBubbleInspectionStyle.layout(29, "actionsGap", fallback: context.theme.space.s8, theme: context.theme)
         catalogAssignmentTarget(["component.library.29.elements.layout.actionsGap"], name: "Space between agent reply and actions", theme: context.theme)
         nativeAssistantActionsView?.configure(
@@ -3953,18 +3996,10 @@ final class NativeMessageCellView: NSTableCellView {
             let dv = NativeFileDiffView()
             dv.translatesAutoresizingMaskIntoConstraints = false
             addSubview(dv)
-            // Weak bottom-to-cell pin (matches the chart/artifact cells): the
-            // card sizes to its own intrinsicContentSize, and this just keeps
-            // the cell content anchored. The cell tracks the row height via
-            // viewDidMoveToSuperview, so this constraint must NOT be strong
-            // enough to stretch the card to fill the row.
-            let bottomToCell = dv.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6)
-            bottomToCell.priority = NSLayoutConstraint.Priority(250)
             NSLayoutConstraint.activate([
-                dv.leadingAnchor.constraint(equalTo: leadingAnchor, constant: context.rowHorizontalInset),
-                dv.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -context.rowHorizontalInset),
-                dv.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-                bottomToCell,
+                dv.leadingAnchor.constraint(equalTo: leadingAnchor, constant: context.activityRowInset),
+                dv.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -context.activityRowInset),
+                dv.topAnchor.constraint(equalTo: topAnchor, constant: ActivityRowMetrics.cellInset),
             ])
             nativeFileDiffView = dv
         }
@@ -3976,18 +4011,17 @@ final class NativeMessageCellView: NSTableCellView {
         nativeFileDiffView?.onToggleCollapse = {
             context.onToggleExpand(blockId)
         }
-        let cardWidth = max(1, context.width - 2 * context.rowHorizontalInset)
         nativeFileDiffView?.onHeightChanged = { [weak self] in
             guard let self, let dv = self.nativeFileDiffView else { return }
             guard self.currentBlockId == blockId else { return }
-            let h = dv.measuredCardHeight(cardWidth: cardWidth) + 12
-            context.onHeightMeasured?(h, blockId)
+            context.onHeightMeasured?(dv.displayedHeight() + 2 * ActivityRowMetrics.cellInset, blockId)
         }
         nativeFileDiffView?.configure(
             diff: diff,
             collapsed: collapsed,
-            width: cardWidth,
-            theme: context.theme
+            width: context.activityRowWidth,
+            theme: context.theme,
+            blockId: blockId
         )
     }
 
@@ -4028,9 +4062,52 @@ final class NativeMessageCellView: NSTableCellView {
         layer?.maskedCorners = mask
         CATransaction.commit()
         lastBubbleMaskedCorners = mask
+        borderJoins = (previous, next)
+        layoutJoinedBorder()
+    }
+
+    /// Outline of one row of a joined bubble. A layer border would also run
+    /// along the seam, so this one reaches past the joined sides and is cut
+    /// off at the row's edge.
+    private func setJoinedBorder(_ color: CGColor?, width: CGFloat, radius: CGFloat) {
+        guard let color else {
+            joinedBorder?.clip.removeFromSuperlayer()
+            joinedBorder = nil
+            return
+        }
+        wantsLayer = true
+        let layers = joinedBorder ?? (clip: CALayer(), outline: CALayer())
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if joinedBorder == nil {
+            layers.clip.masksToBounds = true
+            layers.clip.addSublayer(layers.outline)
+            layer?.addSublayer(layers.clip)
+            joinedBorder = layers
+        }
+        layers.outline.borderColor = color
+        layers.outline.borderWidth = width
+        layers.outline.cornerRadius = radius
+        CATransaction.commit()
+        layoutJoinedBorder()
+    }
+
+    private func layoutJoinedBorder() {
+        guard let joinedBorder else { return }
+        let reach = joinedBorder.outline.cornerRadius + joinedBorder.outline.borderWidth
+        var outline = bounds
+        let (top, bottom) = (borderJoins.previous ? reach : 0, borderJoins.next ? reach : 0)
+        outline.origin.y -= isFlipped ? top : bottom
+        outline.size.height += top + bottom
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        joinedBorder.clip.frame = bounds
+        joinedBorder.outline.frame = outline
+        CATransaction.commit()
     }
 
     private func removeAllContentViews() {
+        setJoinedBorder(nil, width: 0, radius: 0)
         self.layer?.backgroundColor = nil
         self.layer?.cornerRadius = 0
         self.layer?.borderWidth = 0
@@ -4527,17 +4604,19 @@ enum NativeCellHeightEstimator {
             return ThinkingInspectionStyle.statusHeight(theme) + 10
 
         case .pendingToolCall:
-            // Mirrors a single running group row (node + shimmer title) so the
-            // pending → group transition doesn't change height: 8pt top inset +
-            // node row + 8pt bottom inset, node centered at the same Y as a group row.
-            return ActivityInspectionStyle.headerHeight(theme) + 16
+            return ActivityRowMetrics.tool(theme).height + 2 * ActivityRowMetrics.cellInset
 
         case let .thinking(_, text, _, _):
-            if !isExpanded { return ThinkingInspectionStyle.headerHeight(theme) + ThinkingInspectionStyle.metric("padding", theme.space.s4, theme) + 8 }
-            let innerW = max(width - 2 * rowInset - 2 * ThinkingInspectionStyle.metric("padding", theme.space.s14, theme), 100)
+            let metrics = ActivityRowMetrics.thinking(theme)
+            let row = metrics.height + 2 * ActivityRowMetrics.cellInset
+            if !isExpanded { return row }
+            let innerW = max(
+                width + 2 * (ActivityRowMetrics.hoverOutset - rowInset) - metrics.contentLeading
+                    - metrics.contentTrailing, 100)
             let charsPerLine = max(Int(innerW / 7), 20)
             let lines = max(1, (text.count + charsPerLine - 1) / charsPerLine)
-            return ThinkingInspectionStyle.headerHeight(theme) + ThinkingInspectionStyle.metric("borderWidth", 1, theme) + ThinkingInspectionStyle.layout("contentTopGap", "gap", theme.space.s8, theme) + ThinkingInspectionStyle.layout("contentBottomPadding", "padding", theme.space.s10, theme) + min(CGFloat(lines) * CGFloat(theme.catalogFamily(33).lineHeight(.body)) + 8, 356) + 8
+            return row + metrics.contentTopGap + metrics.contentBottomPadding
+                + min(CGFloat(lines) * CGFloat(theme.catalogFamily(33).lineHeight(.body)) + 8, 356)
 
         case let .compactionMarker(_, _, summaryText):
             // Collapsed: 4 top inset + 32 header + 8 cell gap. Expanded adds
@@ -4554,8 +4633,8 @@ enum NativeCellHeightEstimator {
             let minimumHeight = role == .assistant ? AssistantMessageInspectionStyle.metric("height", 0, theme) : 0
             let innerW = max(width - 2 * rowInset, 1)
             let insets =
-                NativeMessageCellView.paragraphTopInset(for: role, theme: theme)
-                + NativeMessageCellView.paragraphVerticalInset(for: role, theme: theme)
+                NativeMessageCellView.paragraphTopInset(for: block, role: role, theme: theme)
+                + NativeMessageCellView.paragraphBottomInset(for: block, role: role, theme: theme)
             let cacheKey = "\(block.id)-w\(Int(innerW))"
             if let cached = ThreadCache.shared.height(for: cacheKey) {
                 return max(minimumHeight, cached + insets)
@@ -4612,26 +4691,26 @@ enum NativeCellHeightEstimator {
             return max(h, 48)
 
         case let .toolCallGroup(calls):
-            // each row self-sizes at the node header height + 1pt reserved gap
-            return CGFloat(calls.count) * (ActivityInspectionStyle.headerHeight(theme) + ActivityInspectionStyle.metric("borderWidth", 1, theme)) + 8
+            return CGFloat(calls.count) * ActivityRowMetrics.tool(theme).height + 2 * ActivityRowMetrics.cellInset
 
         case .foldedTopic:
-            return ActivityInspectionStyle.headerHeight(theme, fallback: 44, property: "heading")
-                + ActivityInspectionStyle.metric("padding", theme.space.s4, theme) + 8
+            return ActivityRowMetrics.group(theme).height + 2 * ActivityRowMetrics.cellInset
 
         case .topicEnd:
             return NativeTopicEndView.height + 8
 
         case let .activityGroup(children):
-            // collapsed: 44pt header + 4pt inset + 8pt cell gap (matches thinking)
-            let header = ActivityInspectionStyle.headerHeight(theme, fallback: 44, property: "heading")
-            if !isExpanded { return header + ActivityInspectionStyle.metric("padding", theme.space.s4, theme) + 8 }
-            // expanded: header + separator/gaps + children estimated collapsed;
-            // per-child expansion is corrected by the measured-height report
+            let metrics = ActivityRowMetrics.group(theme)
+            let row = metrics.height + 2 * ActivityRowMetrics.cellInset
+            if !isExpanded { return row }
+            // Children are estimated collapsed, without their cell insets;
+            // per-child expansion is corrected by the measured-height report.
             let childrenH = children.reduce(CGFloat(0)) { acc, child in
-                acc + estimatedHeight(for: child, width: width - 2 * ActivityInspectionStyle.metric("padding", theme.space.s14, theme), theme: theme, isExpanded: false)
+                acc + estimatedHeight(for: child, width: width, theme: theme, isExpanded: false)
+                    - 2 * ActivityRowMetrics.cellInset
             }
-            return header + ActivityInspectionStyle.metric("borderWidth", 1, theme) + ActivityInspectionStyle.layout("contentTopGap", "gap", theme.space.s8, theme) + childrenH + ActivityInspectionStyle.layout("contentBottomPadding", "padding", theme.space.s10, theme) + 8
+            return row + metrics.contentTopGap + childrenH
+                + metrics.childGap * CGFloat(max(0, children.count - 1)) + metrics.contentBottomPadding
 
         case let .sharedArtifact(artifact):
             // matches NativeArtifactCardView: inner top 12 + bottom 8 (footerVerticalGap), symmetric gap above/below footer row
@@ -4677,20 +4756,22 @@ enum NativeCellHeightEstimator {
             return h
 
         case let .fileDiff(diff):
-            // Diff cards default to collapsed and only expand when the user
-            // opted in via `expandedIds`. configureAsFileDiff reports
-            // measuredCardHeight(...) + 12 for the cell top/bottom inset —
-            // match that.
-            let header = NativeFileDiffView.inspectionHeaderHeight(theme)
-            if !isExpanded { return header + 12 }
-            let innerW = max(width - 2 * rowInset - 2 * NativeComponentInspectionStyle.metric(38, "padding", theme.space.s10, theme) - DiffBackgroundView.markerWidth, 100)
+            // Collapsed until the user opens it (`expandedIds`).
+            let metrics = ActivityRowMetrics.tool(theme)
+            let row = metrics.height + 2 * ActivityRowMetrics.cellInset
+            if !isExpanded { return row }
+            let innerW = max(
+                width - 2 * rowInset - metrics.contentLeading
+                    - 2 * NativeComponentInspectionStyle.metric(38, "padding", theme.space.s10, theme)
+                    - DiffBackgroundView.markerWidth, 100)
             let chars = max(Int(innerW / 7), 20)
             var lineRows = 0
             for line in diff.lines {
                 lineRows += max(1, (line.text.count + chars - 1) / chars)
             }
-            let fontLineHeight = theme.lineHeight(.code)
-            return header + 6 + CGFloat(lineRows) * fontLineHeight + 6 + 12
+            return row + metrics.contentTopGap + CGFloat(lineRows) * theme.lineHeight(.code)
+                + 2 * NativeComponentInspectionStyle.metric(38, "padding", theme.space.s6, theme)
+                + metrics.contentBottomPadding
 
         case let .conversationEvent(_, text, _, _):
             // One 11pt pill line (two when long) plus the 4pt top / 8pt
@@ -4701,22 +4782,18 @@ enum NativeCellHeightEstimator {
 
         case let .followUpSuggestions(_, suggestions):
             // Mirrors `FollowUpSuggestionsBar`: outer vertical padding (8+8),
-            // a "Follow up" header (~18) and 8pt gap, then one card of rows:
-            // 10+10 padding around wrapped 13pt text (~18pt/line), hairline
-            // dividers between and a hairline border around. Plus the cell's
-            // own 4pt top / 8pt bottom insets. Text width is the cell width
-            // minus the 16pt-each-side insets, the 12pt row insets, and the
-            // trailing arrow column. Corrected by the measured-height report
-            // either way.
-            let innerW = max(width - 76, 100)
+            // the "Follow up" line and a 4pt gap, then one row per question
+            // with 4+4 padding around its wrapped lines, plus the cell's own
+            // 4pt top / 8pt bottom insets. Text width is the cell width minus
+            // the column insets and the icon column. Corrected by the
+            // measured-height report either way.
+            let innerW = max(width - 62, 100)
             let chars = max(Int(innerW / 7), 20)
-            var rows: CGFloat = 0
-            for s in suggestions {
-                let lines = max(1, (s.count + chars - 1) / chars)
-                rows += CGFloat(lines) * 18 + 20
+            let rows = suggestions.reduce(CGFloat(0)) { height, suggestion in
+                let lines = max(1, (suggestion.count + chars - 1) / chars)
+                return height + max(theme.controlSize.compactHeight, CGFloat(lines) * 18 + 8)
             }
-            let dividers = CGFloat(max(0, suggestions.count - 1))
-            return 26 + rows + dividers + 2 + 16 + 12
+            return 18 + 4 + rows + 16 + 12
 
         case .runLocation:
             // One caption line plus the 8pt bottom inset.

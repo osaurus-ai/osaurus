@@ -18,7 +18,7 @@ It is the one assistant you talk to. When a request needs no tool, it answers it
 
 At most once per turn it asks one clarifying question (`clarify`), and only when the route is unclear.
 
-It does no hands-on work itself: no web search, no shell, no sandbox, no file reading or writing, no browser or computer use, no media tools, and no Apple app tools. That work goes to your agents and the built-in helpers. Its instructions name only the tools it has in the current chat; with no working folder it tells you to pick one with the Folder chip before any file task.
+It does no hands-on work itself: no web search, no shell, no sandbox, no file reading or writing, no browser or computer use, no media tools, and no Apple app tools. That work goes to your agents and the built-in helpers. Its instructions name only the tools it has in the current chat; with no working folder it tells you to pick one with **+** → **Add folder** before any file task.
 
 ## Keeping track
 
@@ -32,7 +32,7 @@ On a fresh install, Osaurus opens on Home after the welcome window, where **Star
 
 ## Working folder
 
-Pick a folder with the Folder chip on an Orchestrator chat, or in Settings → Agents → Orchestrator → **Working Folder**. The Orchestrator itself never reads or writes it, and it does not have the `prompt_working_folder` picker tool that custom agents have.
+Pick a folder with **+** → **Add folder** on an Orchestrator chat, or in Settings → Agents → Orchestrator → **Working Folder**. The Orchestrator itself never reads or writes it, and it does not have the `prompt_working_folder` picker tool that custom agents have.
 
 The folder is what delegated agents inherit: an agent with no working folder of its own works inside the active Orchestrator chat's folder (read and write), falling back to the Orchestrator's saved working folder when the chat has none, so "write the report into the folder" works out of the box and the worker's result names the files it wrote. Agents that have their own folder keep it. A run a teammate or guest started through one of your shared agents never hands your folder on: a folder-less agent in that run gets no folder. The same goes for an automation started from outside Osaurus (a webhook, feed, or channel message) that has no **Run as** agent: set a working folder on the agent its step uses, or pick a **Run as** agent that has one. Teammates' shared agents run on their owner's Mac and cannot see your folder at all — the Orchestrator puts everything they need in the task text.
 
@@ -126,4 +126,4 @@ default_agent:
 
 ## Where its settings are stored
 
-Identity and the working folder persist to `~/.osaurus/config/default-agent.json`; delegation settings (allowed subagents, permissions, limits) to `~/.osaurus/config/agent-delegation.json`; the Configurator's to `~/.osaurus/config/configurator.json`. Built-in Helpers and Review are saved with the delegation settings. Saved decisions are one JSON line each in `~/.osaurus/training/delegation-decisions.jsonl`, readable only by you and never uploaded: the request, up to six earlier messages as text, the agents, helpers, and workflows offered, the proposed call, your answer, and what ran. The new-chat agent is stored separately from the agent currently shown in the foreground window. The declarative document covers identity (`default_agent`), delegation (`delegation`), and the Configurator (`configurator`); the working folder is set from the chat Folder chip or Settings → Agents → Orchestrator → Working Folder.
+Identity and the working folder persist to `~/.osaurus/config/default-agent.json`; delegation settings (allowed subagents, permissions, limits) to `~/.osaurus/config/agent-delegation.json`; the Configurator's to `~/.osaurus/config/configurator.json`. Built-in Helpers and Review are saved with the delegation settings. Saved decisions are one JSON line each in `~/.osaurus/training/delegation-decisions.jsonl`, readable only by you and never uploaded: the request, up to six earlier messages as text, the agents, helpers, and workflows offered, the proposed call, your answer, and what ran. The new-chat agent is stored separately from the agent currently shown in the foreground window. The declarative document covers identity (`default_agent`), delegation (`delegation`), and the Configurator (`configurator`); the working folder is set in the chat (**+** → **Add folder**) or Settings → Agents → Orchestrator → Working Folder.

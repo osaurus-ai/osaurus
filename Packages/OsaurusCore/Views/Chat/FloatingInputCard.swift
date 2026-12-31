@@ -824,7 +824,7 @@ struct FloatingInputCard: View {
         return Date().timeIntervalSince(lastSpeechTime)
     }
 
-    /// Whether the model / sandbox / clipboard / folder selector row has
+    /// Whether the auto-speak / sandbox / approvals / credits row has
     /// anything to show. The screen-context indicator now lives on its own
     /// row above this one, so it is no longer part of this gate.
     ///
@@ -1036,7 +1036,7 @@ struct FloatingInputCard: View {
                     }
                 }
             }
-            else { folderContextChip(compact: false) }
+            else { folderControl }
         } else { normalBody }
         #else
         normalBody
@@ -2925,7 +2925,7 @@ extension FloatingInputCard {
                 // chat area is too narrow to show every label (e.g. the sidebar
                 // is open) — `chipsCompact`, derived from the measured region
                 // width below, drives that. The primary Thinking control and
-                // chips carrying live state (folder name, sandbox download %)
+                // chips carrying live state (sandbox download %)
                 // keep their text regardless; every
                 // collapsed chip still names itself on hover via help(). The
                 // ScrollView is the no-wrap safety net: it fills the space
@@ -2996,12 +2996,10 @@ extension FloatingInputCard {
         if autoSpeakAssistant { count += 1 }
         if isSandboxLeaseBlocked { count += 1 }
         if !isRemoteAgentRun, ToolApprovalResolver.chatSkipReason(agentId: effectiveAgentId) != nil { count += 1 }
-        // Configuration chip, or the folder chip once a folder is active.
-        if !isRemoteAgentRun, folderState.hasSelection { count += 1 }
         return count
     }
 
-    /// The interactive toggle chips (auto-speak, sandbox, folder)
+    /// The interactive toggle chips (auto-speak, sandbox, approvals)
     /// as one horizontal group. Thinking is controlled from the model picker
     /// `Model Options` section and reflected as the brain glyph on the model
     /// chip, so changing reasoning mode always goes through the model-scoped
@@ -3023,17 +3021,6 @@ extension FloatingInputCard {
             if !isRemoteAgentRun {
                 ToolApprovalsChip(agentId: effectiveAgentId, compact: compact)
             }
-
-            // Folder selection lives in the + attach menu now, so the chip
-            // only appears once a folder is active (it still carries the
-            // change/refresh/clear affordances). The Default (configuration)
-            // agent keeps its quiet indicator. Hidden in Mode 2.
-            if !isRemoteAgentRun {
-                if folderState.hasSelection {
-                    folderContextChip(compact: compact)
-                }
-            }
-
         }
     }
 
@@ -4258,22 +4245,6 @@ extension FloatingInputCard {
         }
     }
 
-    /// Recent folders listed under the + menu's rows. `dismiss` closes
-    /// the menu before the pick runs, like any row.
-    private func recentFoldersList(dismiss: @escaping () -> Void) -> AnyView {
-        AnyView(
-            RecentFoldersList(
-                // Stored string, not a URL: standardizing a file URL can stat
-                // the path, and this runs on the main actor during body.
-                activePath: folderState.lastKnownPath,
-                onPick: { entry in
-                    dismiss()
-                    applyRecentFolder(entry)
-                }
-            )
-        )
-    }
-
     /// Attach a remembered folder to this chat. Resolves the entry (bookmark
     /// first, plain path second) off the main actor, then runs the exact
     /// post-pick steps `selectFolder` does so the sandbox and the agent's
@@ -4388,22 +4359,14 @@ extension FloatingInputCard {
         }
     }
 
-    /// Folder chip tooltip makes the active execution boundary explicit.
-    private func folderChipHelp(hasFolder: Bool) -> Text {
+    /// Leads with the full path: the control shortens long names, and drops
+    /// the name altogether when the bar is tight.
+    private var folderControlHelp: Text {
         if let status = folderChipStatus {
             return Text(verbatim: [folderState.persistedPath, status].compactMap { $0 }.joined(separator: "\n"))
         }
-        // Lead with the full path when a folder is active — the chip label
-        // middle-truncates long names, so the tooltip is where the complete
-        // name stays readable.
-        if hasFolder {
-            if let rootPath = folderState.rootPath {
-                return Text(verbatim: rootPath.path) + Text(verbatim: "\n")
-                    + Text(localized: "Change working folder")
-            }
-            return Text(localized: "Change working folder")
-        }
-        return Text(localized: "Select a working folder")
+        guard let path = folderState.rootPath?.path else { return Text(localized: "Working folder") }
+        return Text(verbatim: path)
     }
 
     private var sandboxHelpText: String {
@@ -5299,136 +5262,112 @@ extension FloatingInputCard {
         }
     }
 
-    private func folderContextChip(compact: Bool) -> some View {
-        let hasFolder = folderState.hasSelection
-
-        return HStack(spacing: theme.catalogLayoutMetric("component.library.23.elements.layout.floatingInputCard.folderContextChip.horizontalGap", inheriting: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s4))) {
-            Button(action: selectFolder) {
-                folderChipContent(hasFolder: hasFolder, canEdit: true, compact: compact)
-            }
-            .composerChipButtonStyle()
-            .composerChipFocus()
-            .pointingHandCursor()
-            .disabled(folderLockedByHarnessTurn)
-            .help(
-                folderLockedByHarnessTurn
-                    ? Text("The folder can change after this reply finishes.", bundle: .module)
-                    : folderChipHelp(hasFolder: hasFolder)
-            )
-            // The chip is icon-only in the compact state and its text is
-            // decorative otherwise, so assistive tech (and the AX-driven
-            // harness) saw an unnamed button. Name it and keep the folder
-            // name readable through the value.
-            .accessibilityLabel(Text("Folder", bundle: .module))
-            .accessibilityValue(
-                Text(verbatim: [folderState.displayName, folderChipStatus].compactMap { $0 }.joined(separator: ", "))
-            )
-            .accessibilityIdentifier("composer.folderChip")
-            .assignedContextMenu {
-                if hasFolder {
-                    Button {
-                        selectFolder()
-                    } label: {
-                        Label {
-                            Text("Change Folder", bundle: .module)
-                        } icon: {
-                            Image(systemName: "folder.badge.gear")
-                        }
-                    }
-                    if !folderState.isLoading, folderState.context?.isIndexing != true,
-                        folderState.persistedPath != nil || folderState.persistedBookmark != nil
-                    {
-                        Button {
-                            Task { await folderState.refreshContext(reason: .contextRefresh) }
-                        } label: {
-                            Label {
-                                Text("Refresh Context", bundle: .module)
-                            } icon: {
-                                Image(systemName: "arrow.clockwise")
-                            }
-                        }
-                    }
-                    Divider()
-                    Button(role: .destructive) {
-                        clearFolderFromChip()
-                    } label: {
-                        Label {
-                            Text("Clear Folder", bundle: .module)
-                        } icon: {
-                            Image(systemName: "folder.badge.minus")
-                        }
-                    }
-                }
-            }
-
-            if hasFolder {
-                Button {
-                    clearFolderFromChip()
-                } label: {
-                    Image(systemName: "xmark")
-                        .glyphSize(.tiny, weight: .bold)
-                        .composerChipInk("secondary", fallback: theme.text.tertiary)
-                        .frame(width: 16, height: 16)
-                        .background(Circle().fill(theme.surface.subtle))
-                        .overlay(Circle().strokeBorder(theme.border.subtle, lineWidth: theme.stroke.default))
-                }
-                .composerChipButtonStyle()
-                .pointingHandCursor()
-                .localizedHelp("Clear folder selection")
-                .transition(.opacity.combined(with: .scale(scale: 0.8)))
-            }
-        }.catalogLayoutTarget("component.library.23.elements.layout.floatingInputCard.folderContextChip.horizontalGap")
-        .animation(theme.motion.quick, value: hasFolder)
+    /// The working folder sits beside the model, in the same quiet style, once
+    /// one is set. Until then it is a row in the + menu. A shared agent's run
+    /// can't use folders on this Mac, and media models don't read them.
+    private var showsFolderControl: Bool {
+        !isRemoteAgentRun && folderState.hasSelection && (!isMediaComposerActive || isHarnessAgent)
     }
 
-    @ViewBuilder
-    private func folderChipContent(hasFolder: Bool, canEdit: Bool, compact: Bool = false) -> some View {
-        SharedChipContent(spacing: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s4)) {
-            if case .unavailable = folderState.issue {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .glyphSize(.micro)
-                    .foregroundColor(theme.status.warning.foreground)
-            } else if folderChipStatus != nil {
-                SettingsSpinner()
-            } else {
-                Image(systemName: hasFolder ? "folder.fill" : "folder.badge.plus")
-                    .glyphSize(.micro)
-                    .composerChipInk(hasFolder ? "foreground" : "secondary", fallback: hasFolder ? theme.text.primary : theme.text.tertiary)
-                    .opacity(canEdit ? 1.0 : 0.7)
-            }
+    /// The name goes first when the bar is tight; the icon keeps the menu, and
+    /// its tooltip names the folder.
+    private var showsFolderName: Bool {
+        let needed: CGFloat = selectedEncryptedItem == nil ? 440 : 560
+        return buttonBarWidth == 0 || buttonBarWidth >= needed
+    }
 
-            // The selected folder name is live state, so keep it even when
-            // compact; only the "Folder" placeholder collapses to the icon.
-            if hasFolder {
+    private var folderControl: some View {
+        ComposerActionMenu(accessibilityLabel: L("Folder"), sections: folderMenuSections) { isOpen, toggle in
+            SelectorChip(isActive: isOpen, quiet: true, action: toggle) { folderControlLabel }
+                .disabled(folderLockedByHarnessTurn)
+                .help(
+                    folderLockedByHarnessTurn
+                        ? Text("The folder can change after this reply finishes.", bundle: .module)
+                        : folderControlHelp
+                )
+                // The icon-only form has no text, so name the control and keep
+                // the folder readable through its value.
+                .accessibilityLabel(Text("Folder", bundle: .module))
+                .accessibilityValue(
+                    Text(
+                        verbatim: [folderState.displayName, folderChipStatus].compactMap { $0 }.joined(separator: ", "))
+                )
+                .accessibilityIdentifier("composer.folderChip")
+        }
+    }
+
+    private var folderControlLabel: some View {
+        SharedChipContent(
+            spacing: theme.catalogLayoutMetric(
+                "component.library.23.elements.layout.floatingInputCard.folderContextChip.horizontalGap",
+                inheriting: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s4))
+        ) {
+            Group {
+                if case .unavailable = folderState.issue {
+                    ComposerGlyph("exclamationmark.triangle.fill")
+                        .foregroundStyle(theme.status.warning.foreground)
+                } else if folderChipStatus != nil {
+                    SettingsSpinner(size: .mini)
+                } else {
+                    ComposerGlyph("folder")
+                        .composerChipInk("secondary", fallback: theme.text.tertiary)
+                }
+            }
+            // One slot for all three states, so the name never shifts.
+            .frame(width: ComposerGlyph.side, height: ComposerGlyph.side)
+            if showsFolderName {
                 Text(verbatim: folderState.displayName)
-                    .composerChipTextStyle(.caption, weight: 500)
-                    .composerChipInk(canEdit ? "foreground" : "secondary", fallback: canEdit ? theme.text.secondary : theme.text.tertiary)
+                    .composerChipTextStyle(.caption)
+                    .composerChipInk("foreground", fallback: theme.text.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    // Cap the name so a long folder can't stretch the chip and
-                    // shove the chips after it out of the row. The cluster is
-                    // sized at its ideal width inside the horizontal
-                    // ScrollView, so shorter names still hug — the cap only
-                    // bites (middle-truncating) past this width. The full name
-                    // stays available via the chip's help tooltip.
-                    .frame(maxWidth: 150)
-            } else if canEdit && !compact {
-                Text("Folder", bundle: .module)
-                    .composerChipTextStyle(.caption, weight: 500)
-                    .composerChipInk("secondary", fallback: theme.text.tertiary)
-                    .fixedSize()
-            }
-
-            // Drop the picker chevron in the compact placeholder state so the
-            // chip shrinks to just the folder glyph; keep it whenever a name
-            // is shown so the affordance to change folders stays visible.
-            if canEdit && (!compact || hasFolder) {
                 Image(systemName: "chevron.up.chevron.down")
-                    .glyphSize(.tiny, weight: .semibold)
+                    .composerChipTextStyle(.caption, property: "caption")
                     .composerChipInk("secondary", fallback: theme.text.tertiary)
             }
         }
-        .composerChipSurface(selected: hasFolder)
+        .catalogLayoutTarget("component.library.23.elements.layout.floatingInputCard.folderContextChip.horizontalGap")
+        .modifier(CappedHuggingWidth(maxWidth: Self.folderControlMaxLabelWidth))
+    }
+
+    /// Past this the folder name truncates in the middle.
+    static let folderControlMaxLabelWidth: CGFloat = 160
+
+    private var folderMenuSections: [[ComposerMenuItem]] {
+        let current = [
+            ComposerMenuItem(icon: "folder.badge.gearshape", title: Text("Change Folder", bundle: .module)) {
+                selectFolder()
+            }
+        ]
+        let recents = recentFolders.entries.filter { $0.path != folderState.lastKnownPath }.map { entry in
+            ComposerMenuItem(
+                icon: "folder", title: Text(verbatim: Self.menuFolderName(entry.name)), help: Text(verbatim: entry.path)
+            ) {
+                applyRecentFolder(entry)
+            }
+        }
+        var actions: [ComposerMenuItem] = []
+        if !folderState.isLoading, folderState.context?.isIndexing != true,
+            folderState.persistedPath != nil || folderState.persistedBookmark != nil
+        {
+            actions.append(
+                ComposerMenuItem(icon: "arrow.clockwise", title: Text("Refresh Context", bundle: .module)) {
+                    Task { await folderState.refreshContext(reason: .contextRefresh) }
+                })
+        }
+        actions.append(
+            ComposerMenuItem(icon: "folder.badge.minus", title: Text("Remove Folder", bundle: .module)) {
+                clearFolderFromChip()
+            })
+        return [current, recents, actions]
+    }
+
+    /// Menu rows size to their text, so one very long folder name would
+    /// stretch the whole menu.
+    static func menuFolderName(_ name: String) -> String {
+        let limit = 36
+        guard name.count > limit else { return name }
+        return "\(name.prefix(limit / 2))…\(name.suffix(limit / 2 - 1))"
     }
 
     private func dismissModelPicker() {
@@ -5455,7 +5394,9 @@ extension FloatingInputCard {
 
             textInputArea
                 .frame(minHeight: minimumEditorHeight, alignment: .topLeading)
-                .padding(.horizontal, theme.space.s8)
+                // With the editor's own inset, text starts exactly above the
+                // + glyph in the bar below.
+                .padding(.horizontal, theme.space.s10)
                 .padding(.top, theme.space.s8)
                 // Keep the last visible line clear of actions even when the
                 // native editor reaches its height cap and starts scrolling.
@@ -7180,11 +7121,18 @@ extension FloatingInputCard {
         HStack(spacing: theme.catalogLayoutMetric("component.library.22.elements.layout.floatingInputCard.buttonBar.horizontalGap", inheriting: theme.assignedMetric("component.library.22.gap", fallback: theme.space.s8))) {
             HStack(spacing: theme.catalogLayoutMetric("component.library.22.elements.layout.floatingInputCard.buttonBar.horizontalGap2", inheriting: theme.assignedMetric("component.library.22.gap", fallback: theme.space.s6))) {
                 mediaButton
-                if !pickerItems.isEmpty || isModelPinned || isHarnessAgent || !pickerHarnessProviders.isEmpty {
-                    modelSelectorChip
-                }
-                if effectiveAgentId == Agent.defaultId, !isRemoteAgentRun {
-                    OrchestratorModeChip(compact: buttonBarWidth > 0 && buttonBarWidth < 440)
+                // Quiet chips carry their own padding, so a gap between them
+                // would read as twice the one after the + button.
+                HStack(spacing: theme.space.s0) {
+                    if !pickerItems.isEmpty || isModelPinned || isHarnessAgent || !pickerHarnessProviders.isEmpty {
+                        modelSelectorChip
+                    }
+                    if effectiveAgentId == Agent.defaultId, !isRemoteAgentRun {
+                        OrchestratorModeChip(compact: buttonBarWidth > 0 && buttonBarWidth < 440)
+                    }
+                    if showsFolderControl {
+                        folderControl.transition(.opacity)
+                    }
                 }
                 if let encrypted = selectedEncryptedItem {
                     EncryptedComposerChip(upstreamModel: encrypted.encryptedUpstreamModel)
@@ -7230,13 +7178,16 @@ extension FloatingInputCard {
 
     // MARK: - Action Buttons
 
-    private var mediaMenuItems: [InputActionMenuButton.Item] {
-        var items: [InputActionMenuButton.Item] = [
-                // Mode 2 (remote agent run): the turn executes on the host's
-                // machine and no local system prompt or tools are sent, so a
-                // folder picked here would never reach the agent. Keep the row
-                // visible but disabled so the flow fails loudly instead of
-                // silently accepting a folder that is then dropped.
+    private var mediaMenuItems: [ComposerMenuItem] {
+        var items: [ComposerMenuItem] = []
+        // Once a folder is set, its own control beside the model changes it.
+        if !showsFolderControl {
+            // Mode 2 (remote agent run): the turn executes on the host's
+            // machine and no local system prompt or tools are sent, so a
+            // folder picked here would never reach the agent. Keep the row
+            // visible but disabled so the flow fails loudly instead of
+            // silently accepting a folder that is then dropped.
+            items.append(
                 .init(
                     icon: "folder",
                     title: Text("Add folder", bundle: .module),
@@ -7247,11 +7198,12 @@ extension FloatingInputCard {
                             : nil
                 ) {
                     selectFolder()
-                },
-                .init(icon: "paperclip", title: Text("Attach files", bundle: .module)) {
-                    pickAttachment()
-                },
-        ]
+                })
+        }
+        items.append(
+            .init(icon: "paperclip", title: Text("Attach files", bundle: .module)) {
+                pickAttachment()
+            })
         if allowsWorkflowSelection {
             items.append(.init(icon: "point.forward.to.point.capsulepath", title: Text("Add Workflow", bundle: .module)) {
                 showWorkflowPicker = true
@@ -7264,13 +7216,13 @@ extension FloatingInputCard {
     }
 
     private var mediaButton: some View {
-        InputActionMenuButton(
-            icon: "plus",
-            help: "Add to chat",
-            items: mediaMenuItems,
-            footer: nil
-        )
-
+        ComposerActionMenu(accessibilityLabel: L("Add to chat"), sections: [mediaMenuItems]) { _, toggle in
+            Button(action: toggle) { Image(systemName: "plus") }
+                .assignedSettingsIconButtonStyle(size: .small, role: .secondary)
+                .contentShape(Rectangle())
+                .help(Text("Add to chat", bundle: .module))
+                .accessibilityLabel(Text("Add to chat", bundle: .module))
+        }
     }
 
     private func openSlashCommands() {
@@ -9136,54 +9088,48 @@ private struct InputActionButton: View {
     }
 }
 
-/// `SlashCommandTriggerButton`'s circular footprint opening a themed popover
-/// of action rows — the same idiom as the model picker's sort menu
-/// (`ModelPickerView.sortPopoverView` / `SortOptionRow`) — instead of a
-/// native NSMenu, so the dropdown matches the app's visual language.
-private struct InputActionMenuButton: View {
-    struct Item {
-        let icon: String
-        let title: Text
-        /// When non-nil the row is shown dimmed and inert, with a trailing
-        /// info icon whose tooltip explains why the action is unavailable.
-        let disabledReason: Text?
-        let action: () -> Void
-
-        init(
-            icon: String,
-            title: Text,
-            disabledReason: Text? = nil,
-            action: @escaping () -> Void
-        ) {
-            self.icon = icon
-            self.title = title
-            self.disabledReason = disabledReason
-            self.action = action
-        }
-    }
-
+/// One row of a composer menu.
+private struct ComposerMenuItem {
     let icon: String
-    let help: String
-    let items: [Item]
-    /// Optional content shown under a divider after the rows (recent folder
-    /// chips). Receives a closure that closes the menu.
-    var footer: ((@escaping () -> Void) -> AnyView)? = nil
+    let title: Text
+    var help: Text?
+    /// When set, the row is dimmed and inert, with an info icon whose tooltip
+    /// explains why.
+    var disabledReason: Text?
+    let action: () -> Void
 
-    @State private var isHovered = false
-    @State private var showPopover = false
+    init(
+        icon: String, title: Text, help: Text? = nil, disabledReason: Text? = nil, action: @escaping () -> Void
+    ) {
+        self.icon = icon
+        self.title = title
+        self.help = help
+        self.disabledReason = disabledReason
+        self.action = action
+    }
+}
+
+/// A composer control that opens the app's own action menu above it instead of
+/// a native NSMenu. The + button and the working folder share it, so their
+/// rows, icon gutters and dividers are the same.
+private struct ComposerActionMenu<Trigger: View>: View {
+    let accessibilityLabel: String
+    /// Dividers go between the sections that have rows.
+    let sections: [[ComposerMenuItem]]
+    @ViewBuilder let trigger: (_ isOpen: Bool, _ toggle: @escaping () -> Void) -> Trigger
+
     @State private var menuInteraction = ClickMenuInteraction()
     @State private var measuredMenuSize: CGSize = .zero
     @Environment(\.theme) private var theme
 
     var body: some View {
-        menuTrigger
-
+        trigger(menuInteraction.isPresented) { menuInteraction.clickTrigger() }
             // Shared anchored presentation; click/keyboard activation takes focus.
             .anchoredCard(isPresented: $menuInteraction.isPresented,
                           size: measuredMenuSize,
                           alignment: .leading, constrainToWindow: true,
                           takesFocus: menuInteraction.takesFocus, shadowPadding: 18,
-                          shadowPassesThrough: true, accessibilityLabel: help) {
+                          shadowPassesThrough: true, accessibilityLabel: accessibilityLabel) {
                 menuContent
                     .fixedSize(horizontal: true, vertical: true)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -9202,61 +9148,56 @@ private struct InputActionMenuButton: View {
             .onDisappear { menuInteraction.didDismiss() }
     }
 
-    @ViewBuilder private var menuTrigger: some View {
-        Button {
-            menuInteraction.clickTrigger()
-        } label: { Image(systemName: icon) }
-            .assignedSettingsIconButtonStyle(size: .small, role: .secondary)
-            .contentShape(Rectangle())
-            .help(help).accessibilityLabel(help)
-    }
-
-    @ViewBuilder private var menuContent: some View {
-        ChatContextMenu { menuRows }
-            .environment(\.theme, theme)
-    }
-
-    @ViewBuilder private var menuRows: some View {
-        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-            MenuItemRow(icon: item.icon, title: item.title, disabledReason: item.disabledReason) {
-                closeMenu()
-                item.action()
+    private var menuContent: some View {
+        ChatContextMenu {
+            let filled = sections.filter { !$0.isEmpty }
+            ForEach(Array(filled.enumerated()), id: \.offset) { index, items in
+                if index > 0 { ChatContextMenuDivider() }
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    ComposerMenuRow(item: item) {
+                        menuInteraction.didDismiss()
+                        item.action()
+                    }
+                }
             }
         }
-        if let footer {
-            ChatContextMenuDivider()
-            footer({ closeMenu() })
+        .environment(\.theme, theme)
+    }
+}
+
+private struct ComposerMenuRow: View {
+    let item: ComposerMenuItem
+    let action: () -> Void
+
+    private var isDisabled: Bool { item.disabledReason != nil }
+
+    var body: some View {
+        Button(action: { if !isDisabled { action() } }) {
+            ChatContextMenuLabel(title: item.title, icon: Group {
+                if item.icon == "slash.forward" { Text("/") }
+                else { ComposerGlyph(item.icon) }
+            })
+            if isDisabled { Image(systemName: "info.circle") }
         }
+        .buttonStyle(ChatContextMenuRowStyle())
+        .disabled(isDisabled)
+        .help(item.disabledReason ?? item.help ?? Text(""))
     }
+}
 
-    private func closeMenu() {
-        menuInteraction.didDismiss()
-    }
+/// A symbol centered by its visible ink, so icons with different margins line
+/// up with each other and with the text beside them.
+struct ComposerGlyph: View {
+    static let side: CGFloat = 16
+    let symbol: String
 
-    /// One popover action row, in the model picker's `SortOptionRow` idiom:
-    /// leading icon, 12pt title, hover-highlighted rounded background.
-    private struct MenuItemRow: View {
-        let icon: String
-        let title: Text
-        var disabledReason: Text? = nil
-        let action: () -> Void
-        @Environment(\.theme) private var theme
-        @State private var isHovering = false
-        @State private var showReason = false
+    init(_ symbol: String) { self.symbol = symbol }
 
-        private var isDisabled: Bool { disabledReason != nil }
-
-        var body: some View {
-            Button(action: { if !isDisabled { action() } }) {
-                ChatContextMenuLabel(title: title, icon: Group {
-                    if icon == "slash.forward" { Text("/") }
-                    else { Image(systemName: icon) }
-                })
-                if isDisabled { Image(systemName: "info.circle") }
-            }
-            .buttonStyle(ChatContextMenuRowStyle())
-            .disabled(isDisabled)
-            .help(disabledReason ?? Text(""))
+    var body: some View {
+        if let image = SymbolImageCache.centered(symbol, side: Self.side, pointSize: 12) {
+            Image(nsImage: image).renderingMode(.template)
+        } else {
+            Image(systemName: symbol)
         }
     }
 }

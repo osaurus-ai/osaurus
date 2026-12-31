@@ -445,6 +445,32 @@ struct ChatThreadSmoothnessTests {
         #expect(abs(t.anchor.distanceFromBottom) <= 1)
     }
 
+    /// Dragging the window narrow hides the docked sidebar partway, so the
+    /// thread's frame can dip narrower and jump wider before the run loop
+    /// turns. The commit the dip queued then has nothing to do, and must not
+    /// take the widening with it: the thread would stay narrower than the
+    /// composer until the next resize.
+    @Test func aDipBeforeAWideningStillEndsOnTheFramesWidth() async {
+        let t = Thread(width: 560)
+        defer { t.window.close() }
+        t.addExchanges(3)
+        t.addToolExchange()
+        t.apply()
+        await t.settle()
+        #expect(t.coordinator.committedWidth == 520)
+
+        t.coordinator.lastSwiftUIWidth = CenteredMessageScrollView.contentWidth(in: 760)
+        t.coordinator.swiftUIWidthDidChange()
+        for width in [550, 760] {
+            t.window.setContentSize(NSSize(width: CGFloat(width), height: 400))
+            t.layout()
+        }
+        await t.settle(0.6)
+
+        #expect(t.coordinator.committedWidth == 720)
+        #expect(t.tableView.tableColumns.first!.width == 720)
+    }
+
     @Test func returningToAWidthRestoresItsMeasuredHeights() async {
         let t = Thread(width: 760)
         defer { t.window.close() }
@@ -505,6 +531,32 @@ struct ChatThreadSmoothnessTests {
             "row \(row), noted \(t.tableView.notedRows.map { Array($0) })")
         #expect(close.headerOffsets.allSatisfy { abs($0 - headerAt) <= 0.5 }, "header moved: \(close.headerOffsets)")
         #expect(zip(close.heights, close.heights.dropFirst()).allSatisfy { $1 <= $0 + 0.5 }, "collapse reversed")
+    }
+
+    /// A hover fill reaches past the reading column, so an activity row must
+    /// not cut it there, and must still hide what overflows above and below.
+    @Test func anActivityRowLeavesRoomForItsHoverFillBesideTheColumn() async throws {
+        let t = Thread(height: 600)
+        defer { t.window.close() }
+        t.addExchanges(1)
+        t.addToolExchange()
+        t.apply()
+        await t.settle()
+        let activity = Set(t.activityRows.map(\.0))
+        #expect(!activity.isEmpty)
+        for row in 0 ..< t.tableView.numberOfRows {
+            guard let view = t.tableView.rowView(atRow: row, makeIfNecessary: true) as? MessageRowView else {
+                Issue.record("row \(row) is not a MessageRowView")
+                continue
+            }
+            _ = t.tableView.view(atColumn: 0, row: row, makeIfNecessary: true)
+            guard activity.contains(row) else { continue }
+            #expect(!view.clipsToBounds)
+            let mask = try #require(view.layer?.mask).frame
+            #expect(mask.minX == -ActivityRowMetrics.hoverOutset)
+            #expect(mask.maxX == view.bounds.maxX + ActivityRowMetrics.hoverOutset)
+            #expect(mask.minY == 0 && mask.maxY == view.bounds.maxY)
+        }
     }
 
     @Test func preparingAnOffscreenRowWhoseHeightHoldsNotesNothing() async throws {

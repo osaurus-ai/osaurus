@@ -334,7 +334,7 @@ struct DiagnosticWarningsTests {
             stderr: "cat: /Users/me/Desktop/todo.md: No such file or directory"
         )
         #expect(hint?.contains("`/Users/me/Desktop/todo.md`") == true)
-        #expect(hint?.contains("Folder chip") == true)
+        #expect(hint?.contains("Add folder") == true)
         #expect(hint?.contains("file_read") == false)
     }
 

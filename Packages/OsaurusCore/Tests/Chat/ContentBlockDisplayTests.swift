@@ -310,6 +310,121 @@ struct ContentBlockDisplayTests {
         #expect(rolledSingle.map(\.id) == [single.id, answer.id])
     }
 
+    // MARK: - File writes in the activity row
+
+    private static func diff(
+        _ path: String, added: Int = 1, preview: Bool = false, streaming: Bool = false
+    ) -> FileDiff {
+        let patch = "@@ -0,0 +1,\(added) @@\n" + (0 ..< added).map { "+line \($0)" }.joined(separator: "\n")
+        var diff = FileDiff.fromUnifiedDiff(patch, path: path, isPreview: preview)
+        diff.isStreamingPreview = streaming
+        return diff
+    }
+
+    private static func diffBlock(_ callId: String, turn: UUID, _ diff: FileDiff) -> ContentBlock {
+        ContentBlock.fileDiff(turnId: turn, callId: callId, diff: diff, position: .middle)
+    }
+
+    @Test
+    func foldFileWrites_replacesTheToolRowAndKeepsItsFacts() {
+        let turn = UUID()
+        var write = Self.toolCallItem(id: "w")
+        write.duration = 2
+        let tools = ContentBlock.toolCallGroup(
+            turnId: turn, calls: [Self.toolCallItem(id: "a"), write], position: .middle)
+        let folded = ContentBlock.foldFileWrites([tools, Self.diffBlock("w", turn: turn, Self.diff("site/index.html"))])
+
+        #expect(folded.count == 2)
+        guard case let .toolCallGroup(calls) = folded[0].kind, case let .fileDiff(diff) = folded[1].kind else {
+            Issue.record("expected the other call, then the file row")
+            return
+        }
+        #expect(folded[0].id == tools.id)
+        #expect(calls.map(\.call.id) == ["a"])
+        #expect(diff.duration == 2)
+        #expect(ContentBlock.activityStepCount(of: folded) == 2)
+    }
+
+    @Test
+    func foldFileWrites_keepsTheResultOfAFailedWrite() {
+        let turn = UUID()
+        let tools = ContentBlock.toolCallGroup(turnId: turn, calls: [Self.toolCallItem(id: "w")], position: .middle)
+        let blocks = [tools, Self.diffBlock("w", turn: turn, Self.diff("index.html", preview: true))]
+
+        #expect(ContentBlock.foldFileWrites(blocks) == blocks)
+        #expect(ContentBlock.activityStepCount(of: blocks) == 1, "one write, shown in two rows")
+    }
+
+    @Test
+    func foldFileWrites_replacesThePendingRowWhileContentStreams() {
+        let turn = UUID()
+        let pending = ContentBlock.pendingToolCall(
+            turnId: turn, toolName: "file_write", argPreview: nil, argSize: 40, position: .middle)
+        let streaming = Self.diffBlock("pending-\(turn)", turn: turn, Self.diff("index.html", streaming: true))
+
+        #expect(ContentBlock.foldFileWrites([pending, streaming]).map(\.id) == [streaming.id])
+        #expect(ContentBlock.foldFileWrites([pending]).map(\.id) == [pending.id])
+    }
+
+    @Test
+    func rollupActivity_absorbsFileChangesAndThePendingCall() {
+        let turn = UUID()
+        let thinking = ContentBlock.thinking(
+            turnId: turn, index: 0, text: "plan", isStreaming: false, duration: 1, position: .middle)
+        let pending = ContentBlock.pendingToolCall(
+            turnId: turn, toolName: "web_search", argPreview: nil, argSize: 0, position: .middle)
+        let rolled = ContentBlock.rollupActivityBlocks([
+            thinking, Self.diffBlock("w", turn: turn, Self.diff("index.html")), pending,
+        ])
+
+        #expect(rolled.count == 1)
+        guard case let .activityGroup(children) = rolled.first?.kind else {
+            Issue.record("expected one activity group")
+            return
+        }
+        #expect(ContentBlock.activityStepCount(of: children) == 3)
+        #expect(NativeActivityGroupView.totalDuration(of: children) == 1)
+    }
+
+    @Test
+    func activityFileSummary_namesOneFileAndCountsSeveral() {
+        let turn = UUID()
+        let first = Self.diffBlock("1", turn: turn, Self.diff("site/index.html", added: 3))
+        let again = Self.diffBlock("2", turn: turn, Self.diff("site/index.html", added: 2))
+        let other = Self.diffBlock("3", turn: turn, Self.diff("site/style.css", added: 4))
+        let failed = Self.diffBlock("4", turn: turn, Self.diff("site/app.js", added: 9, preview: true))
+
+        let one = ContentBlock.activityFileSummary(of: [first, again, failed])
+        #expect(one == .init(fileName: "index.html", fileCount: 1, added: 5, removed: 0))
+        let two = ContentBlock.activityFileSummary(of: [first, again, other])
+        #expect(two == .init(fileName: nil, fileCount: 2, added: 9, removed: 0))
+        #expect(ContentBlock.activityFileSummary(of: [failed]) == nil)
+    }
+
+    @Test
+    func liveActivityTitle_followsTheLastRunningStep() {
+        let turn = UUID()
+        let done = ContentBlock.thinking(
+            turnId: turn, index: 0, text: "plan", isStreaming: false, duration: 1, position: .middle)
+        let writing = Self.diffBlock("w", turn: turn, Self.diff("site/index.html", streaming: true))
+
+        #expect(ContentBlock.liveActivityTitle(of: [done], isStreaming: true) == nil)
+        #expect(
+            ContentBlock.liveActivityTitle(of: [done, writing], isStreaming: true)
+                == L("Writing \("index.html")"))
+        // A saved chat can hold a call that never resolved; it isn't running.
+        let unresolved = ContentBlock.toolCallGroup(
+            turnId: turn,
+            calls: [
+                ToolCallItem(
+                    call: ToolCall(
+                        id: "u", type: "function", function: ToolCallFunction(name: "web_search", arguments: "{}")),
+                    result: nil)
+            ], position: .middle)
+        #expect(ContentBlock.liveActivityTitle(of: [unresolved], isStreaming: false) == nil)
+        #expect(ContentBlock.liveActivityTitle(of: [unresolved], isStreaming: true) != nil)
+    }
+
     private static func toolCallItem(id: String) -> ToolCallItem {
         ToolCallItem(
             call: ToolCall(

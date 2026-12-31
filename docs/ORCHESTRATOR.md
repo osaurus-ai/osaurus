@@ -13,7 +13,7 @@ An optional beta, off by default, lets the Orchestrator do the work itself in on
 
 It does no hands-on work itself: no file reading or writing, no shell, no sandbox, no web search, no browser or computer use, no media tools, and no Apple app tools. Those belong to custom agents and the built-in helpers.
 
-**Filesystem work.** Pick a folder with the Folder chip on an Orchestrator chat, or in Settings… (⌘,) → Agents → Orchestrator → Working Folder. The Orchestrator never reads or writes it and has no `prompt_working_folder` tool. The folder is what delegated agents inherit: an agent with no working folder of its own works inside it (read and write), so "write the report into the folder" works out of the box. For direct filesystem work:
+**Filesystem work.** Pick a folder with **+** → **Add folder** on an Orchestrator chat, or in Settings… (⌘,) → Agents → Orchestrator → Working Folder. The Orchestrator never reads or writes it and has no `prompt_working_folder` tool. The folder is what delegated agents inherit: an agent with no working folder of its own works inside it (read and write), so "write the report into the folder" works out of the box. For direct filesystem work:
 
 1. Create a custom agent (or select one you already have) from the agent picker.
 2. Pick the working folder on that agent's chat composer, or let it inherit the Orchestrator's folder.

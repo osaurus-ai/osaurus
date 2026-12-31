@@ -204,7 +204,7 @@ struct PromptWorkingFolderToolTests {
         let json = try decode(result)
         #expect(json["kind"] as? String == "unavailable")
         #expect(json["retryable"] as? Bool == false)
-        #expect((json["message"] as? String)?.contains("Folder chip") == true)
+        #expect((json["message"] as? String)?.contains("Add folder") == true)
     }
 
     @Test("external, unattended and delegated executions refuse before any picker")
@@ -330,7 +330,7 @@ struct PromptWorkingFolderToolTests {
             // The chat loop ends the run on `user_denied` and shows this text
             // to the user, so it must read as a status line, not a model steer.
             #expect((json["message"] as? String)?.contains("no working folder was attached") == true)
-            #expect((json["message"] as? String)?.contains("Folder chip") == true)
+            #expect((json["message"] as? String)?.contains("Add folder") == true)
             #expect((json["message"] as? String)?.contains("Do not call") == false)
             #expect(!session.folderState.hasActiveFolder)
             #expect(AgentManager.shared.workingFolder(for: agent.id) == nil)
@@ -366,7 +366,7 @@ struct PromptWorkingFolderToolTests {
     func steersNameTheTool() {
         let envelope = FolderToolHelpers.noActiveFolderEnvelope(tool: "file_write")
         #expect(envelope.contains("prompt_working_folder"))
-        #expect(envelope.contains("Folder chip"))
+        #expect(envelope.contains("Add folder"))
 
         let exposed = AgentToolLoop.announcedToolCallNotice(
             recovery: .init(
@@ -375,12 +375,12 @@ struct PromptWorkingFolderToolTests {
             )
         )
         #expect(exposed.contains("Call prompt_working_folder now"))
-        #expect(!exposed.contains("Folder chip"))
+        #expect(!exposed.contains("Add folder"))
 
         let notExposed = AgentToolLoop.announcedToolCallNotice(
             recovery: .init(exposed: ["share_artifact"], workspaceBlocked: ["file_write"])
         )
-        #expect(notExposed.contains("attach a folder via the Folder chip"))
+        #expect(notExposed.contains("attach a folder with Add folder in the chat input's + menu"))
         #expect(!notExposed.contains("Call prompt_working_folder now"))
     }
 }

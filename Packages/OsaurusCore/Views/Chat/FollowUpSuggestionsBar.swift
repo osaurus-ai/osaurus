@@ -3,12 +3,13 @@
 //  osaurus
 //
 //  Renders AI-suggested follow-up questions for the most recent completed
-//  turn as one card of clickable rows below the assistant message. Tapping a
+//  turn as quiet clickable rows below the assistant message, on the same
+//  icon and text columns as activity rows. Tapping a
 //  row inserts the suggestion for review in the composer. Purely presentational:
 //  the parent owns generation and insertion. Renders nothing when there are no
 //  suggestions, so callers can mount it unconditionally.
 //
-//  Appearance is animated: the header, then the card, fade in and rise
+//  Appearance is animated: the header, then the rows, fade in and rise
 //  slightly, so the section arrives gently rather than popping in. The animation uses `opacity`/`offset` only (render-time transforms), so
 //  it never changes the row's measured height and can't fight the table's
 //  height cache.
@@ -61,7 +62,6 @@ struct FollowUpSuggestionsBar: View {
     @Environment(\.theme) private var environmentTheme
     private var theme: any ThemeProtocol { environmentTheme.catalogFamily(40) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.displayScale) private var displayScale
     @State private var hoveredIndex: Int? = nil
     /// Drives the entrance animation. Starts already-revealed when `animate`
     /// is false so a replayed cell renders in its final state immediately.
@@ -78,32 +78,39 @@ struct FollowUpSuggestionsBar: View {
         _appeared = State(initialValue: !animate)
     }
 
-    /// Delay between the header's reveal and the card's.
+    /// Delay between the header's reveal and the rows'.
     private let perRowStagger: Double = 0.06
 
-    /// Inset of a row's text inside the card; the header lines up with it.
-    private var rowInset: CGFloat { theme.space.s12 }
-    private var cardRadius: CGFloat {
+    private var radius: CGFloat {
         theme.assignedMetric(NativeComponentInspectionStyle.key(40, "radius"), fallback: theme.radius.medium)
     }
-    private var hairline: CGFloat { NativeComponentInspectionStyle.metric(40, "borderWidth", 1 / max(displayScale, 1), theme) }
+    /// The library's surface and border are its default for every notice; only
+    /// ones a theme chose turn the rows into a card.
+    private var cardFill: Color {
+        let key = NativeComponentInspectionStyle.key(40, "background")
+        return theme.isCustomized(key, stock: "color.surface.raised")
+            ? theme.assignedColor(key, fallback: .clear) : .clear
+    }
+    private var cardBorder: CGFloat {
+        theme.customizedMetric(NativeComponentInspectionStyle.key(40, "borderWidth"), stock: "stroke.default", fallback: 0)
+    }
+    private func inset(_ field: String, _ fallback: CGFloat) -> CGFloat {
+        theme.catalogLayoutMetric(
+            "component.library.40.elements.layout.followUpSuggestionsBar." + field,
+            inheriting: theme.customizedMetric(
+                NativeComponentInspectionStyle.key(40, "padding"), stock: "space.12", fallback: fallback))
+    }
 
     var body: some View {
         if suggestions.isEmpty {
             EmptyView()
         } else {
-            VStack(alignment: .leading, spacing: theme.space.s8) {
+            VStack(alignment: .leading, spacing: theme.space.s4) {
                 header
-                    .padding(.leading, rowInset)
                     .modifier(RevealModifier(appeared: appeared, animation: reveal(index: 0)))
 
-                // One card: the rows share its surface and are told apart by
-                // hairlines, so a list of questions reads as one choice.
                 VStack(alignment: .leading, spacing: theme.space.s0) {
                     ForEach(Array(suggestions.enumerated()), id: \.offset) { index, suggestion in
-                        if index > 0 {
-                            rowDivider
-                        }
                         suggestionRow(index: index, suggestion: suggestion)
                     }
                 }
@@ -118,19 +125,23 @@ struct FollowUpSuggestionsBar: View {
                         let editor = target.editor.textView, let window = editor.window else { return .ignored }
                     return window.makeFirstResponder(editor) ? .handled : .ignored
                 }
-                .background(theme.assignedColor(NativeComponentInspectionStyle.key(40, "background"), fallback: .clear))
-                .clipShape(RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
-                        .strokeBorder(theme.border.subtle, lineWidth: hairline)
-                )
-                // The card arrives just after the header.
+                .background(cardFill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay {
+                    if cardBorder > 0 {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .strokeBorder(theme.border.subtle, lineWidth: cardBorder)
+                    }
+                }
+                // The hover fill reaches past the column, so the glyphs sit on
+                // its edge like those of activity rows.
+                .padding(.horizontal, -ActivityRowMetrics.hoverOutset)
+                // The rows arrive just after the header.
                 .modifier(RevealModifier(appeared: appeared, animation: reveal(index: 1)))
             }
             // No horizontal padding: the hosting cell already insets this view
             // by 16pt (matching the assistant markdown's leading/trailing), so
-            // the card lines up flush with the message text above.
-            .padding(.vertical, theme.catalogLayoutMetric("component.library.40.elements.layout.followUpSuggestionsBar.body.paddingY", inheriting: NativeComponentInspectionStyle.metric(40, "padding", theme.space.s8, theme))).catalogLayoutTarget("component.library.40.elements.layout.followUpSuggestionsBar.body.paddingY")
+            // the rows line up flush with the message text above.
+            .padding(.vertical, inset("body.paddingY", theme.space.s8)).catalogLayoutTarget("component.library.40.elements.layout.followUpSuggestionsBar.body.paddingY")
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             // Reveal cascade starts as soon as the section mounts. `reveal`
@@ -140,25 +151,11 @@ struct FollowUpSuggestionsBar: View {
         }
     }
 
-    /// Exactly one device pixel: a fixed 0.5pt line straddles two pixels on
-    /// 1x displays (or at fractional row offsets) and renders at half
-    /// strength, so some rows looked muted.
-    private var rowDivider: some View {
-        theme.border.subtle
-            .frame(height: hairline)
-    }
-
     private var header: some View {
-        HStack(spacing: theme.space.s6) {
-            Image(systemName: "text.append")
-                .glyphSize(.footnote, weight: .semibold)
-                .foregroundStyle(theme.text.tertiary)
-            Text("Follow up", bundle: .module)
-                .componentInspectionText(40, role: .label, fallback: .label, weight: 600, theme: theme)
-                .foregroundStyle(theme.text.secondary)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        Text("Follow up", bundle: .module)
+            .componentInspectionText(40, role: .caption, fallback: .caption, theme: theme)
+            .foregroundStyle(theme.text.tertiary)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func suggestionRow(index: Int, suggestion: String) -> some View {
@@ -166,23 +163,30 @@ struct FollowUpSuggestionsBar: View {
         return Button {
             onSelect(suggestion)
         } label: {
-            HStack(spacing: theme.catalogLayoutMetric("component.library.40.elements.layout.followUpSuggestionsBar.suggestionRow.horizontalGap", inheriting: NativeComponentInspectionStyle.metric(40, "gap", theme.space.s8, theme))) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.catalogLayoutMetric(
+                "component.library.40.elements.layout.followUpSuggestionsBar.suggestionRow.horizontalGap",
+                inheriting: theme.customizedMetric(
+                    NativeComponentInspectionStyle.key(40, "gap"), stock: "space.8", fallback: theme.space.s8))
+            ) {
+                Image(systemName: "text.append")
+                    .accessibilityHidden(true)
+                    .glyphSize(.footnote, weight: .medium)
+                    .foregroundStyle(isHovered ? theme.text.secondary : theme.text.tertiary)
+                    .frame(width: ActivityRowMetrics.iconColumn)
                 Text(suggestion)
                     .componentInspectionText(40, role: .body, fallback: .bodySmall, theme: theme)
-                    .foregroundStyle(theme.text.primary)
+                    .foregroundStyle(isHovered ? theme.text.primary : theme.text.secondary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "text.append")
-                    .accessibilityHidden(true)
-                    .glyphSize(.footnote, weight: .semibold)
-                    .foregroundStyle(isHovered ? theme.text.primary : theme.text.tertiary)
-                    .offset(x: isHovered ? 2 : 0)
             }.catalogLayoutTarget("component.library.40.elements.layout.followUpSuggestionsBar.suggestionRow.horizontalGap")
-            .padding(.horizontal, rowInset)
-            .padding(.vertical, theme.catalogLayoutMetric("component.library.40.elements.layout.followUpSuggestionsBar.suggestionRow.paddingY", inheriting: NativeComponentInspectionStyle.metric(40, "padding", theme.space.s10, theme))).catalogLayoutTarget("component.library.40.elements.layout.followUpSuggestionsBar.suggestionRow.paddingY")
-            .frame(minHeight: NativeComponentInspectionStyle.metric(40, "height", 0, theme))
-            .background(isHovered ? theme.surface.hover : .clear)
+            .padding(.horizontal, ActivityRowMetrics.hoverOutset)
+            .padding(.vertical, inset("suggestionRow.paddingY", theme.space.s4)).catalogLayoutTarget("component.library.40.elements.layout.followUpSuggestionsBar.suggestionRow.paddingY")
+            .frame(minHeight: theme.customizedMetric(
+                NativeComponentInspectionStyle.key(40, "height"), stock: "size.control.defaultHeight",
+                fallback: theme.controlSize.compactHeight))
+            .background(
+                isHovered ? theme.surface.hover : .clear, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -213,8 +217,8 @@ struct FollowUpSuggestionsBar: View {
     }
 }
 
-/// Fade + slight upward slide keyed on `appeared`. Extracted so the header,
-/// dividers, and rows share one entrance treatment. Uses render-time
+/// Fade + slight upward slide keyed on `appeared`. Extracted so the header
+/// and rows share one entrance treatment. Uses render-time
 /// transforms only, so it never perturbs the hosting cell's measured height.
 private struct RevealModifier: ViewModifier {
     let appeared: Bool

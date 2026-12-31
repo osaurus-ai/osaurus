@@ -44,6 +44,15 @@ enum AgentContentSurfaceAssignments {
         for entry in entries where result[entry.key] == nil { result[entry.key] = entry.token }
         return result
     }
+    /// The fill of an activity row's surface, or nil when the theme keeps the
+    /// stock canvas role: those rows sit directly on the chat background, which
+    /// may be translucent, so painting the canvas would show as a box.
+    static func rowFill(_ family: Int, _ part: String, _ theme: any ThemeProtocol,
+                        state: String = "background") -> NSColor? {
+        let key = Self.key(family, part, state)
+        guard theme.isCustomized(key, stock: "color.surface.canvas") else { return nil }
+        return NSColor(theme.assignedColor(key, fallback: theme.surface.canvas))
+    }
     static func color(_ family: Int, _ part: String, _ theme: any ThemeProtocol,
                       state: String = "background") -> Color {
         theme.assignedColor(key(family, part, state), fallback: theme.surface.canvas)

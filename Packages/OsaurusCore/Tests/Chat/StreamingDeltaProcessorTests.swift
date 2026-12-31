@@ -11,50 +11,60 @@ import Testing
 @Suite("Streaming delta processor", .serialized)
 @MainActor
 struct StreamingDeltaProcessorTests {
-    @Test("concurrent completion paths both finish after the same paced tail")
-    func concurrentFinalizersDoNotLoseAWaiter() async {
+    @Test("finalize hands over everything received at once, for every caller")
+    func finalizeDeliversWithoutWaitingForTheReveal() async {
+        let restore = Self.setSmoothStreaming(true)
+        defer { restore() }
+
+        let text = String(repeating: "The photo shows a city. ", count: 200)
+        let turn = ChatTurn(role: .assistant, content: "")
+        let processor = StreamingDeltaProcessor(turn: turn)
+        processor.receiveDelta("Opening. ")
+        processor.receiveDelta(text)
+        // The engine-completion relay and the stream consumer both finalize.
+        async let first: Void = processor.finalize()
+        async let second: Void = processor.finalize()
+        _ = await (first, second)
+        #expect(turn.content == "Opening. " + text)
+        #expect(processor.deliveryTimer == nil)
+    }
+
+    @Test("the first token shows at once and later ones share a steady beat")
+    func deliveryKeepsASteadyBeat() async {
+        let restore = Self.setSmoothStreaming(true)
+        defer { restore() }
+
+        for reasoning in [false, true] {
+            let turn = ChatTurn(role: .assistant, content: "")
+            var syncs = 0
+            let processor = StreamingDeltaProcessor(turn: turn) { syncs += 1 }
+            let send: (String) -> Void = { reasoning ? processor.receiveReasoning($0) : processor.receiveDelta($0) }
+            send("First ")
+            #expect(syncs == 1, "time to first token must not wait for a beat")
+            for n in 0 ..< 50 { send("word\(n) ") }
+            #expect(syncs == 1, "a burst waits for the next beat")
+            try? await Task.sleep(for: .seconds(StreamingDeltaProcessor.deliveryInterval))
+            processor.deliveryTimer?.fire()
+            #expect(syncs == 2, "and lands as one update")
+            let received = reasoning ? turn.thinking : turn.content
+            #expect(received.hasSuffix("word49 "))
+            processor.deliveryTimer?.fire()
+            #expect(processor.deliveryTimer == nil, "a stalled stream leaves no timer running")
+            await processor.finalize()
+        }
+    }
+
+    private static func setSmoothStreaming(_ enabled: Bool) -> () -> Void {
         let key = "chatSmoothStreamingEnabled"
         let previous = UserDefaults.standard.object(forKey: key)
-        UserDefaults.standard.set(true, forKey: key)
-        defer {
+        UserDefaults.standard.set(enabled, forKey: key)
+        return {
             if let previous { UserDefaults.standard.set(previous, forKey: key) }
             else { UserDefaults.standard.removeObject(forKey: key) }
         }
-
-        let text = String(repeating: "The photo shows a city. ", count: 20)
-        let turn = ChatTurn(role: .assistant, content: "")
-        let processor = StreamingDeltaProcessor(turn: turn)
-        processor.receiveDelta(text)
-        var started = 0
-        var completed = 0
-        let first = Task { @MainActor in
-            started += 1
-            await processor.finalize()
-            completed += 1
-        }
-        let second = Task { @MainActor in
-            started += 1
-            await processor.finalize()
-            completed += 1
-        }
-        // Tasks enter finalize on the main actor and suspend on its tail.
-        // Fire the actual production timer so this also works in a test
-        // runner whose main run loop does not pump scheduled timers.
-        let deadline = Date().addingTimeInterval(3)
-        while started < 2, Date() < deadline { await Task.yield() }
-        #expect(started == 2)
-        while completed < 2, Date() < deadline {
-            processor.pacingTimer?.fire()
-            await Task.yield()
-        }
-        #expect(completed == 2, "relay and consumer must both resume")
-        #expect(turn.content == text)
-        #expect(processor.pacingTimer == nil)
-        first.cancel()
-        second.cancel()
     }
 
-    @Test("requested repetitions survive both pacing modes and chunk boundaries")
+    @Test("requested repetitions survive both delivery modes and chunk boundaries")
     func repeatedDataIsDeliveredWithoutIntervention() async {
         let key = "chatSmoothStreamingEnabled"
         let previous = UserDefaults.standard.object(forKey: key)
@@ -83,85 +93,31 @@ struct StreamingDeltaProcessorTests {
                     } else {
                         processor.receiveDelta(text)
                     }
-                    var completed = false
-                    let finalizer = Task { @MainActor in
-                        await processor.finalize()
-                        completed = true
-                    }
-                    let deadline = Date().addingTimeInterval(3)
-                    while !completed, Date() < deadline {
-                        processor.pacingTimer?.fire()
-                        await Task.yield()
-                    }
-                    #expect(completed)
+                    await processor.finalize()
                     #expect(turn.content == text, "preserve every repeated line and fence")
                     #expect(turn.thinking == reasoning, "keep reasoning on its own channel")
-                    #expect(processor.pacingTimer == nil)
-                    finalizer.cancel()
+                    #expect(processor.deliveryTimer == nil)
                 }
             }
         }
     }
 
-    @Test("reset releases a finalizer waiting on the previous turn")
-    func resetReleasesPreviousTurnFinalizer() async {
-        let key = "chatSmoothStreamingEnabled"
-        let previous = UserDefaults.standard.object(forKey: key)
-        UserDefaults.standard.set(true, forKey: key)
-        defer {
-            if let previous { UserDefaults.standard.set(previous, forKey: key) }
-            else { UserDefaults.standard.removeObject(forKey: key) }
-        }
-        let oldTurn = ChatTurn(role: .assistant, content: "")
-        let processor = StreamingDeltaProcessor(turn: oldTurn)
+    @Test("reset leaves the next turn untouched by text the last one had pending")
+    func resetDropsPendingText() async {
+        let restore = Self.setSmoothStreaming(true)
+        defer { restore() }
+        let processor = StreamingDeltaProcessor(turn: ChatTurn(role: .assistant, content: ""))
+        processor.receiveDelta("first ")
         processor.receiveDelta(String(repeating: "tail ", count: 200))
-        var started = false
-        var completed = false
-        let finalizer = Task { @MainActor in
-            started = true
-            await processor.finalize()
-            completed = true
-        }
-        let deadline = Date().addingTimeInterval(3)
-        while !started, Date() < deadline { await Task.yield() }
-        #expect(started)
         let nextTurn = ChatTurn(role: .assistant, content: "")
         processor.reset(turn: nextTurn)
-        while !completed, Date() < deadline { await Task.yield() }
-        #expect(completed)
-        #expect(nextTurn.contentIsEmpty)
-        #expect(processor.pacingTimer == nil)
-        finalizer.cancel()
-    }
-
-    @Test("smooth finalize drains a small final tail without waiting for another timer tick")
-    func smoothFinalizeDrainsSmallTail() async {
-        let key = "chatSmoothStreamingEnabled"
-        let previous = UserDefaults.standard.object(forKey: key)
-        UserDefaults.standard.set(true, forKey: key)
-        defer {
-            if let previous {
-                UserDefaults.standard.set(previous, forKey: key)
-            } else {
-                UserDefaults.standard.removeObject(forKey: key)
-            }
-        }
-
-        let turn = ChatTurn(role: .assistant, content: "")
-        var syncCount = 0
-        let processor = StreamingDeltaProcessor(turn: turn) {
-            syncCount += 1
-        }
-
-        processor.receiveDelta("Finished.")
+        #expect(processor.deliveryTimer == nil)
         await processor.finalize()
-
-        #expect(turn.content == "Finished.")
-        #expect(syncCount >= 1)
+        #expect(nextTurn.contentIsEmpty)
     }
 
-    @Test("deallocating mid-stream invalidates the live pacing timer")
-    func deallocMidStreamInvalidatesPacingTimer() async {
+    @Test("deallocating mid-stream invalidates the live delivery timer")
+    func deallocMidStreamInvalidatesDeliveryTimer() async {
         let key = "chatSmoothStreamingEnabled"
         let previous = UserDefaults.standard.object(forKey: key)
         UserDefaults.standard.set(true, forKey: key)
@@ -177,16 +133,15 @@ struct StreamingDeltaProcessorTests {
         var processor: StreamingDeltaProcessor? = StreamingDeltaProcessor(turn: turn)
         weak var weakProcessor = processor
 
-        // A pending buffer starts the 16ms repeating pacing timer.
+        // A pending buffer starts the repeating delivery timer.
         processor?.receiveDelta(String(repeating: "x", count: 500))
-        let timer = processor?.pacingTimer
+        let timer = processor?.deliveryTimer
         #expect(timer?.isValid == true)
 
         // Simulate the chat window/session going away mid-stream: the
-        // processor deallocates while the pacing timer is still scheduled
-        // and its buffer is non-empty. The run loop keeps the Timer object
+        // processor deallocates while the delivery timer is still scheduled. The run loop keeps the Timer object
         // alive, so without a deinit invalidation it would tick forever,
-        // spawning a no-op task every 16ms for the rest of the process.
+        // doing nothing for the rest of the process.
         processor = nil
         await Task.yield()
 

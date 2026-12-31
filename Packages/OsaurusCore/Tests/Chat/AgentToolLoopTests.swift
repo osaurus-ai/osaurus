@@ -3799,7 +3799,7 @@ struct CompactionWatermarkIdentityTests {
         #expect(text.contains("call right now in this chat are: search_and_extract, share_artifact, web_search."))
         #expect(text.contains("not loaded yet; call capabilities with ids [\"tool/<name>\"] first, then emit the call: get_current_time."))
         #expect(text.contains("file_read, file_write need a workspace attached to THIS chat and there is none"))
-        #expect(text.contains("attach a folder via the Folder chip"))
+        #expect(text.contains("attach a folder with Add folder in the chat input's + menu"))
         #expect(text.contains("(share_artifact can carry it)."))
         #expect(!text.contains("get_current_time need a workspace"))
 
