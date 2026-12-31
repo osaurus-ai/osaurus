@@ -14527,7 +14527,7 @@ extension ChatView {
             // the concatenated copy.
             if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
                 event.charactersIgnoringModifiers?.lowercased() == "c",
-                ChatCrossSelection.shared.copyIfActive(window: event.window)
+                ChatCrossSelection.shared.copyForKeyCommand(window: event.window)
             {
                 return nil
             }
