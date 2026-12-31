@@ -103,4 +103,61 @@ struct DecisionModelDownloadCatalogTests {
             id: "publisher/chat", pipelineTag: "text-generation", tags: ["qwen3_5"]
         ))
     }
+
+    @Test func upstreamD3NemotronAndClefBundlesAreDownloadableDecisionModelsNotChat() {
+        // D3.1-nano (upstream HF layout)
+        let d3Upstream = ["config.json", "tokenizer.json", "model.safetensors", "decision_config.json", "readout.safetensors"]
+        #expect(ModelManager.isDecisionCatalogEligible(
+            id: "vllm-sr/d3.1-nano", pipelineTag: "zero-shot-classification",
+            tags: ["transformers", "safetensors", "qwen3_5", "decision-model"], files: d3Upstream
+        ))
+        #expect(!ModelManager.isChatCatalogEligible(
+            id: "vllm-sr/d3.1-nano", pipelineTag: "zero-shot-classification",
+            tags: ["transformers", "decision-model"]
+        ))
+
+        // NVIDIA Nemotron 3.5 Decision 8B
+        let nemotronFiles = ["config.json", "tokenizer.json", "model-00001-of-00004.safetensors", "decision.json", "decision_template.jinja"]
+        #expect(ModelManager.isDecisionCatalogEligible(
+            id: "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16", pipelineTag: "feature-extraction",
+            tags: ["transformers", "ministral3", "decision-model"], files: nemotronFiles
+        ))
+        #expect(!ModelManager.isChatCatalogEligible(
+            id: "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16", pipelineTag: "feature-extraction",
+            tags: ["transformers", "decision-model"]
+        ))
+
+        // Cloudflare Clef (Qwen3.8-27B) & Clef 2 (Qwen4-35B-A3B with tiktoken.model)
+        let clefFiles = ["config.json", "tokenizer.json", "model-00001-of-00012.safetensors", "joint_head_config.json", "joint_head.safetensors"]
+        #expect(ModelManager.isDecisionCatalogEligible(
+            id: "Cloudflare/clef", pipelineTag: "image-text-to-text",
+            tags: ["transformers", "qwen3_5", "decision-model"], files: clefFiles
+        ))
+        // Clef carries image-text-to-text pipeline_tag but must NEVER enter the chat catalog.
+        #expect(!ModelManager.isChatCatalogEligible(
+            id: "Cloudflare/clef", pipelineTag: "image-text-to-text",
+            tags: ["transformers", "qwen3_5", "decision-model"]
+        ))
+
+        let clef2Files = ["config.json", "tiktoken.model", "tokenizer_config.json", "model-00001-of-00033.safetensors", "joint_head_config.json", "joint_head.safetensors"]
+        #expect(ModelManager.isDecisionCatalogEligible(
+            id: "Cloudflare/clef-2", pipelineTag: "image-text-to-text",
+            tags: ["transformers", "qwen4_moe", "decision-model"], files: clef2Files
+        ))
+        #expect(!ModelManager.isChatCatalogEligible(
+            id: "Cloudflare/clef-2", pipelineTag: "image-text-to-text",
+            tags: ["transformers", "qwen4_moe", "decision-model"]
+        ))
+    }
+
+    @Test func tikTokenBundlePassesExternalBundleDiagnostic() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clef2-diag-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data("{}".utf8).write(to: dir.appendingPathComponent("config.json"))
+        try Data("YQ== 0\n".utf8).write(to: dir.appendingPathComponent("tiktoken.model"))
+        try Data().write(to: dir.appendingPathComponent("model-00001-of-00001.safetensors"))
+        let diag = ExternalModelLocator.bundleDiagnostic(at: dir, root: dir, enforceSymlinkContainment: false)
+        #expect(diag.isValid)
+    }
 }
