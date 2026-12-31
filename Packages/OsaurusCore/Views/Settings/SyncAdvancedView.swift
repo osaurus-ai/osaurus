@@ -423,13 +423,12 @@ struct SyncAdvancedView: View {
         guard SyncAccountActions.confirm(L("Use your Osaurus recovery phrase for sync?"), message, action: L("Use Phrase"))
         else { return }
         SyncAccountActions.asOwner(L("change your sync recovery phrase")) {
-            do {
-                try SyncAccountActions.useWalletPhrase(model: model)
-                phrase = nil
-                isRestoring = false
-            } catch {
-                actionError = error.syncUserMessage
-            }
+            SyncAccountActions.useWalletPhrase(
+                model: model,
+                onDone: {
+                    phrase = nil
+                    isRestoring = false
+                }, onError: { actionError = $0 })
         }
     }
 

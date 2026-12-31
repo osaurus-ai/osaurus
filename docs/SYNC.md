@@ -406,6 +406,13 @@ account"):
   devices (`sync.notRegrantedDismissed`). The core gives neither the new role nor a way to raise
   it, so the answer is to remove the device and add it again after reinstalling Osaurus on it.
 
+### The recovery phrase, asked again
+
+`SyncOldPhrase` handles the phrase for chats the core set aside (`lockedDatabases()`) when their key was lost. An Osaurus
+wallet's phrase is taken for the account it made. When the phrase turns out to be the root of a version 2 account
+(`startOverFromPhrase`), nothing is changed: a question says what it opens and what that costs, and only then does
+`openOldChats` run. A Mac that was signed out is `SyncWayBack`'s (below).
+
 ### This Mac removed
 
 When another device removes this Mac, the core delivers `selfRevoked`, stops syncing and keeps
@@ -927,6 +934,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncServedChatsTests` | The `servedBy` tag and promotion, authors, which owner turns are delivered, delivery once across a restart and approvals answered from another device over loopback, mirrors on the other device. |
 | `SyncHostPathsTests` | No Mac path in any synced byte for shared files, `/screenshot` captures, share and image tool results and generated image links; this Mac reads its turns back with their paths and re-saves without writing; artifacts still open without the local record; an old turn's paths leave its current copy on the next save; streams hold back partial paths. |
 | `SyncRemoveDeviceTests` | Remove Device by account version, the admin's added-devices list, and a removed device keeping its chats. |
+| `SyncOldPhraseTests` | Chats set aside opened again with the phrase, on version 1 and, only when asked, on version 2; the wallet's phrase taken for the account it made. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
 | `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code and both roles, this Mac reopening after an admin removed it. |
 

@@ -353,6 +353,12 @@ final class SyncService: @unchecked Sendable {
         try await replaceIdentity { try await $0.startOver() }
     }
 
+    /// Opens the old chats of the version 2 account whose recovery phrase this is, and moves this Mac to a new identity
+    /// in no account with them. Opens a fresh core afterwards.
+    func openOldChats(phrase: String) async throws {
+        try await replaceIdentity { try await $0.startOverFromPhrase(phrase: phrase) }
+    }
+
     private func replaceIdentity(_ leave: @escaping @Sendable (SyncCore) async throws -> Void) async throws {
         try await Task.detached(priority: .userInitiated) { [self] in
             try openLock.withLock { try replaceIdentityLocked(leave) }

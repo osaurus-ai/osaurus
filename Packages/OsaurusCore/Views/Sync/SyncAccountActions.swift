@@ -194,11 +194,44 @@ enum SyncAccountActions {
         asOwner(wasRemoved ? L("bring this Mac back into your sync account") : L("move this Mac to another sync account")) {
             do {
                 let result = try model.recover(phrase: phrase)
-                if wasRemoved { announce(result, knowsOtherDevices: model.otherDeviceCount > 0) }
+                if result == .opensOldChats {
+                    return openOldChats(onDone: onDone, onError: onError) { phrase }
+                }
+                if wasRemoved || result == .stillRemoved {
+                    announce(result, knowsOtherDevices: model.otherDeviceCount > 0)
+                }
                 onDone()
             } catch {
                 onError(error.syncUserMessage)
             }
+        }
+    }
+
+    /// Says what the phrase of a version 2 account can't do and what opening its old chats costs.
+    private static func agreesToOldChats() -> Bool {
+        confirm(
+            L("Open the Old Chats?"),
+            SyncOldPhrase.warning(inAccount: SyncStatusModel.shared.otherDeviceCount > 0),
+            action: L("Open the Old Chats"))
+    }
+
+    private static func openOldChats(
+        onDone: @escaping @MainActor () -> Void, onError: @escaping @MainActor (String) -> Void,
+        phrase: () throws -> String
+    ) {
+        guard agreesToOldChats() else { return }
+        do {
+            let phrase = try phrase()
+            Task { @MainActor in
+                do {
+                    try await SyncAccountModel.shared.openOldChats(phrase: phrase)
+                    onDone()
+                } catch {
+                    onError(error.syncUserMessage)
+                }
+            }
+        } catch {
+            onError(error.syncUserMessage)
         }
     }
 
@@ -211,14 +244,27 @@ enum SyncAccountActions {
             ToastManager.shared.warning(
                 L("Your Account Removed This Mac"),
                 message: L("The phrase can't bring it back. Its chats are still here to read."))
+        case .opensOldChats:
+            // The user is asked first, in a window of its own.
+            break
         }
     }
 
     /// Sync takes the Osaurus recovery phrase: no confirmation, for a notice
     /// that already asked.
-    static func useWalletPhrase(model: SyncStatusModel) throws {
-        try SyncWalletLink.useWalletPhrase()
-        model.refresh()
+    static func useWalletPhrase(
+        model: SyncStatusModel, onDone: @escaping @MainActor () -> Void,
+        onError: @escaping @MainActor (String) -> Void
+    ) {
+        do {
+            try SyncWalletLink.useWalletPhrase()
+            model.refresh()
+            onDone()
+        } catch let error as SyncError where error.code == SyncErrorCode.startOverFromPhrase {
+            openOldChats(onDone: onDone, onError: onError) { try SyncWalletLink.rootPhrase() }
+        } catch {
+            onError(error.syncUserMessage)
+        }
     }
 }
 
