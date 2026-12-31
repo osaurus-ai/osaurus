@@ -78959,6 +78959,12 @@
             "value" : "Fragen Sie vor jeder Aktion, außer dem Lesen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "読み取りを除くすべての操作の前に確認します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -84207,6 +84213,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Autonom"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自律"
           }
         },
         "ko" : {
@@ -94315,6 +94327,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Vorsichtig"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "慎重"
           }
         },
         "ko" : {
@@ -112999,6 +113017,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sich daraus ergebend"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重大な操作"
           }
         },
         "ko" : {
@@ -150028,6 +150052,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Alles läuft ohne zu fragen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "確認なしですべて実行します。"
           }
         },
         "ko" : {
@@ -196885,6 +196915,12 @@
             "value" : "Suchen und navigieren Sie frei; niemals bearbeiten."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自由に閲覧と移動ができます。編集は行いません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -212650,6 +212686,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Navigieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移動"
           }
         },
         "ko" : {
@@ -274380,6 +274422,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Nur lesen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "読み取り専用"
           }
         },
         "ko" : {
@@ -368520,6 +368568,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Vertrauenswürdig"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "信頼済み"
           }
         },
         "ko" : {
