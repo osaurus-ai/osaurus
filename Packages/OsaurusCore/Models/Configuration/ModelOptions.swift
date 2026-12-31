@@ -249,6 +249,7 @@ enum ModelProfileRegistry {
         MistralReasoningProfile.self,
         ZaiGlmReasoningProfile.self,
         QwenThinkingProfile.self,
+        MiniCPMOThinkingProfile.self,
         NemotronThinkingProfile.self,
         LagunaThinkingProfile.self,
         // DeepSeek-V4.1 names also match the broader DSV4 matcher; first match wins.
@@ -920,6 +921,39 @@ struct QwenThinkingProfile: ModelProfile {
         let lower = modelId.lowercased()
         guard !lower.contains("coder") else { return false }
         return lower.contains("qwen3") || lower.contains("qwen4") || lower.contains("qwq")
+    }
+
+    static let options: [ModelOptionDefinition] = [
+        ModelOptionDefinition(
+            id: "disableThinking",
+            label: L("Disable Thinking"),
+            icon: "brain.head.profile",
+            kind: .toggle(default: true),
+            help: disableThinkingHelp
+        )
+    ]
+
+    static let defaults: [String: ModelOptionValue] = [
+        "disableThinking": .bool(true)
+    ]
+
+    static let thinkingOption: (id: String, inverted: Bool)? = ("disableThinking", true)
+}
+
+// MARK: - MiniCPM-o Thinking Profile
+
+/// OpenBMB MiniCPM-o 5.5 (`model_type=minicpmo`) — omnimodal hybrid
+/// GatedDeltaNet + Attention + MoE bundles whose chat template reads an
+/// `enable_thinking` Jinja kwarg and defaults thinking OFF (`<think>\n\n</think>\n\n`)
+/// unless `enable_thinking=true`. Exposes the native toggle in both the Chat
+/// Model Selector and Advanced Agent Configuration while keeping absent values
+/// untouched so the bundle template/runtime defaults stay authoritative.
+struct MiniCPMOThinkingProfile: ModelProfile {
+    static let displayName = "MiniCPM-o Thinking"
+
+    static func matches(modelId: String) -> Bool {
+        let lower = modelId.lowercased()
+        return lower.contains("minicpm-o") || lower.contains("minicpm_o") || lower.contains("minicpmo")
     }
 
     static let options: [ModelOptionDefinition] = [

@@ -220,6 +220,49 @@ struct ContentBlockEngineTailTests {
     }
 
     @Test
+    func committedToolCallStepHidesStatsWarningAndActionsWhileRunIsOpen() {
+        // Reproduces the Muse Glimmer Run 2 visual state: Step 1 finishes
+        // streaming (`outputComplete = true`, `streamingTurnId = nil`), its
+        // tool call is materialised on `turn.toolCalls` while Stop is still
+        // active (`activeTurnId == assistant.id`), and stats/unclosedReasoning
+        // are stamped on the turn. Neither `.generationStats` nor
+        // `.assistantActions` may appear under the live "Working" card until
+        // the run closes.
+        let assistant = ChatTurn(role: .assistant, content: "")
+        assistant.appendThinking("Editing the file now.")
+        assistant.timeToFirstToken = 80.84
+        assistant.generationTokensPerSecond = 53.6
+        assistant.generationTokenCount = 347
+        assistant.unclosedReasoning = true
+        assistant.toolCalls = [
+            ToolCall(
+                id: "call_file_edit",
+                type: "function",
+                function: ToolCallFunction(name: "file_edit", arguments: #"{"path":"a.swift"}"#)
+            )
+        ]
+
+        let openRun = ContentBlock.generateBlocks(
+            from: [assistant],
+            streamingTurnId: nil,
+            activeTurnId: assistant.id,
+            agentName: "Assistant"
+        )
+        #expect(contains(openRun) { if case .toolCallGroup = $0 { return true }; return false })
+        #expect(!contains(openRun) { if case .generationStats = $0 { return true }; return false })
+        #expect(!contains(openRun) { if case .assistantActions = $0 { return true }; return false })
+
+        let closedRun = ContentBlock.generateBlocks(
+            from: [assistant],
+            streamingTurnId: nil,
+            activeTurnId: nil,
+            agentName: "Assistant"
+        )
+        #expect(contains(closedRun) { if case .generationStats = $0 { return true }; return false })
+        #expect(contains(closedRun) { if case .assistantActions = $0 { return true }; return false })
+    }
+
+    @Test
     func remoteToolActivitySuppressesFinishingRow() {
         let assistant = ChatTurn(role: .assistant, content: "")
         assistant.noteRemoteToolStarted(callId: "r1", name: "web_search")

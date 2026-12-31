@@ -450,9 +450,14 @@ let package = Package(
         // (NAXPrefillAttention, HyV4SparseMLANAX, AffineMoEPrefillNAX, JANGHDedupVerify,
         // Q8MultirowGEMV, upgraded JANGTFastDecode, zero-copy packed-5C KDA, Ling33 CSA Q8
         // KV + DSpark zero-copy KV), and warm-turn TokenIterator stable-boundary re-derive guard.
+        // vmlx-swift#959: MiniCPM-o 5.5 omnimodal (image/video/Whisper audio + DSpark + M1-M5
+        // speedups), upstream MLX (dc57a4699) + MLX-C (3a68346) sync, pure-SSD RAM-spike
+        // fixes (SSMStateCache hydration limit + CacheCoordinator/Evaluate headroom), and
+        // Muse Glimmer reasoning/ATEM fixes (close reasoning on non-self recipient headers,
+        // disable ATEM tool parsing inside reasoning, forward toolSchemas in MuseGlimmerProcessor).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "c570dba8c7dc1e3f3c9f2b01f7f0089b8886b0ff"
+            revision: "06942e99198db17daa8d074ac7a2e254a78a845c"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
