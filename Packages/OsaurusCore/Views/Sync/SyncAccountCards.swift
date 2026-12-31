@@ -277,12 +277,14 @@ struct SyncStartOverNotice: View {
     }
 }
 
-/// The account is in conflict: what that means, and each device list the core reports. The core has no
-/// way to settle one yet, so nothing here offers to.
+/// The account is in conflict: what that means, and each device list the core reports, to keep one of them
+/// (`SyncConflictEnd`). Moving to a new account is offered in every case.
 struct SyncConflictNotice: View {
     @Environment(\.theme) private var theme
     @ObservedObject var account: SyncAccountModel
     @ObservedObject var status: SyncStatusModel
+    let onMove: () -> Void
+    let onPhrase: (SyncPhraseRequest) -> Void
 
     var body: some View {
         if account.inConflict {
@@ -290,26 +292,54 @@ struct SyncConflictNotice: View {
                 SettingsCallout(
                     icon: "exclamationmark.triangle.fill",
                     title: "Your Devices Don't Agree on Your Account",
-                    message: "There is more than one list of the devices in your account. Until one is chosen, only devices on every list sync, and no device can be added or removed. Your chats are safe. This version of Osaurus can't choose a list yet.",
+                    message: "There is more than one list of the devices in your account. Until one is chosen, only devices on every list sync, and no device can be added or removed. Your chats are safe.",
                     tone: .warning
-                )
+                ) {
+                    SettingsButton(.secondary, "Move to a New Account…") { onMove() }
+                }
+                if account.accountStatus?.conflictCanEnd == false {
+                    SettingsCallout(
+                        icon: "xmark.circle",
+                        title: "None of These Lists Can Be Kept",
+                        message: "The way out is a new account. This Mac's chats stay.",
+                        tone: .info
+                    )
+                }
                 if !lists.isEmpty {
                     SettingsGroup {
                         ForEach(lists) { list in
                             SettingsRow(
                                 title: list.title,
-                                description: list.detail,
+                                description: detail(list),
                                 verbatimTitle: true,
                                 verbatimDescription: true,
                                 leading: { SettingsIconTile(icon: "list.bullet") }
                             ) {
-                                EmptyView()
+                                if branch(list)?.canKeep == true {
+                                    SettingsButton(.secondary, "Keep This List…") { keep(list) }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    private func branch(_ list: SyncVersion2.ConflictList) -> AccountBranch? {
+        account.accountStatus?.branches.first { $0.id == list.id }
+    }
+
+    private func detail(_ list: SyncVersion2.ConflictList) -> String {
+        guard let status = account.accountStatus, let branch = branch(list),
+            let refusal = SyncConflictEnd.refusal(branch, in: status)
+        else { return list.detail }
+        return list.detail + "\n" + refusal
+    }
+
+    private func keep(_ list: SyncVersion2.ConflictList) {
+        guard let status = account.accountStatus, let branch = branch(list) else { return }
+        SyncAccountActions.keep(branch, of: status, account: account, onPhrase: onPhrase)
     }
 
     private var lists: [SyncVersion2.ConflictList] {
@@ -401,6 +431,58 @@ struct SyncPhraseAfterLeaving: View {
                 }
                 SyncPhraseGrid(words: account.phraseAfterLeaving)
             }
+        }
+    }
+}
+
+extension SyncAccountActions {
+    /// Says which device becomes the main one and who is out, checks the owner, then asks for the phrase.
+    static func keep(
+        _ branch: AccountBranch, of status: AccountStatus, account: SyncAccountModel,
+        onPhrase: @escaping (SyncPhraseRequest) -> Void
+    ) {
+        guard
+            confirm(
+                SyncConflictEnd.title(keeping: branch, name: account.deviceName),
+                SyncConflictEnd.message(keeping: branch, in: status, name: account.deviceName),
+                action: L("Continue"))
+        else { return }
+        asOwner(L("enter your recovery phrase")) {
+            onPhrase(
+                SyncPhraseRequest(
+                    title: "Keep This List",
+                    note: "First open Osaurus on the devices you keep, near this Mac and online. Then enter your account's recovery phrase.",
+                    action: "Keep List"
+                ) { typed in
+                    guard let core = SyncService.shared.core else {
+                        return .failed(L("Nothing was changed. Sync isn't running."))
+                    }
+                    let outcome = await SyncConflictEnd.keep(branch, of: status, phrase: typed, core: core)
+                    account.refresh()
+                    SyncStatusModel.shared.refresh()
+                    return answer(outcome)
+                })
+        }
+    }
+
+    private static func answer(_ outcome: SyncConflictEnd.Outcome) -> SyncPhraseRequest.Answer {
+        switch outcome {
+        case let .failed(message): .failed(message)
+        case .listsChanged:
+            .done(
+                title: L("The Lists Changed"),
+                message: L("Nothing was changed. Look at the lists again before you choose."), isGood: false)
+        case let .done(left) where left.isEmpty:
+            .done(
+                title: L("The List Was Kept"),
+                message: L("Your devices follow one list again. If another list turns up later, Osaurus asks again."),
+                isGood: true)
+        case let .done(left):
+            .done(
+                title: L("The List Was Kept"),
+                message: String(
+                    format: L("The devices you left out are still in these chats, because taking them out would cost somebody else their place, or it didn't work yet: %@."),
+                    left.formatted(.list(type: .and))), isGood: false)
         }
     }
 }
