@@ -67,9 +67,9 @@ enum ContentBlockKind: Equatable {
     case paragraph(index: Int, text: String, isStreaming: Bool, role: MessageRole)
     case toolCallGroup(calls: [ToolCallItem])
     case thinking(index: Int, text: String, isStreaming: Bool, duration: TimeInterval?)
-    /// Display-time rollup of a run of consecutive `.thinking` /
-    /// `.toolCallGroup` blocks (possibly spanning consecutive assistant
-    /// turns in an agent loop). Collapsed it renders as a single summary
+    /// Display-time rollup of a run of consecutive `.thinking`,
+    /// `.toolCallGroup`, `.fileDiff` and `.pendingToolCall` blocks (possibly
+    /// spanning consecutive assistant turns in an agent loop). Collapsed it renders as a single summary
     /// row; expanded it renders its children, whose own block ids keep
     /// per-item expansion working through the shared expandedIds set.
     /// Built only in `rollupActivityBlocks` — never stored in the block
@@ -297,6 +297,10 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
     /// Correlated to this block's own turn; global/background inference
     /// must never supply another chat's prompt-processing percentage.
     var prefillProgress: PrefillProgressState? = nil
+    /// Set on both sides of a cut in a long reply (see `ReplySegmenter`), so
+    /// the two rows meet at the gap their text would have had in one.
+    var seamBefore: ReplySeam? = nil
+    var seamAfter: ReplySeam? = nil
 
     var role: MessageRole {
         switch kind {
@@ -315,6 +319,7 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
         // Check id first (cheapest), then position, then kind (most expensive)
         lhs.id == rhs.id && lhs.position == rhs.position && lhs.kind == rhs.kind
             && lhs.prefillProgress == rhs.prefillProgress
+            && lhs.seamBefore == rhs.seamBefore && lhs.seamAfter == rhs.seamAfter
     }
 
     /// Hash on `id` only — used by NSDiffableDataSource for item identity.
@@ -324,7 +329,9 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
     }
 
     func withPosition(_ newPosition: BlockPosition) -> ContentBlock {
-        ContentBlock(id: id, turnId: turnId, kind: kind, position: newPosition, prefillProgress: prefillProgress)
+        var block = self
+        block.position = newPosition
+        return block
     }
 
     /// Raw text the find bar (Cmd+F) highlighter scans for this block, or
@@ -592,7 +599,7 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
         position: BlockPosition
     ) -> ContentBlock {
         ContentBlock(
-            id: "filediff-\(callId)",
+            id: fileDiffIdPrefix + callId,
             turnId: turnId,
             kind: .fileDiff(diff: diff),
             position: position
@@ -827,9 +834,15 @@ extension ContentBlock {
             // A finished turn that ended on an outcome shows the notice in
             // place of the outcome sentence its content carries for the model.
             let runOutcome = isActive || turn.role != .assistant ? nil : turn.runOutcome
-            let noticeFreeContent = runOutcome?.contentRemovingTitle(turn.visibleContent)
+            // While it streams, a reply is read without the display cleaners:
+            // they go over the whole text, and would on every update.
+            let isStreamingReply = isStreaming && turn.role == .assistant
+            let finishedText =
+                isStreamingReply ? "" : runOutcome?.contentRemovingTitle(turn.visibleContent) ?? turn.visibleContent
             let hasVisibleContent =
-                !(noticeFreeContent ?? turn.visibleContent).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                isStreamingReply
+                ? turn.hasVisibleTextWhileStreaming
+                : !finishedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             let hasRenderableThinking = turn.hasRenderableThinking
             let hasSharedArtifacts = !turn.sharedArtifacts.isEmpty
 
@@ -872,16 +885,15 @@ extension ContentBlock {
             }
 
             if hasVisibleContent {
-                // during streaming, skip the regex-based metadata strip (O(n) on every sync).
-                // visibleContent is used for the final render once streaming ends.
-                let text = isStreaming ? turn.content : (noticeFreeContent ?? turn.visibleContent)
-                let chartBlocks = Self.extractChartBlocks(
-                    from: text,
+                let blocks = Self.replyBlocks(
+                    isStreamingReply
+                        ? turn.liveReply()
+                        : turn.role == .assistant ? turn.finishedReply(finishedText) : ([], finishedText),
                     turnId: turn.id,
                     isStreaming: isStreaming && turn.pendingToolName == nil,
                     role: turn.role
                 )
-                turnBlocks.append(contentsOf: chartBlocks)
+                turnBlocks.append(contentsOf: blocks)
             }
 
             if hasSharedArtifacts {
@@ -999,9 +1011,17 @@ extension ContentBlock {
                 // call order rather than after a trailing tool group.
                 func flushRegularItems() {
                     guard !regularItems.isEmpty else { return }
+                    let group = ContentBlock.toolCallGroup(turnId: turn.id, calls: regularItems, position: .middle)
+                    // A file card or artifact between two calls splits the
+                    // turn's tools into several groups. Later ones need their
+                    // own id, or the table drops them as duplicates.
+                    let isFirst = !turnBlocks.contains { $0.id == group.id }
                     turnBlocks.append(
-                        .toolCallGroup(turnId: turn.id, calls: regularItems, position: .middle)
-                    )
+                        isFirst
+                            ? group
+                            : ContentBlock(
+                                id: "\(group.id)-\(regularItems[0].call.id)", turnId: turn.id,
+                                kind: group.kind, position: .middle))
                     regularItems = []
                 }
 
@@ -1277,11 +1297,9 @@ extension ContentBlock {
                 let prev = result.last,
                 case let .toolCallGroup(prevCalls) = prev.kind
             {
-                result[result.count - 1] = .toolCallGroup(
-                    turnId: prev.turnId,
-                    calls: prevCalls + calls,
-                    position: prev.position
-                )
+                result[result.count - 1] = ContentBlock(
+                    id: prev.id, turnId: prev.turnId,
+                    kind: .toolCallGroup(calls: prevCalls + calls), position: prev.position)
             } else {
                 result.append(block)
             }
@@ -1289,34 +1307,157 @@ extension ContentBlock {
         return result
     }
 
-    /// Steps a run of thinking / tool-call blocks represents: each thinking
-    /// segment and each individual tool call counts as one. Drives both the
-    /// rollup threshold and the group header's "N steps" badge.
-    static func activityStepCount(of children: [ContentBlock]) -> Int {
-        children.reduce(0) { acc, child in
-            switch child.kind {
-            case .thinking: return acc + 1
-            case let .toolCallGroup(calls): return acc + calls.count
-            default: return acc
+    /// Call id a file-change block was built for.
+    private static let fileDiffIdPrefix = "filediff-"
+    private var fileDiffCallId: Substring? {
+        guard case .fileDiff = kind, id.hasPrefix(Self.fileDiffIdPrefix) else { return nil }
+        return id.dropFirst(Self.fileDiffIdPrefix.count)
+    }
+
+    /// Shows one file write as one row. The blocks for a write are a tool row
+    /// (or the pending row) followed by its file row; the file row already
+    /// names the file and shows its state, so the first one is dropped and its
+    /// duration, repeat count and approval note move to the file row.
+    ///
+    /// A failed write and a dry run keep both rows: the tool row is the only
+    /// place their result can be read.
+    ///
+    /// Display-time only, like `coalesceToolGroups`: the cached blocks keep
+    /// both rows, so per-turn regeneration is unaffected.
+    static func foldFileWrites(_ blocks: [ContentBlock]) -> [ContentBlock] {
+        var result: [ContentBlock] = []
+        result.reserveCapacity(blocks.count)
+        for block in blocks {
+            guard case .fileDiff(var diff) = block.kind, let callId = block.fileDiffCallId,
+                diff.isStreamingPreview || !diff.isPreview, let previous = result.last
+            else {
+                result.append(block)
+                continue
             }
+            switch previous.kind {
+            case .pendingToolCall where diff.isStreamingPreview && previous.turnId == block.turnId:
+                result.removeLast()
+                result.append(block)
+            case let .toolCallGroup(calls):
+                guard let call = calls.last, call.call.id == callId else {
+                    result.append(block)
+                    continue
+                }
+                result.removeLast()
+                if calls.count > 1 {
+                    result.append(
+                        ContentBlock(
+                            id: previous.id, turnId: previous.turnId,
+                            kind: .toolCallGroup(calls: Array(calls.dropLast())), position: previous.position))
+                }
+                diff.duration = call.duration
+                diff.repeatCount = call.repeatCount
+                diff.approvalSkip = call.approvalSkip
+                result.append(
+                    ContentBlock(id: block.id, turnId: block.turnId, kind: .fileDiff(diff: diff), position: block.position))
+            default:
+                result.append(block)
+            }
+        }
+        return result
+    }
+
+    /// Steps a run of activity blocks represents: each thinking segment, tool
+    /// call and file change counts as one. A failed write keeps its tool row
+    /// and its file row, and still counts once. Drives the rollup threshold
+    /// and the group's step count.
+    static func activityStepCount(of children: [ContentBlock]) -> Int {
+        var steps = 0
+        for (index, child) in children.enumerated() {
+            switch child.kind {
+            case .thinking, .pendingToolCall: steps += 1
+            case let .toolCallGroup(calls): steps += calls.count
+            case .fileDiff:
+                if index > 0, case let .toolCallGroup(calls) = children[index - 1].kind,
+                    let callId = child.fileDiffCallId, calls.last?.call.id == String(callId)
+                {
+                    continue
+                }
+                steps += 1
+            default: break
+            }
+        }
+        return steps
+    }
+
+    /// Files a finished run changed, for the collapsed row's summary.
+    struct ActivityFileSummary: Equatable {
+        /// Set when exactly one file changed.
+        var fileName: String?
+        var fileCount: Int
+        var added: Int
+        var removed: Int
+    }
+
+    static func activityFileSummary(of children: [ContentBlock]) -> ActivityFileSummary? {
+        var paths: Set<String> = []
+        var summary = ActivityFileSummary(fileName: nil, fileCount: 0, added: 0, removed: 0)
+        for child in children {
+            guard case let .fileDiff(diff) = child.kind, !diff.isPreview, !diff.isStreamingPreview else { continue }
+            paths.insert(diff.path)
+            summary.fileName = diff.fileName
+            summary.added += diff.addedCount
+            summary.removed += diff.removedCount
+        }
+        guard !paths.isEmpty else { return nil }
+        summary.fileCount = paths.count
+        if paths.count > 1 || summary.fileName?.isEmpty == true { summary.fileName = nil }
+        return summary
+    }
+
+    /// Whether this activity row is still working. Unresolved tool calls only
+    /// count while the table streams, so a saved chat holding a call that
+    /// never resolved stays still.
+    func isLiveActivity(isStreaming: Bool) -> Bool {
+        switch kind {
+        case let .thinking(_, _, streaming, _): return streaming
+        case .pendingToolCall: return true
+        case let .fileDiff(diff): return diff.isStreamingPreview
+        case let .toolCallGroup(calls):
+            return isStreaming && calls.contains { $0.result == nil && $0.unobservedResult == nil }
+        default: return false
         }
     }
 
-    /// Rolls up every run of consecutive `.thinking` / `.toolCallGroup`
-    /// blocks totalling ≥2 steps into a single `.activityGroup`, so agent
-    /// loops (thought → tool → thought → tool …) collapse to one summary row
-    /// instead of stacking N disclosure rows. The threshold counts steps, not
-    /// blocks: `coalesceToolGroups` has already merged an entire tool run
-    /// into one block, so a lone group carrying many calls (the shape loaded
-    /// chats take) must still roll up. Anything else (a paragraph, chart,
-    /// pending chip, the final answer) breaks the run, so live progress chips
-    /// and content stay outside the rollup. A single thinking segment or a
-    /// lone one-call group is left bare — hiding one row behind a group adds
-    /// a click for no space savings.
+    /// What the run is doing now ("Writing index.html"), or nil once every
+    /// step has finished.
+    static func liveActivityTitle(of children: [ContentBlock], isStreaming: Bool) -> String? {
+        guard let child = children.last(where: { $0.isLiveActivity(isStreaming: isStreaming) }) else { return nil }
+        switch child.kind {
+        case .thinking:
+            return L("Thinking")
+        case let .pendingToolCall(toolName, _, argSize):
+            return ToolDisplayName.friendly(for: toolName, running: true, pendingBytes: argSize)
+        case let .fileDiff(diff):
+            return diff.liveTitle
+        case let .toolCallGroup(calls):
+            guard let call = calls.last(where: { $0.result == nil && $0.unobservedResult == nil }) else { return nil }
+            return ToolDisplayName.friendly(
+                for: call.call.function.name, running: true, arguments: call.call.function.arguments)
+        default:
+            return nil
+        }
+    }
+
+    /// Rolls up every run of consecutive activity blocks (thinking, tool
+    /// calls, file changes and the pending call) totalling ≥2 steps into a
+    /// single `.activityGroup`, so agent loops (thought → tool → edit …)
+    /// collapse to one summary row instead of stacking N disclosure rows. The
+    /// threshold counts steps, not blocks: `coalesceToolGroups` has already
+    /// merged an entire tool run into one block, so a lone group carrying many
+    /// calls (the shape loaded chats take) must still roll up. Anything a
+    /// person reads (a paragraph, chart, artifact, notice) breaks the run. A
+    /// single step is left bare — hiding one row behind a group adds a click
+    /// for no space savings.
     ///
     /// Applied at the display chokepoint (`BlockMemoizer.limited`), after
-    /// `coalesceToolGroups`, and never stored in the cache — same contract as
-    /// coalescing, so incremental regeneration keeps stable per-turn ids.
+    /// `coalesceToolGroups` and `foldFileWrites`, and never stored in the
+    /// cache, so incremental regeneration keeps stable per-turn ids.
     static func rollupActivityBlocks(_ blocks: [ContentBlock]) -> [ContentBlock] {
         var result: [ContentBlock] = []
         result.reserveCapacity(blocks.count)
@@ -1333,7 +1474,7 @@ extension ContentBlock {
 
         for block in blocks {
             switch block.kind {
-            case .thinking, .toolCallGroup:
+            case .thinking, .toolCallGroup, .fileDiff, .pendingToolCall:
                 run.append(block)
             default:
                 flushRun()
@@ -1474,121 +1615,56 @@ extension ContentBlock {
         return try? JSONDecoder().decode(ChartSpec.self, from: data)
     }
 
-    /// Splits text into paragraph and chart blocks by detecting ```chart fenced blocks.
-    /// During streaming, incomplete fences (no closing ```) are left as plain paragraphs
-    /// and re-evaluated on the next sync once the closing fence arrives.
-    private static func extractChartBlocks(
-        from text: String,
+    /// Paragraph and chart blocks for a reply cut into parts. Finished parts
+    /// come out the same on every call; only the last one streams.
+    private static func replyBlocks(
+        _ reply: (finished: [ReplySegment], tail: String),
         turnId: UUID,
         isStreaming: Bool,
         role: MessageRole
     ) -> [ContentBlock] {
-        let fence = "```chart"
-        guard text.contains(fence) else {
-            return [
-                .paragraph(
-                    turnId: turnId,
-                    index: 0,
-                    text: text,
-                    isStreaming: isStreaming,
-                    role: role,
-                    position: .middle
-                )
-            ]
-        }
-
         var blocks: [ContentBlock] = []
-        var remaining = text
-        var paraIndex = 0
+        blocks.reserveCapacity(reply.finished.count + 1)
+        var index = 0
+        var seamBefore: ReplySeam?
 
-        while let fenceStart = remaining.range(of: fence) {
-            let before = String(remaining[..<fenceStart.lowerBound])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !before.isEmpty {
-                blocks.append(
-                    .paragraph(
-                        turnId: turnId,
-                        index: paraIndex,
-                        text: before,
-                        isStreaming: false,
-                        role: role,
-                        position: .middle
-                    )
-                )
-                paraIndex += 1
-            }
-
-            let afterFence = remaining[fenceStart.upperBound...]
-            if let closeRange = afterFence.range(of: "```") {
-                let json = String(afterFence[..<closeRange.lowerBound])
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                remaining = String(afterFence[closeRange.upperBound...])
-
-                if let data = json.data(using: .utf8),
-                    let spec = try? JSONDecoder().decode(ChartSpec.self, from: data)
-                {
-                    blocks.append(.chart(turnId: turnId, spec: spec.normalized, position: .middle))
-                } else {
-                    // Malformed JSON — show as readable code block so user can see what was emitted
-                    let errText = "⚠️ Could not render chart — invalid spec:\n```\n\(json)\n```"
+        func append(_ parts: [ReplyPart], seamAfter: ReplySeam?, isStreaming: Bool) {
+            let first = blocks.count
+            for (offset, part) in parts.enumerated() {
+                switch part {
+                case let .text(text):
                     blocks.append(
                         .paragraph(
-                            turnId: turnId,
-                            index: paraIndex,
-                            text: errText,
-                            isStreaming: false,
-                            role: role,
-                            position: .middle
-                        )
-                    )
-                    paraIndex += 1
+                            turnId: turnId, index: index, text: text,
+                            isStreaming: isStreaming && offset == parts.count - 1, role: role, position: .middle))
+                    index += 1
+                case let .chart(spec):
+                    blocks.append(.chart(turnId: turnId, spec: spec, position: .middle))
                 }
-            } else {
-                // No closing fence yet — streaming in progress; leave as plain text for now
-                let partialText = fence + String(afterFence)
-                blocks.append(
-                    .paragraph(
-                        turnId: turnId,
-                        index: paraIndex,
-                        text: partialText,
-                        isStreaming: isStreaming,
-                        role: role,
-                        position: .middle
-                    )
-                )
-                paraIndex += 1
-                remaining = ""
-                break
             }
+            // A chart is a row with its own margins, so a cut next to one has
+            // no gap to make up.
+            if let seamBefore, first > 0, blocks[first].isParagraph, blocks[first - 1].isParagraph {
+                blocks[first].seamBefore = seamBefore
+                blocks[first - 1].seamAfter = seamBefore
+            }
+            seamBefore = seamAfter
         }
 
-        let tail = remaining.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !tail.isEmpty {
-            blocks.append(
-                .paragraph(
-                    turnId: turnId,
-                    index: paraIndex,
-                    text: tail,
-                    isStreaming: isStreaming,
-                    role: role,
-                    position: .middle
-                )
-            )
+        for segment in reply.finished {
+            append(segment.parts, seamAfter: segment.seamAfter, isStreaming: false)
         }
-
-        return blocks.isEmpty
-            ? [
-                .paragraph(
-                    turnId: turnId,
-                    index: 0,
-                    text: text,
-                    isStreaming: isStreaming,
-                    role: role,
-                    position: .middle
-                )
-            ]
-            : blocks
+        append(ReplyPart.parts(of: reply.tail), seamAfter: nil, isStreaming: isStreaming)
+        return blocks
     }
+
+    private var isParagraph: Bool {
+        if case .paragraph = kind { return true }
+        return false
+    }
+
+    /// True for a row that carries on the reply of the row above it.
+    var continuesReply: Bool { seamBefore != nil }
 
     /// Stable id prefix for clarify-question paragraph blocks (see
     /// `makeClarifyQuestionBlock`). Renderers use `isClarifyQuestion`

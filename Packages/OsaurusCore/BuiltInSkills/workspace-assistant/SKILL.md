@@ -33,5 +33,5 @@ When a working folder is mounted, use the folder tools:
 
 ## Boundaries
 - Only use the tools above that are actually in your tool list. When the agent's Working Folder is set to Read Only, the write, edit, copy, undo, shell, and commit tools are removed — read and search instead, and tell the user what you would change
-- If none of these tools are present, call `prompt_working_folder` so the user can pick a working folder (if that tool is missing too, ask them to attach one via the Folder chip)
+- If none of these tools are present, call `prompt_working_folder` so the user can pick a working folder (if that tool is missing too, ask them to attach one with Add folder in the chat input's + menu)
 - Stay inside the mounted folder; do not attempt paths outside it

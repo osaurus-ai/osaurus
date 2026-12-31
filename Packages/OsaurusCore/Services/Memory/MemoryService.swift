@@ -24,6 +24,8 @@ public actor MemoryService {
     public static let shared = MemoryService()
 
     private let db = MemoryDatabase.shared
+    /// Chats deleted since launch, see `removeTranscriptIfDeleted`.
+    private var deletedChats: Set<String> = []
 
     nonisolated(unsafe) private static let iso8601Formatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
@@ -881,6 +883,35 @@ public actor MemoryService {
         }
         await MemoryContextAssembler.shared.invalidateCache(agentId: removal.agentId)
         return removed
+    }
+
+    /// Takes the verbatim turns of deleted chats out of memory and its search
+    /// indexes, for the agent and for the project a chat was in. What was
+    /// learned from them stays.
+    func removeTranscripts(ofDeletedChats chats: Set<String>) async {
+        deletedChats.formUnion(chats)
+        guard !deletedChats.isEmpty else { return }
+        do {
+            // All of them, so a removal that failed is tried again.
+            for removed in try db.removeTranscripts(of: deletedChats) {
+                await MemorySearchService.shared.removeVectors(
+                    RemovedMemory(chunks: removed.chunks), conversation: removed.conversation, agentId: removed.agentId)
+                await MemoryContextAssembler.shared.invalidateCache(agentId: removed.agentId)
+            }
+        } catch {
+            MemoryLogger.database.error("Failed to remove deleted chats from the transcript: \(error)")
+        }
+    }
+
+    /// A turn can still be on its way into the transcript when its chat is
+    /// deleted. Called once it is written, this takes it out again.
+    func removeTranscriptIfDeleted(chat: String, chunks: [Int], agentIds: [String]) async {
+        guard deletedChats.contains(chat) else { return }
+        await removeTranscripts(ofDeletedChats: [chat])
+        for agentId in agentIds {
+            await MemorySearchService.shared.removeVectors(
+                RemovedMemory(chunks: chunks), conversation: chat, agentId: agentId)
+        }
     }
 
     /// One distiller call, for turns on the same side of every fresh start.

@@ -1532,6 +1532,7 @@ extension ModelManager {
     nonisolated static func isChatCatalogEligible(id: String, pipelineTag: String?, tags: [String]? = nil) -> Bool {
         if panelOwnedOrgIds.contains(id.lowercased()) { return false }
         if isGGUFRepo(id: id, tags: tags) { return false }
+        if tags?.contains(where: { $0.lowercased() == "decision-model" }) == true { return false }
         guard let tag = pipelineTag?.lowercased(), !tag.isEmpty else { return true }
         return chatCapablePipelineTags.contains(tag)
     }
@@ -1543,12 +1544,44 @@ extension ModelManager {
         id: String, pipelineTag: String?, tags: [String]?, files: [String]?
     ) -> Bool {
         guard !panelOwnedOrgIds.contains(id.lowercased()), !isGGUFRepo(id: id, tags: tags),
-            pipelineTag?.lowercased() == "zero-shot-classification",
             tags?.contains(where: { $0.lowercased() == "decision-model" }) == true,
             let files
         else { return false }
-        return Set(["jang_config.json", "decision/decision_config.json", "decision/readout.safetensors"])
-            .isSubset(of: Set(files))
+        let fileSet = Set(files)
+        let tag = pipelineTag?.lowercased() ?? ""
+
+        // 1. D3 / D3.1-nano code-readout (OsaurusAI JANG layout or upstream HF layout).
+        if tag == "zero-shot-classification" {
+            let isD3JANG = Set([
+                "jang_config.json", "decision/decision_config.json", "decision/readout.safetensors",
+            ]).isSubset(of: fileSet)
+            let isD3Upstream = Set([
+                "config.json", "decision_config.json", "readout.safetensors",
+            ]).isSubset(of: fileSet)
+            if isD3JANG || isD3Upstream { return true }
+        }
+
+        // 2. NVIDIA Nemotron 3.5 Decision (`ministral3` + `decision.json` + `decision_template.jinja`).
+        if tag == "zero-shot-classification" || tag == "feature-extraction" {
+            let isNemotronRoot = Set(["config.json", "decision.json", "decision_template.jinja"])
+                .isSubset(of: fileSet)
+            let isNemotronSubdir = Set([
+                "config.json", "decision/decision.json", "decision/decision_template.jinja",
+            ]).isSubset(of: fileSet)
+            if isNemotronRoot || isNemotronSubdir { return true }
+        }
+
+        // 3. Cloudflare Clef / Clef 2 (`joint_head_config.json` + `joint_head.safetensors`).
+        if tag == "zero-shot-classification" || tag == "image-text-to-text" {
+            let isClefRoot = Set(["config.json", "joint_head_config.json", "joint_head.safetensors"])
+                .isSubset(of: fileSet)
+            let isClefSubdir = Set([
+                "config.json", "decision/joint_head_config.json", "decision/joint_head.safetensors",
+            ]).isSubset(of: fileSet)
+            if isClefRoot || isClefSubdir { return true }
+        }
+
+        return false
     }
 }
 
@@ -2456,7 +2489,8 @@ extension ModelManager {
                 && (exists(dir, "vocab.json") || exists(dir, "vocab.txt"))
             let hasSentencePiece =
                 exists(dir, "tokenizer.model") || exists(dir, "spiece.model")
-            guard hasTokenizerJSON || hasBPE || hasSentencePiece else { return false }
+            let hasTikToken = exists(dir, "tiktoken.model")
+            guard hasTokenizerJSON || hasBPE || hasSentencePiece || hasTikToken else { return false }
 
             if exists(dir, "model.safetensors") || exists(dir, "model.safetensors.index.json") {
                 return true
@@ -2480,6 +2514,7 @@ extension ModelManager {
                 || exists(dir, "model.safetensors")
                 || exists(dir, "model_index.json")
                 || exists(dir, "tokenizer.json")
+                || exists(dir, "tiktoken.model")
                 || exists(dir, "processor_config.json")
                 || exists(dir, "preprocessor_config.json")
                 || exists(dir, "audio_config.json")

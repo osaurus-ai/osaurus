@@ -246,6 +246,16 @@ struct DispatchEnvelope: Equatable, Sendable {
         return DispatchEnvelope(kind: kind, folderUnreadablePath: folderPath, displayText: trimmedDisplay)
     }
 
+    /// The task alone when `content` is a delegated task or follow-up, else
+    /// `content` unchanged. Memory stores and searches this text: the
+    /// delegation contract is the same about 1,000 characters every time, so
+    /// with it in place unrelated short tasks look alike.
+    static func withoutDelegationContract(_ content: String) -> String {
+        guard let envelope = parse(content, sessionSource: .delegation), case .delegatedTask = envelope.kind
+        else { return content }
+        return envelope.displayText
+    }
+
     // MARK: Folder preamble
 
     private static func stripFolderPreamble(_ text: String) -> (path: String, remainder: String)? {

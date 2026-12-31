@@ -3,10 +3,35 @@ import MLX
 import MLXLMCommon
 import MLXVLM
 
-/// Explicit non-generative System One requests. No conversational cache, speculative decoder,
-/// sampler or tool loop is created. All weights and transient state are dropped at request end.
+/// Explicit non-generative System One requests across all supported decision families:
+/// D3 / D3 Flash / D3 Turbo / D3.1-nano, NVIDIA Nemotron 3.5 Decision, and Cloudflare Clef / Clef 2.
+///
+/// No conversational KV cache, speculative decoder, sampler or tool loop is created.
+/// Between consecutive `/v1/systemone` requests the loaded decision weights may remain warm under
+/// the configured idle residency policy (while releasing `MetalGate` and clearing transient
+/// activation scratch immediately), and are cleanly evicted on model switch, chat model load,
+/// deletion, memory pressure, or idle timeout.
 actor DecisionService {
     static let shared = DecisionService()
+
+    /// Default idle residency window under `.automatic` policy so mailbox/batch classification
+    /// workloads reuse loaded weights across bursts without holding RAM indefinitely.
+    static let automaticIdleUnloadSeconds: TimeInterval = 120
+
+    private struct WarmResident {
+        let modelID: String
+        let modelName: String
+        let directoryPath: String
+        let model: DecisionModel
+        let weightsBytes: Int64
+        let workingSetBytes: UInt64?
+        let budgetBytes: UInt64?
+    }
+
+    private var warmResident: WarmResident?
+    private var idleUnloadTask: Task<Void, Never>?
+    private var idleGeneration: UInt64 = 0
+    private var activeRequestCount = 0
 
     func respond(data: Data) async throws -> Data {
         let request = try DecisionJSON.parse(data)
@@ -35,6 +60,93 @@ actor DecisionService {
         ) { @Sendable in
             try await self.respondAdmitted(data: data)
         }
+    }
+
+    /// Evict any idle warm decision model (e.g., before loading a chat model or under memory pressure).
+    func evictWarmModel(reason: String) async {
+        cancelIdleTimer()
+        guard activeRequestCount == 0, let existing = warmResident else { return }
+        do {
+            try await MetalGate.shared.enterDecision()
+        } catch {
+            return
+        }
+        defer {
+            Task { await MetalGate.shared.exitDecision() }
+        }
+        guard activeRequestCount == 0, let current = warmResident,
+            current.modelID == existing.modelID
+        else { return }
+        warmResident = nil
+        await current.model.unload()
+        Stream.gpu.synchronize()
+        Memory.clearCache()
+        print(
+            "[Decision] warm_evicted model=\(current.modelID) reason=\(reason) active_bytes=\(Memory.activeMemory) pool_bytes=\(Memory.cacheMemory)"
+        )
+    }
+
+    /// Evict a warm decision model if it matches the model being deleted/repaired.
+    func evictWarmModelIfMatching(modelID: String, modelName: String) async {
+        guard let current = warmResident else { return }
+        let targets = Set([
+            modelID.lowercased(),
+            modelName.lowercased(),
+            Self.exposureID(for: modelID),
+            Self.exposureID(for: modelName),
+        ])
+        let currentKeys = Set([
+            current.modelID.lowercased(),
+            current.modelName.lowercased(),
+            Self.exposureID(for: current.modelID),
+            Self.exposureID(for: current.modelName),
+        ])
+        guard !targets.isDisjoint(with: currentKeys) else { return }
+        await evictWarmModel(reason: "model_deletion")
+    }
+
+    /// Testing/diagnostics visibility into whether a decision model is currently warm.
+    func warmModelID() -> String? {
+        warmResident?.modelID
+    }
+
+    private func cancelIdleTimer() {
+        idleGeneration &+= 1
+        idleUnloadTask?.cancel()
+        idleUnloadTask = nil
+    }
+
+    private func scheduleIdleUnloadIfNeeded(policy: ModelIdleResidencyPolicy) {
+        cancelIdleTimer()
+        guard warmResident != nil else { return }
+        let delaySeconds: TimeInterval?
+        switch policy {
+        case .immediately:
+            delaySeconds = 0
+        case .afterSeconds(let seconds):
+            delaySeconds = TimeInterval(max(0, seconds))
+        case .automatic:
+            delaySeconds = Self.automaticIdleUnloadSeconds
+        case .never:
+            delaySeconds = nil
+        }
+        guard let delaySeconds else { return }
+        let generation = idleGeneration
+        idleUnloadTask = Task { [weak self] in
+            if delaySeconds > 0 {
+                let ns = UInt64(delaySeconds * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: ns)
+            }
+            guard !Task.isCancelled else { return }
+            await self?.fireIdleUnload(generation: generation)
+        }
+    }
+
+    private func fireIdleUnload(generation: UInt64) async {
+        guard generation == idleGeneration, activeRequestCount == 0, warmResident != nil else {
+            return
+        }
+        await evictWarmModel(reason: "idle_timeout")
     }
 
     private func respondAdmitted(data: Data) async throws -> Data {
@@ -85,6 +197,12 @@ actor DecisionService {
         if let issue = plan.blockingIssues.first {
             throw DecisionRuntimeError.invalid("Memory Safety: \(issue.field): \(issue.message)")
         }
+
+        let idlePolicy =
+            await ServerConfigurationStore.load()?.modelIdleResidencyPolicy
+            ?? ServerConfiguration.default.modelIdleResidencyPolicy
+        let shouldRetainWarm = !AuxiliaryModelHandoff.isTemporarySwap && idlePolicy != .immediately
+
         let access = try await ModelRuntime.shared.beginModelDeletionProtectedAccess(
             modelID: installed.id,
             modelName: installed.name
@@ -95,34 +213,51 @@ actor DecisionService {
             await ModelRuntime.shared.finishModelDeletionProtectedAccess(access)
             throw error
         }
+        activeRequestCount += 1
+        cancelIdleTimer()
         do {
             let result = try await execute(
                 request: request,
                 questions: questions,
                 directory: directory,
-                name: installed.id,
+                modelID: installed.id,
+                modelName: installed.name,
                 metadata: metadata,
                 loadConfiguration: plan.loadConfiguration,
                 weightsBytes: Int64(clamping: facts.gpuResidentWeightBytes),
                 workingSetBytes: estimatedWorkingSet,
                 budgetBytes: plan.resolvedLoadBudgetBytes,
                 physicalMemoryBytes: plan.resolvedPhysicalMemoryBytes,
-                explicitAllocatorBytes: settings.memorySafety.customAllocatorCacheBytes
+                explicitAllocatorBytes: settings.memorySafety.customAllocatorCacheBytes,
+                retainWarm: shouldRetainWarm
             )
             Stream.gpu.synchronize()
             Memory.clearCache()
             print(
-                "[Decision] request_drained active_bytes=\(Memory.activeMemory) pool_bytes=\(Memory.cacheMemory)"
+                "[Decision] request_drained model=\(installed.id) warm=\(warmResident != nil) active_bytes=\(Memory.activeMemory) pool_bytes=\(Memory.cacheMemory)"
             )
+            activeRequestCount -= 1
+            if warmResident != nil {
+                scheduleIdleUnloadIfNeeded(policy: idlePolicy)
+            }
             await MetalGate.shared.exitDecision()
             await ModelRuntime.shared.finishModelDeletionProtectedAccess(access)
             return result
         } catch {
+            // On error or cancellation, drain transient state and drop non-retained weights cleanly.
+            if !shouldRetainWarm, let current = warmResident {
+                warmResident = nil
+                await current.model.unload()
+            }
             Stream.gpu.synchronize()
             Memory.clearCache()
             print(
-                "[Decision] request_drained active_bytes=\(Memory.activeMemory) pool_bytes=\(Memory.cacheMemory)"
+                "[Decision] request_drained model=\(installed.id) error=true warm=\(warmResident != nil) active_bytes=\(Memory.activeMemory) pool_bytes=\(Memory.cacheMemory)"
             )
+            activeRequestCount -= 1
+            if warmResident != nil {
+                scheduleIdleUnloadIfNeeded(policy: idlePolicy)
+            }
             await MetalGate.shared.exitDecision()
             await ModelRuntime.shared.finishModelDeletionProtectedAccess(access)
             throw error
@@ -133,14 +268,16 @@ actor DecisionService {
         request: DecisionJSON,
         questions: [(String, DecisionJSON)],
         directory: URL,
-        name: String,
+        modelID: String,
+        modelName: String,
         metadata: DecisionBundle,
         loadConfiguration: LoadConfiguration,
         weightsBytes: Int64,
         workingSetBytes: UInt64?,
         budgetBytes: UInt64?,
         physicalMemoryBytes: UInt64,
-        explicitAllocatorBytes: UInt64?
+        explicitAllocatorBytes: UInt64?,
+        retainWarm: Bool
     ) async throws -> Data {
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(
             "osaurus-decision-" + UUID().uuidString
@@ -149,11 +286,48 @@ actor DecisionService {
         defer { try? FileManager.default.removeItem(at: temporary) }
         let images = try materialize(request["images"], media: "image", directory: temporary)
         let videos = try materialize(request["videos"], media: "video", directory: temporary)
-        let model = try await D3Model.load(
-            directory: directory,
-            tokenizerLoader: SwiftTransformersTokenizerLoader(),
-            loadConfiguration: loadConfiguration
-        )
+
+        let resolvedPath = directory.resolvingSymlinksInPath().standardizedFileURL.path
+        let model: DecisionModel
+        let warmHit: Bool
+        if let existing = warmResident,
+            existing.modelID == modelID,
+            existing.directoryPath == resolvedPath
+        {
+            model = existing.model
+            warmHit = true
+        } else {
+            if let existing = warmResident {
+                warmResident = nil
+                await existing.model.unload()
+                Stream.gpu.synchronize()
+                Memory.clearCache()
+            }
+            let loadStart = Date.timeIntervalSinceReferenceDate
+            let loaded = try await DecisionModel.load(
+                directory: directory,
+                tokenizerLoader: SwiftTransformersTokenizerLoader(),
+                loadConfiguration: loadConfiguration
+            )
+            let loadSeconds = Date.timeIntervalSinceReferenceDate - loadStart
+            print(
+                "[Decision] loaded model=\(modelID) format=\(metadata.format.rawValue) load_s=\(String(format: "%.3f", loadSeconds))"
+            )
+            if retainWarm {
+                warmResident = WarmResident(
+                    modelID: modelID,
+                    modelName: modelName,
+                    directoryPath: resolvedPath,
+                    model: loaded,
+                    weightsBytes: weightsBytes,
+                    workingSetBytes: workingSetBytes,
+                    budgetBytes: budgetBytes
+                )
+            }
+            model = loaded
+            warmHit = false
+        }
+
         let previousAllocator = Memory.cacheLimit
         Memory.cacheLimit = await ModelRuntime.shared.decisionAllocatorCacheLimit(
             weightsBytes: weightsBytes,
@@ -163,107 +337,46 @@ actor DecisionService {
             explicitAllocatorBytes: explicitAllocatorBytes
         )
         print(
-            "[Decision] allocator_window model=\(name) limit_bytes=\(Memory.cacheLimit) prior_bytes=\(previousAllocator)"
+            "[Decision] allocator_window model=\(modelID) format=\(metadata.format.rawValue) warm_hit=\(warmHit) limit_bytes=\(Memory.cacheLimit) prior_bytes=\(previousAllocator)"
         )
-        // execute returns only after model.unload; restore before the caller releases MetalGate.
         defer { Memory.cacheLimit = previousAllocator }
+
         do {
-            var answers: [String: MLXLMCommon.JSONValue] = [:]
-            var total = 0
-            var completed = 0
             let state = request["state"] ?? .null
-            for (key, raw) in questions {
-                try Task.checkCancellation()
-                if raw["type"]?.string == "box" {
-                    do {
-                        guard let instructions = raw["instructions"]?.string,
-                            let fields = raw.entries,
-                            fields.allSatisfy({ ["type", "instructions"].contains($0.0) })
-                        else {
-                            throw DecisionRuntimeError.invalid(
-                                "This endpoint supports image Box with type and instructions; video at/track are not implemented"
-                            )
-                        }
-                        let result = try await model.decideBox(
-                            state: state,
-                            instructions: instructions,
-                            images: images,
-                            videos: videos
-                        )
-                        total += result.inputTokens
-                        if completed > 0
-                            && metadata.configuration.attentionMode == .prefixBidirectional
-                        {
-                            total -= result.stateTokens
-                        }
-                        completed += 1
-                        answers[key] = .object([
-                            "type": .string("box"),
-                            "box": .object(result.box.mapValues(MLXLMCommon.JSONValue.double)),
-                            "confidence": .double(result.confidence),
-                        ])
-                        print(
-                            "[Decision] model=\(name) question=\(key) type=box input_tokens=\(result.inputTokens) output_tokens=0 prompt_tps=\(Double(result.inputTokens)/max(result.seconds,1e-9)) active_bytes=\(Memory.activeMemory) pool_bytes=\(Memory.cacheMemory) cache=none"
-                        )
-                    } catch is CancellationError { throw CancellationError() } catch {
-                        answers[key] = .object([
-                            "type": .string("box"), "error": .string("invalid_question"),
-                            "reason": .string(error.localizedDescription),
-                            "message": .string(error.localizedDescription),
-                        ])
-                    }
-                    continue
-                }
-                let q: D3Question
-                do {
-                    try Self.validateQuestionFields(raw)
-                    q = try D3Question(raw)
-                } catch {
-                    answers[key] = .object([
-                        "type": .string(raw["type"]?.string ?? ""),
-                        "error": .string("invalid_question"),
-                        "reason": .string(error.localizedDescription),
-                        "message": .string(error.localizedDescription),
-                    ])
-                    continue
-                }
-                do {
-                    let result = try await model.decide(
-                        state: state,
-                        question: q,
-                        images: images,
-                        videos: videos
-                    )
-                    total += result.inputTokens
-                    if completed > 0 && metadata.configuration.attentionMode == .prefixBidirectional {
-                        total -= result.stateTokens
-                    }
-                    completed += 1
-                    answers[key] = result.answer
-                    print(
-                        "[Decision] model=\(name) question=\(key) input_tokens=\(result.inputTokens) output_tokens=0 prompt_tps=\(result.promptTokensPerSecond) active_bytes=\(Memory.activeMemory) pool_bytes=\(Memory.cacheMemory) cache=none"
-                    )
-                } catch is CancellationError { throw CancellationError() } catch {
-                    answers[key] = .object([
-                        "type": .string(raw["type"]?.string ?? ""),
-                        "error": .string("invalid_model_output"),
-                        "reason": .string(error.localizedDescription),
-                        "message": .string(error.localizedDescription),
-                    ])
-                }
+            let execution = try await model.execute(
+                state: state,
+                questions: questions,
+                images: images,
+                videos: videos
+            )
+            for item in execution.perQuestionLog {
+                print(
+                    "[Decision] model=\(modelID) format=\(metadata.format.rawValue) question=\(item.key) type=\(item.type) input_tokens=\(item.inputTokens) output_tokens=0 prompt_tps=\(Double(item.inputTokens)/max(item.seconds, 1e-9)) elapsed_s=\(String(format: "%.4f", item.seconds)) warm_hit=\(warmHit) active_bytes=\(Memory.activeMemory) pool_bytes=\(Memory.cacheMemory)"
+                )
             }
             let response = MLXLMCommon.JSONValue.object([
-                "model": .string(name), "answers": .object(answers),
-                "usage": .object(["input_tokens": .int(total), "output_tokens": .int(0)]),
+                "model": .string(modelID),
+                "answers": .object(execution.answers),
+                "usage": .object([
+                    "input_tokens": .int(execution.inputTokens),
+                    "output_tokens": .int(0),
+                ]),
             ])
-            let data = try JSONEncoder().encode(response)
-            await model.unload()
-            return data
+            let encoded = try JSONEncoder().encode(response)
+            if !retainWarm {
+                if warmResident?.modelID == modelID { warmResident = nil }
+                await model.unload()
+            }
+            return encoded
         } catch {
-            await model.unload()
+            if !retainWarm {
+                if warmResident?.modelID == modelID { warmResident = nil }
+                await model.unload()
+            }
             throw error
         }
     }
+
     /// Match the server model-list UI; visibility does not forbid explicit requests.
     nonisolated static func exposureID(for modelID: String) -> String {
         modelID.split(separator: "/").last.map(String.init)?.lowercased() ?? modelID.lowercased()
@@ -331,5 +444,4 @@ actor DecisionService {
             return url
         }
     }
-
 }

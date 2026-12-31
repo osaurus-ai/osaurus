@@ -72,6 +72,7 @@ public struct MemoryTurnRecord: Sendable {
     /// Key transcript rows are written under. Nil skips both transcript
     /// lanes (agent and project), e.g. a chat with no persisted session.
     public var transcriptConversationId: String?
+    /// Without the contract a delegated task is sent with.
     public var userMessage: String
     /// A host-authored user turn (helper report) is never stored as the
     /// user's words; the assistant's reply to it still is.
@@ -110,7 +111,7 @@ public struct MemoryTurnRecord: Sendable {
         self.agentId = agentId
         self.conversationId = conversationId
         self.transcriptConversationId = transcriptConversationId
-        self.userMessage = userMessage
+        self.userMessage = DispatchEnvelope.withoutDelegationContract(userMessage)
         self.userIsHostAuthored = userIsHostAuthored
         self.assistantMessage = assistantMessage
         self.userChunkIndex = userChunkIndex

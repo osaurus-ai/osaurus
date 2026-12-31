@@ -186,7 +186,7 @@ struct ResponsesVisualLifecycleTests {
         await finalizer.value
         #expect(returned)
         #expect(turn.content == text)
-        #expect(processor.pacingTimer == nil)
+        #expect(processor.deliveryTimer == nil)
         processor.receiveReasoning("New actual reasoning.")
         #expect(turn.isReasoningActive)
     }

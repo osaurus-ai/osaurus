@@ -176,15 +176,16 @@ public struct SystemPromptComposer: Sendable {
     /// Derive the effective user query: prefer the explicit `query`, else
     /// the most recent user message text. Returns "" if neither is available.
     /// This feeds memory recall only; prompt and tool shape must not depend on
-    /// query wording.
+    /// query wording. A delegated task is searched without its contract, as
+    /// memory stores it.
     static func resolveEffectiveQuery(query: String, messages: [ChatMessage]) -> String {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { return trimmed }
+        if !trimmed.isEmpty { return DispatchEnvelope.withoutDelegationContract(trimmed) }
         for msg in messages.reversed() where msg.role == "user" {
             if let content = msg.content?.trimmingCharacters(in: .whitespacesAndNewlines),
                 !content.isEmpty
             {
-                return content
+                return DispatchEnvelope.withoutDelegationContract(content)
             }
         }
         return ""

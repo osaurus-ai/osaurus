@@ -269,10 +269,20 @@ final class ChatSessionsManager: ObservableObject {
         sessions.removeAll { $0.id == id }
         AttentionProducers.conversationDeleted(id)
         ChatWindowState.conversationsDeleted([id])
+        Self.removeTranscripts(of: [id])
         // Drop the session's file history and collect its now-unreferenced
         // snapshot blobs.
         Task { await FileChangeJournal.shared.purgeSession(id.uuidString) }
         Task { await HarnessSessionManager.shared.close(chatId: id) }
+    }
+
+    /// `search_memory` quotes the transcript word for word, so a deleted chat
+    /// leaves it too.
+    private static func removeTranscripts(of ids: Set<UUID>) {
+        let chats = Set(ids.map(\.uuidString))
+        Task.detached(priority: .utility) {
+            await MemoryService.shared.removeTranscripts(ofDeletedChats: chats)
+        }
     }
 
     /// Delete every session owned by an agent. Strict ownership match, unlike
@@ -307,6 +317,7 @@ final class ChatSessionsManager: ObservableObject {
         }
         sessions.removeAll { idSet.contains($0.id) }
         ChatWindowState.conversationsDeleted(idSet)
+        Self.removeTranscripts(of: idSet)
         for id in ids {
             AttentionProducers.conversationDeleted(id)
             Task { await FileChangeJournal.shared.purgeSession(id.uuidString) }

@@ -336,7 +336,8 @@ struct EditableTextView: NSViewRepresentable {
 
         func undoManager(for view: NSTextView) -> UndoManager? {
             if let editorUndoManager { return editorUndoManager }
-            let manager = UndoManager()
+            let manager = EditorUndoManager()
+            manager.textView = view
             editorUndoManager = manager
             return manager
         }
@@ -406,6 +407,32 @@ struct EditableTextView: NSViewRepresentable {
             commit()
             return true
         }
+    }
+}
+
+// MARK: - EditorUndoManager
+
+/// Leaves the history alone while the editor is read-only. The text view stays
+/// first responder when the composer locks, so Cmd+Z still arrives. AppKit
+/// then refuses to put deleted text back but goes on to undo the typing before
+/// it, reading characters that aren't there, and throws `NSRangeException`.
+/// The same history works again once the editor unlocks.
+final class EditorUndoManager: UndoManager {
+    weak var textView: NSTextView?
+
+    private var isReadOnly: Bool { textView?.isEditable == false }
+
+    override var canUndo: Bool { !isReadOnly && super.canUndo }
+    override var canRedo: Bool { !isReadOnly && super.canRedo }
+
+    override func undo() {
+        guard !isReadOnly else { return }
+        super.undo()
+    }
+
+    override func redo() {
+        guard !isReadOnly else { return }
+        super.redo()
     }
 }
 

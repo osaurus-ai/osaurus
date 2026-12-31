@@ -957,8 +957,9 @@ enum ExternalModelLocator {
         let vocabTXT = probe("vocab.txt")
         let tokenizerModel = probe("tokenizer.model")
         let spieceModel = probe("spiece.model")
+        let tiktokenModel = probe("tiktoken.model")
         let tokenizerProbes = [
-            tokenizerJSON, merges, vocabJSON, vocabTXT, tokenizerModel, spieceModel,
+            tokenizerJSON, merges, vocabJSON, vocabTXT, tokenizerModel, spieceModel, tiktokenModel,
         ]
 
         var sawSafetensors = false
@@ -1017,6 +1018,7 @@ enum ExternalModelLocator {
             || (merges == .present && (vocabJSON == .present || vocabTXT == .present))
             || tokenizerModel == .present
             || spieceModel == .present
+            || tiktokenModel == .present
         guard hasTokenizer else {
             return BundleDiagnostic(
                 isValid: false,

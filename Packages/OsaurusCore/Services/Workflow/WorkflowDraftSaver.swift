@@ -79,9 +79,10 @@ enum WorkflowDraftSaver {
     static func renameNotice(for draft: WorkflowDraft) -> String? {
         let store = InstalledWorkflowStore.shared
         guard let templateID = draft.templateID, let installed = store.workflow(templateID: templateID),
-            let next = store.renamedName(for: draft.name, id: installed.id), next != installed.name
+            let renamed = store.renamed(for: draft.name, id: installed.id), case let next = renamed.name,
+            next != installed.name
         else { return nil }
         return L(
-            "Also renames the workflow from “\(installed.name)” to “\(next)”. Agents and the Orchestrator will call it \(InstalledWorkflow.toolName(for: next)).")
+            "Also renames the workflow from “\(installed.name)” to “\(next)”. Agents and the Orchestrator will call it \(renamed.toolName).")
     }
 }

@@ -1,12 +1,18 @@
-# D3 decision requests
+# System One decision requests
 
-D3, D3 Flash and D3 Turbo are decision backbones, not text generators. Install the complete bundle, including `decision/decision_config.json` and `decision/readout.safetensors`, and use the normal model settings to control API catalog visibility. Hidden models can still be requested explicitly, matching the existing server setting; authentication and memory admission still apply. Installed decision bundles have a D3 badge and are excluded from chat, agent and worker pickers.
+Decision models are non-generative classification and scoring backbones, not text generators. Supported formats on `POST /v1/systemone`:
 
-Use the normal Osaurus API authentication with `POST /v1/systemone`:
+- **D3 / D3 Flash / D3 Turbo / D3.1-nano** (`d3-code-readout-v1`, both OsaurusAI JANG bundles and upstream Hugging Face bundles). Supports text, JSON, images, videos, and (for Turbo) `box` questions. `prefix_bidir` bundles (D3 Turbo, D3.1-nano) execute exact StateOnce prefix reuse across all questions in a request.
+- **NVIDIA Nemotron 3.5 Decision 8B** (`nemotron-decision-v1` on `ministral3` with `decision.json` and `decision_template.jinja`). Supports text and JSON `choice`, `noul`, and `score` questions with bidirectional attention and candidate-only `lm_head` projection.
+- **Cloudflare Clef** (`qwen3_5`) & **Clef 2** (`qwen4_moe`) (`clef-joint-schema-v1` with `joint_head_config.json` and `joint_head.safetensors`). Answers all `choice`, `noul`, and `score` questions jointly in a single causal forward pass, with text, JSON, image, and video inputs (including native `tiktoken.model` support and SSD-streamed PLE n-gram tables on Clef 2).
+
+Install any complete bundle and use normal model settings to control API catalog visibility. Hidden models can still be requested explicitly; authentication and memory admission still apply. Installed decision bundles carry a Decision label and are excluded from chat, agent, and worker pickers.
+
+Use normal Osaurus API authentication with `POST /v1/systemone`:
 
 ```json
 {
-  "model": "OsaurusAI/d3-flash-JANG_4M",
+  "model": "vllm-sr/d3.1-nano",
   "state": "Write a Python function that reverses a string.",
   "questions": {
     "kind": {
@@ -22,10 +28,8 @@ Use the normal Osaurus API authentication with `POST /v1/systemone`:
 }
 ```
 
-`GET /v1/systemone/models` lists exposed installed decision bundles. Each answer has the question's type and its typed result. Invalid questions produce per-question error objects while other questions continue. Input option order is preserved. `usage.output_tokens` is zero; prompt throughput describes a forward pass, not generated tokens per second.
+`GET /v1/systemone/models` lists exposed installed decision bundles (including `decision_format`). Each answer has the question's type and its typed result. Invalid questions produce per-question error objects while other questions continue. `usage.output_tokens` is zero; prompt throughput describes forward-pass processing, not generated tokens per second.
 
-Images and videos accept base64 data URLs in their respective arrays, applying to every question. The endpoint never reads caller-supplied filesystem paths or fetches arbitrary URLs. Turbo additionally supports image questions such as `{"type":"box","instructions":"Find the red ball"}`, returning normalized top/bottom/left/right edges and confidence.
+Images and videos accept base64 data URLs in their respective arrays, applying to every question (for multimodal decision families: D3, D3.1-nano, Clef, Clef 2; text-only Nemotron rejects media with a typed error). The endpoint never reads caller-supplied filesystem paths or fetches arbitrary URLs.
 
-This first endpoint does not implement the vendor's asset-reference composition, video-at boxes or video tracking. Unsupported fields/types return errors instead of being ignored. StateOnce is also not implemented: each question executes a complete, cache-free forward. This changes performance relative to the vendor's StateOnce optimization, not the trained attention contract.
-
-Decision requests use the existing compatibility/version checks, shard validation, memory safety plan, deletion protection, auxiliary-work residency policy and exclusive GPU gate. An unrelated API request cannot evict an existing chat model without ownership. Each request loads its own weights, answers its questions, then unloads and drains before releasing the gate. No autoregressive cache, SSD prompt checkpoint, sampler, reasoning effort or speculative decoding setting applies to these models. Normal chat models retain their existing runtime paths.
+Decision requests use the existing compatibility/version checks, shard validation, memory safety plan, deletion protection, auxiliary-work residency policy, and exclusive GPU gate (`MetalGate`). An unrelated API request cannot evict an existing chat model without ownership. Between consecutive `/v1/systemone` requests, the active decision model stays warm in memory according to the configured idle residency policy (default 120 s burst window under `.automatic`, immediate unload under `.immediately` or temporary chat swaps) while releasing `MetalGate` and clearing transient scratch buffers immediately after every request. Warm decision weights are evicted cleanly before chat/LLM/VLM loads, on model switch, on deletion, under OS memory pressure, or after the idle window.

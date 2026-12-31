@@ -107,6 +107,10 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
     /// Pinned until the user updates.
     public var templateVersion: Int
     public var name: String
+    /// What the tool name is built from when `name` has letters a tool name
+    /// can't hold (`会议纪要`). Nil when `name` itself gives the tool name,
+    /// and on workflows installed before this was recorded.
+    public var toolSlug: String?
     public var bindings: InstallBindings
     public var needsSetup: Bool
     public var orchestratorVisible: Bool
@@ -254,7 +258,22 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
     }
 
     /// Tool name agents see for this workflow: `workflow_<slug>`.
-    public var toolName: String { Self.toolName(for: name) }
+    public var toolName: String { Self.toolName(for: toolSlug ?? name) }
+
+    /// `name` in Latin letters, for a tool name that still says what the
+    /// workflow is: `会议纪要` → `hui-yi-ji-yao`. Nil when the plain slug
+    /// already keeps every letter.
+    static func romanizedSlug(for name: String) -> String? {
+        let losesLetters = name.unicodeScalars.contains { !$0.isASCII && CharacterSet.alphanumerics.contains($0) }
+        guard losesLetters else { return nil }
+        let latin = name.applyingTransform(StringTransform("Any-Latin; Latin-ASCII"), reverse: false) ?? name
+        let slug = Template.slug(for: latin)
+        guard slug.count > maximumRomanizedSlugLength else { return slug }
+        let cut = slug.prefix(maximumRomanizedSlugLength)
+        return String(cut[..<(cut.lastIndex(of: "-") ?? cut.endIndex)])
+    }
+
+    private static let maximumRomanizedSlugLength = 48
 
     public static func toolName(for name: String) -> String {
         "workflow_" + Template.slug(for: name).replacingOccurrences(of: "-", with: "_")
@@ -272,6 +291,7 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
         case selfHeal = "self_heal"
         case selfHealedSignature = "self_healed_signature"
         case keptName = "kept_name"
+        case toolSlug = "tool_slug"
         case formerNames = "former_names"
         case isPinned = "is_pinned"
         case pinnedAt = "pinned_at"
@@ -296,6 +316,7 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
         selfHealedSignature = try c.decodeIfPresent(String.self, forKey: .selfHealedSignature)
         tags = Self.normalizedTags(try c.decodeIfPresent([String].self, forKey: .tags) ?? [])
         keptName = try c.decodeIfPresent(String.self, forKey: .keptName)
+        toolSlug = try c.decodeIfPresent(String.self, forKey: .toolSlug)
         formerNames = try c.decodeIfPresent([String].self, forKey: .formerNames) ?? []
         isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
         pinnedAt = try c.decodeIfPresent(Date.self, forKey: .pinnedAt)

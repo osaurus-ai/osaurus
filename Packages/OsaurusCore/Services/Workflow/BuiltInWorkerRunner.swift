@@ -28,7 +28,7 @@ enum BuiltInWorkerRunner {
 
     static let filesNeedsFolderMessage =
         "The Files helper works in this chat's working folder, and none is attached. "
-        + "Pick one with the Folder chip above the chat input."
+        + "Pick one with Add folder in the chat input's + menu."
 
     static func run(_ worker: BuiltInWorker, task: String, context: WorkflowNodeContext) async throws
         -> AgentNodeExecutor.Delegated

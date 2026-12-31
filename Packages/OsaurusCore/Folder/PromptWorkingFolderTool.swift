@@ -77,7 +77,7 @@ public final class PromptWorkingFolderTool: OsaurusTool, @unchecked Sendable {
     /// where the tool is not exposed (HTTP, plugin, delegation, VM mode).
     static let attachFolderSteer =
         "Call `prompt_working_folder` to open a folder picker for the user; if that tool is not "
-        + "in your tools, ask the user to attach a folder via the Folder chip."
+        + "in your tools, ask the user to attach a folder with Add folder in the chat input's + menu."
 
     /// Whether the tool belongs in a turn's schema. Pure so the contract is
     /// unit-testable:
@@ -167,7 +167,7 @@ public final class PromptWorkingFolderTool: OsaurusTool, @unchecked Sendable {
         guard let box = ChatExecutionContext.currentChatSessionBox else {
             return Self.unavailableEnvelope(
                 "prompt_working_folder needs a live chat session to attach the folder to, and this "
-                    + "execution has none. Ask the user to attach a folder via the Folder chip instead."
+                    + "execution has none. Ask the user to attach a folder with Add folder in the chat input's + menu instead."
             )
         }
 
@@ -234,7 +234,7 @@ public final class PromptWorkingFolderTool: OsaurusTool, @unchecked Sendable {
                 kind: .userDenied,
                 message:
                     "The folder picker was dismissed, so no working folder was attached and nothing "
-                    + "was written. To save files, attach a folder with the Folder chip or ask again; "
+                    + "was written. To save files, attach a folder with Add folder in the chat input's + menu or ask again; "
                     + "otherwise the content can be given directly in the chat.",
                 tool: "prompt_working_folder",
                 retryable: false
@@ -243,8 +243,8 @@ public final class PromptWorkingFolderTool: OsaurusTool, @unchecked Sendable {
             return ToolEnvelope.failure(
                 kind: .executionError,
                 message:
-                    "The folder could not be attached: \(message). Ask the user to attach a folder via "
-                    + "the Folder chip, or deliver the content with share_artifact.",
+                    "The folder could not be attached: \(message). Ask the user to attach a folder with "
+                    + "Add folder in the chat input's + menu, or deliver the content with share_artifact.",
                 tool: "prompt_working_folder",
                 retryable: false
             )

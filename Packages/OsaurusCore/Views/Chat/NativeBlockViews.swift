@@ -4,8 +4,8 @@
 //
 //  Pure AppKit views for block types that avoid SwiftUI in table cells.
 //
-//    NativeTypingIndicatorView     — waving CALayer dots + memory label
-//    NativePendingToolCallView     — orbiting node + shimmering tool title
+//    NativeTypingIndicatorView     — waving CALayer dots + one status text
+//    NativePendingToolCallView     — a running tool row for a call being written
 //    (NativeArtifactCardView lives in NativeArtifactCardView.swift)
 //
 
@@ -16,31 +16,23 @@ import SwiftUI
 // MARK: - NativeTypingIndicatorView
 
 final class NativeTypingIndicatorView: NSView {
-    private static let dotSize: CGFloat = 6
+    /// The dots fill the activity rows' icon column and the status starts on
+    /// their text edge, so nothing shifts sideways when a row takes over.
+    private static let dotSize: CGFloat = 4
+    private static let dotGap: CGFloat = 2
+    private static let dotsWidth = 3 * dotSize + 2 * dotGap
 
     // MARK: Subviews
 
     private let dotStack = NSStackView()
     private var dots: [CALayer] = []
-    private let memoryIcon = NSImageView()
-    private let memoryLabel = NSTextField(labelWithString: "")
-    private var memoryStack: NSStackView?
-    /// Last readout written to `memoryLabel`; unchanged ticks are skipped.
-    private var lastMemoryText: String?
-    /// Inline prefill token counter, the shared `StatusChip`, next to the
-    /// RAM indicator. Runtime progress augments the pending dots instead
-    /// of replacing them or borrowing another request's loading phase.
-    private let prefillChip = NSHostingView.embedded(rootView: AnyView(EmptyView()))
-    /// The unscoped theme: the chip resolves its own catalog family.
-    private var chipTheme: (any ThemeProtocol)?
-    /// "Finishing up…" caption shown beside the dots in the `.finishing`
-    /// phase: the model's output is complete, the run is still open on the
-    /// engine's post-generation tail (Stop live, input locked). Replaces the
-    /// RAM / prefill indicators, which describe generation, not the tail.
+    /// The one thing worth saying about the wait: "Reading prompt 92%",
+    /// "Loading model…", "Finishing up…", or nothing. Token counts and memory
+    /// use are in the row's tooltip.
     private let statusLabel = NSTextField(labelWithString: "")
-
-    /// Hairline between the dots and the RAM / prefill readout.
-    private let metaDivider = NSView()
+    private var statusLeading: NSLayoutConstraint?
+    private var dotLeading: NSLayoutConstraint?
+    private var memoryText: String?
 
     // MARK: Animation
 
@@ -96,15 +88,15 @@ final class NativeTypingIndicatorView: NSView {
     ) {
         catalogAssignmentTarget([ThinkingInspectionStyle.key + "elements.layout.statusPaddingY", AgentContentSurfaceAssignments.key(33, "generation")], name: "Generation status row", theme: theme)
         wantsLayer = true
-        layer?.backgroundColor = NSColor(AgentContentSurfaceAssignments.color(33, "generation", theme)).cgColor
-        chipTheme = theme
+        layer?.backgroundColor = AgentContentSurfaceAssignments.rowFill(33, "generation", theme)?.cgColor
         let theme = theme.catalogFamily(33)
         self.phase = phase
         scopedPrefill = phase == .generating ? prefillProgress : nil
-        refreshLoadingPhase()
-        guard self.theme == nil || !isSameTheme(theme) else { return }
-        self.theme = theme
-        updateColors(theme)
+        if self.theme == nil || !isSameTheme(theme) {
+            self.theme = theme
+            updateColors(theme)
+        }
+        refreshStatus()
     }
 
     // MARK: - Private: Build
@@ -115,7 +107,7 @@ final class NativeTypingIndicatorView: NSView {
 
         // Dot container
         dotStack.orientation = .horizontal
-        dotStack.spacing = 4
+        dotStack.spacing = Self.dotGap
         dotStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(dotStack)
 
@@ -134,20 +126,18 @@ final class NativeTypingIndicatorView: NSView {
             dots.append(circle)
         }
 
-        NSLayoutConstraint.activate([
-            dotStack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            dotStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-
-        // "Finishing up…" caption beside the dots (hidden unless `.finishing`).
-        // Sits where the RAM indicator does in the generating phase.
-        statusLabel.stringValue = L("Finishing up…")
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.isHidden = true
         addSubview(statusLabel)
+        let leading = dotStack.leadingAnchor.constraint(equalTo: leadingAnchor)
+        dotLeading = leading
+        let gap = statusLabel.leadingAnchor.constraint(equalTo: dotStack.trailingAnchor, constant: 10)
+        statusLeading = gap
         NSLayoutConstraint.activate([
-            statusLabel.leadingAnchor.constraint(equalTo: dotStack.trailingAnchor, constant: 10),
+            leading, gap,
+            dotStack.centerYAnchor.constraint(equalTo: centerYAnchor),
             statusLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
         ])
 
         // height is controlled by the parent cell — no fixed height constraint here
@@ -157,141 +147,70 @@ final class NativeTypingIndicatorView: NSView {
         let monitor = SystemMonitorService.shared
         // Re-entering a window must not stack a second 2s poll on the main thread.
         if memoryPollTimer?.isValid == true {
-            updateMemoryLabel(monitor: monitor)
+            updateMemory(monitor: monitor)
             return
         }
         memoryPollTimer?.invalidate()
         let t = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.updateMemoryLabel(monitor: monitor)
+                self?.updateMemory(monitor: monitor)
             }
         }
         t.tolerance = 0.5
         memoryPollTimer = t
 
-        updateMemoryLabel(monitor: monitor)
+        updateMemory(monitor: monitor)
     }
 
-    private func refreshLoadingPhase() {
-        // Logical completion and producer drain are separate. This row keeps
-        // Stop/input state honest while no longer animating a typing cursor.
-        let finishing = phase == .finishing
-        statusLabel.isHidden = !finishing
-        updatePrefillBadge(finishing ? nil : scopedPrefill)
-        if finishing { memoryStack?.isHidden = true }
-    }
-
-    /// Show/refresh the inline prefill token counter next to the RAM indicator.
-    /// Renders `completed/total` (e.g. `0/12345`) while a prefill with a known
-    /// token total is in flight; hides otherwise.
-    private func updatePrefillBadge(_ progress: PrefillProgressState?) {
-        let text: String
-        if case .loadingModel(let reloadCause) = phase {
-            text = reloadCause?.reloadLabel ?? L("Loading model…")
-        } else if let progress, progress.totalUnitCount > 0 {
-            text = "\(progress.stage.localizedDisplayTitle) "
-                + "\(progress.completedUnitCount)/\(progress.totalUnitCount) · \(Int(progress.percentCompleted))%"
-        } else {
-            prefillChip.isHidden = true
-            return
-        }
-        guard let chipTheme else {
-            prefillChip.isHidden = true
-            return
-        }
-        prefillChip.rootView = AnyView(StatusChip(text).monospacedDigit().environment(\.theme, chipTheme))
-        prefillChip.isHidden = false
-        // The counter lives inside the RAM stack, so make sure that stack is
-        // visible even if the periodic memory poll hasn't fired yet.
-        memoryStack?.isHidden = false
-    }
-
-    private func updateMemoryLabel(monitor: SystemMonitorService) {
-        guard phase != .finishing else {
-            memoryStack?.isHidden = true
-            return
-        }
-        updateMemoryLabel(usedGB: monitor.usedMemoryGB, totalGB: monitor.totalMemoryGB)
-    }
-
-    /// Runs on every 2s poll tick, so it only swaps the readout text. Fonts,
-    /// colors and catalog styling are resolved in `applyMemoryColors`, which
-    /// runs when the stack is built and when the theme changes. Rebuilding
-    /// them per tick stalled the main thread under memory pressure (e.g.
-    /// during a cold model load), surfacing as an App Hang.
-    func updateMemoryLabel(usedGB used: Double, totalGB total: Double) {
-        guard total > 0, phase != .finishing else {
-            memoryStack?.isHidden = true
-            return
-        }
-        ensureMemoryStack()
-        memoryStack?.isHidden = false
-        let text = String(format: "%.1f / %.0f GB", used, total)
-        guard text != lastMemoryText else { return }
-        lastMemoryText = text
-        setMemoryText(text)
-    }
-
-    /// Replace the readout text while keeping the attributes already applied
-    /// by `applyMemoryColors` (font, color, kern, paragraph style).
-    private func setMemoryText(_ text: String) {
-        let current = memoryLabel.attributedStringValue
-        if current.length > 0 {
-            let attributes = current.attributes(at: 0, effectiveRange: nil)
-            memoryLabel.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
-        } else {
-            memoryLabel.stringValue = text
-            if let theme { applyMemoryColors(theme) }
+    /// The text beside the dots, or nil when there is nothing to add.
+    private var statusText: String? {
+        switch phase {
+        case .finishing:
+            return L("Finishing up…")
+        case .loadingModel(let reloadCause):
+            return reloadCause?.reloadLabel ?? L("Loading model…")
+        case .generating:
+            guard let progress = scopedPrefill, progress.totalUnitCount > 0 else { return nil }
+            switch progress.stage {
+            case .prefill, .complete: return "\(L("Reading prompt")) \(Int(progress.percentCompleted))%"
+            default: return progress.stage.localizedDisplayTitle
+            }
         }
     }
 
-    private func ensureMemoryStack() {
-        guard memoryStack == nil else { return }
-
-        let stack = NSStackView()
-        stack.orientation = .horizontal
-        stack.spacing = theme.map { ThinkingInspectionStyle.metric("gap", 4, $0) } ?? 4
-        stack.translatesAutoresizingMaskIntoConstraints = false
-
-        configureMemoryViews()
-        prefillChip.translatesAutoresizingMaskIntoConstraints = false
-        prefillChip.sizingOptions = [.intrinsicContentSize]
-        prefillChip.isHidden = true
-
-        metaDivider.wantsLayer = true
-        metaDivider.translatesAutoresizingMaskIntoConstraints = false
-        metaDivider.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        metaDivider.heightAnchor.constraint(equalToConstant: 12).isActive = true
-        stack.addArrangedSubview(metaDivider)
-        stack.setCustomSpacing(10, after: metaDivider)
-        stack.addArrangedSubview(memoryIcon)
-        stack.addArrangedSubview(memoryLabel)
-        stack.addArrangedSubview(prefillChip)
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: dotStack.trailingAnchor, constant: theme.map { ThinkingInspectionStyle.metric("gap", 10, $0) } ?? 10),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        memoryStack = stack
-        updatePrefillBadge(scopedPrefill)
+    private func refreshStatus() {
+        let text = statusText ?? ""
+        if let theme, statusLabel.stringValue != text {
+            statusLabel.attributedStringValue = NSAttributedString(
+                string: text,
+                attributes: ActivityText.attributes(
+                    33, "caption", color: NSColor(theme.text.secondary), theme: theme, digits: true))
+        }
+        statusLabel.isHidden = text.isEmpty
+        refreshToolTip()
     }
 
-    private func configureMemoryViews() {
-        memoryIcon.image = SymbolImageCache.image("memorychip", accessibilityDescription: nil)
-        memoryIcon.translatesAutoresizingMaskIntoConstraints = false
-        memoryIcon.widthAnchor.constraint(equalToConstant: 12).isActive = true
-        memoryIcon.heightAnchor.constraint(equalToConstant: 12).isActive = true
-        memoryLabel.translatesAutoresizingMaskIntoConstraints = false
-        if let theme { applyMemoryColors(theme) }
+    private func refreshToolTip() {
+        var facts: [String] = []
+        if let progress = scopedPrefill, progress.totalUnitCount > 0 {
+            facts.append(
+                "\(progress.completedUnitCount.formatted()) / \(progress.totalUnitCount.formatted()) \(L("tokens"))")
+        }
+        // Memory describes generation, not the tail after it.
+        if phase != .finishing, let memoryText { facts.append("\(L("Memory")) \(memoryText)") }
+        let text = facts.isEmpty ? nil : facts.joined(separator: "\n")
+        if toolTip != text { toolTip = text }
     }
 
-    private func applyMemoryColors(_ theme: any ThemeProtocol) {
-        let secondary = NSColor(theme.text.secondary)
-        metaDivider.layer?.backgroundColor = NSColor(theme.border.default).cgColor
-        memoryIcon.contentTintColor = secondary
-        memoryLabel.textColor = secondary
-        memoryLabel.font = theme.nsFont(.micro, monospacedDigit: true)
-        ThinkingInspectionStyle.label(memoryLabel, property: "caption", color: secondary, theme: theme, monospacedDigit: true)
+    private func updateMemory(monitor: SystemMonitorService) {
+        updateMemory(usedGB: monitor.usedMemoryGB, totalGB: monitor.totalMemoryGB)
+    }
+
+    func updateMemory(usedGB used: Double, totalGB total: Double) {
+        let text = total > 0 ? String(format: "%.1f / %.0f GB", used, total) : nil
+        guard text != memoryText else { return }
+        memoryText = text
+        refreshToolTip()
     }
 
     private func updateColors(_ theme: any ThemeProtocol) {
@@ -300,12 +219,12 @@ final class NativeTypingIndicatorView: NSView {
         CATransaction.setDisableActions(true)
         for dot in dots { dot.backgroundColor = accent.cgColor }
         CATransaction.commit()
-        statusLabel.textColor = NSColor(theme.text.secondary)
-        statusLabel.font = theme.nsFont(.caption)
-        applyMemoryColors(theme)
+        statusLabel.stringValue = ""  // rebuilt in the new style by refreshStatus
+        statusLabel.catalogAssignmentTarget(
+            [ThinkingInspectionStyle.key + "caption"], name: "Generation status text", theme: theme)
         // The row sits where the reply will start, so it draws no box unless
         // the generation row itself is assigned one.
-        layer?.backgroundColor = NSColor(AgentContentSurfaceAssignments.color(33, "generation", theme)).cgColor
+        layer?.backgroundColor = AgentContentSurfaceAssignments.rowFill(33, "generation", theme)?.cgColor
         layer?.borderColor = NSColor(theme.border.default).cgColor
         layer?.borderWidth = ThinkingInspectionStyle.metric("elements.generation.borderWidth", 0, theme)
         layer?.cornerRadius = CGFloat(theme.radius.large)
@@ -315,16 +234,9 @@ final class NativeTypingIndicatorView: NSView {
             c.priority = .init(750); c.isActive = true; inspectionMinimumHeight = c
         }
         inspectionMinimumHeight?.constant = height
-        let pad = ThinkingInspectionStyle.metric("elements.generation.padding", 0, theme)
-        let gap = ThinkingInspectionStyle.metric("gap", theme.space.s4, theme)
-        dotStack.spacing = max(5, gap); memoryStack?.spacing = gap
-        for c in constraints {
-            let view = c.firstItem as? NSView
-            if view === dotStack, c.firstAttribute == .leading { c.constant = pad }
-            if (view === statusLabel || view === memoryStack), c.firstAttribute == .leading { c.constant = gap }
-        }
-        ThinkingInspectionStyle.label(statusLabel, property: "label", color: NSColor(theme.text.primary), theme: theme)
-        updatePrefillBadge(scopedPrefill)
+        dotLeading?.constant = ThinkingInspectionStyle.metric("elements.generation.padding", 0, theme)
+        let gap = ActivityRowMetrics.thinking(theme).iconGap
+        statusLeading?.constant = max(0, ActivityRowMetrics.iconColumn + gap - Self.dotsWidth)
     }
 
     /// A staggered swell-and-fade wave across the three dots, run entirely
@@ -372,117 +284,49 @@ final class NativeTypingIndicatorView: NSView {
 
 // MARK: - NativePendingToolCallView
 
+/// A tool call the model is still writing. Drawn exactly like a running tool
+/// row, so the pending → running → done transition doesn't move anything.
 final class NativePendingToolCallView: NSView {
-
-    // MARK: Subviews
-
-    /// Running node, matching the tool timeline node, with the category glyph.
-    private let node = ActivityNodeView()
-    /// Always running here, so the title shimmers to signal progress.
-    private let shimmerLabel = ShimmerLabel()
-
-    private static let nodeSize = ActivityNodeStyle.side
-
-    // MARK: Init
+    private let header = ActivityHeaderView()
+    private var metrics = ActivityRowMetrics.tool(CustomizableTheme.light())
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        buildViews()
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        header.setExpanded(nil)
+        addSubview(header)
+        NSLayoutConstraint.activate([
+            header.leadingAnchor.constraint(equalTo: leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: trailingAnchor),
+            header.topAnchor.constraint(equalTo: topAnchor),
+            header.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Stop the shimmer when the cell leaves the window so recycled/offscreen
-    /// instances don't keep animating.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window != nil {
-            shimmerLabel.start()
-            node.setRunning(true)
-        } else {
-            shimmerLabel.stop()
-            node.setRunning(false)
-        }
-    }
-
-    // MARK: Configure
-
-    func configure(
-        toolName: String,
-        argPreview: String?,
-        argSize: Int,
-        theme: any ThemeProtocol
-    ) {
+    /// `argSize` drives the byte counter in the title: a long file write
+    /// otherwise renders a motionless row until its arguments are complete.
+    func configure(toolName: String, argSize: Int, theme: any ThemeProtocol) {
         let theme = theme.catalogFamily(34)
-        layer?.backgroundColor = NSColor(AgentContentSurfaceAssignments.color(34, "pendingTool", theme)).cgColor
-        catalogAssignmentTarget([AgentContentSurfaceAssignments.key(34, "pendingTool")], name: "Pending tool call", theme: theme)
-        ActivityNodeStyle.applyCard(layer, theme: theme, borderWidth: ActivityInspectionStyle.metric("borderWidth", 1, theme))
-        let pad = ActivityInspectionStyle.layout("toolHeaderPaddingX", "padding", 12, theme)
-        let gap = ActivityInspectionStyle.layout("toolHeaderIconGap", "gap", theme.space.s8, theme)
-        for c in constraints {
-            if c.firstItem as? NSView === node, c.firstAttribute == .leading { c.constant = pad }
-            if c.firstItem as? NSView === shimmerLabel, c.firstAttribute == .leading { c.constant = gap }
-            if c.firstItem as? NSView === shimmerLabel, c.firstAttribute == .trailing { c.constant = -pad }
-        }
-        let titleTracking = theme.assignedTracking(ActivityInspectionStyle.key + "label")
-        let titleLineHeight: CGFloat? = theme.assignedLineHeight(ActivityInspectionStyle.key + "label", fallback: 18)
-        // Running node: accent-colored circle + category glyph. Subagent tools
-        // take their glyph from the capability registry (SSOT) instead of the
-        // generic gear the substring categorizer would assign.
-        let category = ToolCategory.from(toolName: toolName)
-        let glyph = SubagentCapabilityRegistry.iconName(forToolName: toolName) ?? category.icon
-        node.ringWidth = ActivityInspectionStyle.metric("borderWidth", 1, theme)
-        node.cornerRadius = ActivityNodeStyle.cornerRadius(side: Self.nodeSize, theme: theme)
-        node.apply(color: NSColor(theme.status.info.foreground), backing: NSColor(theme.surface.raised))
-        node.setRunning(window != nil)
-        let cfg = theme.symbolConfiguration(.caption, weight: .semibold)
-        node.glyph.image = SymbolImageCache.image(glyph, accessibilityDescription: nil)?
-            .withSymbolConfiguration(cfg)
-
-        // Always running: shimmer the friendly title to signal progress. The
-        // view mirrors the running group row exactly (node + shimmer title), so
-        // the pending → running-group → done transition is seamless — no args
-        // box flashing in and out. `argPreview` is unused; `argSize` drives the
-        // liveness counter, because the DSML envelope buffers to its closing
-        // tag and a long file-write otherwise renders a motionless card.
-        shimmerLabel.configure(
-            text: ToolDisplayName.friendly(
-                for: toolName, running: true, pendingBytes: argSize),
-            font: theme.assignedNativeFont(ActivityInspectionStyle.key + "label", fallback: theme.nsFont(.caption, weight: .semibold)),
-            baseColor: NSColor(theme.text.tertiary),
-            highlightColor: NSColor(theme.text.primary),
-            tracking: titleTracking,
-            lineHeight: titleLineHeight
-        )
-        shimmerLabel.start()
+        metrics = .tool(theme)
+        metrics.applySurface(
+            to: layer, fill: AgentContentSurfaceAssignments.rowFill(34, "pendingTool", theme), theme: theme)
+        catalogAssignmentTarget(
+            [AgentContentSurfaceAssignments.key(34, "pendingTool")], name: "Pending tool call", theme: theme)
+        header.apply(metrics: metrics, fill: nil, hoverFill: nil, theme: theme)
+        // Subagent tools take their glyph from the capability registry instead
+        // of the generic gear the category would assign.
+        header.setIcon(
+            SubagentCapabilityRegistry.iconName(forToolName: toolName) ?? ToolCategory.from(toolName: toolName).icon,
+            color: NSColor(theme.text.secondary))
+        header.setTitle(
+            ToolDisplayName.friendly(for: toolName, running: true, pendingBytes: argSize),
+            running: true, family: 34, theme: theme)
     }
 
-    // MARK: - Private: Build
-
-    private func buildViews() {
-        translatesAutoresizingMaskIntoConstraints = false
-        wantsLayer = true
-
-        node.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(node)
-
-        // Shimmering title
-        shimmerLabel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(shimmerLabel)
-
-        // Node vertically centered in the cell so it lands at the same spot as
-        // the running group row's node (seamless pending → group transition).
-        NSLayoutConstraint.activate([
-            node.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            node.centerYAnchor.constraint(equalTo: centerYAnchor),
-            node.widthAnchor.constraint(equalToConstant: Self.nodeSize),
-            node.heightAnchor.constraint(equalToConstant: Self.nodeSize),
-
-            shimmerLabel.leadingAnchor.constraint(equalTo: node.trailingAnchor, constant: 10),
-            shimmerLabel.centerYAnchor.constraint(equalTo: node.centerYAnchor),
-            shimmerLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
-        ])
-    }
+    func measuredHeight() -> CGFloat { metrics.height }
 }
 
 // MARK: - NativeCodeBlockView
@@ -554,6 +398,20 @@ final class NativeCodeBlockView: NSView {
     /// wearing the last token's color), and later passes are skipped.
     private var streamingHighlightCapped = false
     private static let streamingHighlightInterval: TimeInterval = 0.4
+    /// The code last put in the text view while streaming, with the lengths
+    /// the next append needs, so none of them is counted again.
+    private struct StreamedCode {
+        var text = ""
+        var utf16Length = 0
+        var lineCount = 1
+
+        init(_ text: String = "") {
+            self.text = text
+            utf16Length = text.utf16.count
+            lineCount = CodeContentView.lineCount(of: text)
+        }
+    }
+    private var streamedCode = StreamedCode()
     /// UTF-16 offset of the line start where the next mid-stream pass begins.
     /// Lines before it were colored by an earlier pass and stay as they are;
     /// the finalize pass recolors the whole block with full context.
@@ -625,7 +483,7 @@ final class NativeCodeBlockView: NSView {
         let paragraph = theme.paragraphStyle(.caption)
         langLabel.attributedStringValue = NSAttributedString(string: langLabel.stringValue, attributes: [.font: theme.assignedNativeFont(CodeBlockInspectionStyle.key + "caption", fallback: theme.nsFont(.caption)), .foregroundColor: NSColor(theme.text.secondary), .kern: theme.assignedTracking(CodeBlockInspectionStyle.key + "caption") ?? 0, .paragraphStyle: paragraph])
         layer?.borderColor = NSColor(theme.border.default).cgColor
-        layer?.borderWidth = CodeBlockInspectionStyle.metric("borderWidth", 1, theme)
+        layer?.borderWidth = CodeBlockInspectionStyle.borderWidth(theme)
         copyButton.configureInspection(theme, copied: copiedForInspection)
         copyButton.alphaValue = 1
         headerHeightConstraint?.constant = CodeBlockInspectionStyle.headerHeight(theme)
@@ -679,14 +537,20 @@ final class NativeCodeBlockView: NSView {
         theme: any ThemeProtocol,
         fullRebuild: Bool
     ) {
-        let current = cv.textStorage?.string ?? ""
-        if !fullRebuild, !current.isEmpty, code.hasPrefix(current), let storage = cv.textStorage {
-            let suffix = String(code.dropFirst(current.count))
+        if !fullRebuild, let storage = cv.textStorage, storage.length > 0,
+            storage.length == streamedCode.utf16Length, utf8HasPrefix(code, streamedCode.text)
+        {
+            let start = code.utf8.index(code.utf8.startIndex, offsetBy: streamedCode.text.utf8.count)
+            let suffix = String(code[start...])
             if !suffix.isEmpty {
                 let attrs = storage.attributes(at: storage.length - 1, effectiveRange: nil)
                 storage.append(NSAttributedString(string: suffix, attributes: attrs))
             }
+            streamedCode.text = code
+            streamedCode.utf16Length += suffix.utf16.count
+            streamedCode.lineCount += CodeContentView.lineCount(of: suffix) - 1
         } else {
+            streamedCode = StreamedCode(code)
             cv.textStorage?.setAttributedString(
                 CodeContentView.attributedString(
                     code: code,
@@ -698,7 +562,7 @@ final class NativeCodeBlockView: NSView {
             )
             streamingHighlightedThrough = 0
         }
-        refreshMetricsAndHeight(cv, code: code, theme: theme)
+        refreshMetricsAndHeight(cv, lineCount: streamedCode.lineCount, theme: theme)
     }
 
     /// Leading-edge throttle for the mid-stream highlight wave: if a pass is
@@ -730,7 +594,7 @@ final class NativeCodeBlockView: NSView {
             applyStreamingText(to: cv, code: lastCode, theme: theme, fullRebuild: true)
             return
         }
-        let lineCount = CodeContentView.lineCount(of: lastCode)
+        let lineCount = streamedCode.lineCount
         let tail = CodeContentView.attributedString(
             code: code.substring(from: start),
             language: lastLang,
@@ -754,7 +618,7 @@ final class NativeCodeBlockView: NSView {
         streamingHighlightGutterDigits = digits
         let lastNewline = code.range(of: "\n", options: .backwards)
         streamingHighlightedThrough = lastNewline.location == NSNotFound ? 0 : lastNewline.location + 1
-        refreshMetricsAndHeight(cv, code: lastCode, theme: theme)
+        refreshMetricsAndHeight(cv, lineCount: lineCount, theme: theme)
     }
 
     /// TextKit-only height for parents (`NativeMarkdownView.measuredHeight`) — must not call
@@ -893,16 +757,16 @@ final class NativeCodeBlockView: NSView {
             cacheHighlight: cacheHighlight
         )
         cv.textStorage?.setAttributedString(attrStr)
-        refreshMetricsAndHeight(cv, code: code, theme: theme)
+        refreshMetricsAndHeight(cv, lineCount: CodeContentView.lineCount(of: code), theme: theme)
     }
 
-    private func refreshMetricsAndHeight(_ cv: CodeNSTextView, code: String, theme: any ThemeProtocol) {
+    private func refreshMetricsAndHeight(_ cv: CodeNSTextView, lineCount: Int, theme: any ThemeProtocol) {
         // Must match CodeContentView.buildAttributedString, whose gutter
         // indent is measured with the same font and inset.
         cv.codeFont = theme.nsFont(.code)
         cv.gutterInset = theme.catalogLayoutMetric("component.library.32.elements.layout.gutterGap", inheriting: CodeBlockInspectionStyle.metric("gap", theme.space.s12, theme))
         cv.lineNumberColor = NSColor(theme.text.tertiary)
-        cv.lineCount = CodeContentView.lineCount(of: code)
+        cv.lineCount = lineCount
 
         // update height constraint based on measured text height
         if let tc = cv.textContainer, let lm = cv.layoutManager {

@@ -357,7 +357,7 @@ struct AgentWrapperCatalogTests {
             Issue.record("the Files helper ran with no folder")
         } catch WorkflowNodeError.toolFailed(_, let kind, let message, let retryable) {
             #expect(kind == "unavailable")
-            #expect(message.contains("Folder chip"))
+            #expect(message.contains("Add folder"))
             #expect(!retryable)
         } catch {
             Issue.record("unexpected error: \(error)")
@@ -626,7 +626,7 @@ struct AgentWrapperCatalogTests {
         let noFolder = try #require(preflight(files, chat, folder: false))
         #expect(noFolder.reason == "needs_setup")
         #expect(WorkflowToolCall.setupBlocker(inRefusal: noFolder.envelope) == "working_folder")
-        #expect(noFolder.envelope.contains("Folder chip"))
+        #expect(noFolder.envelope.contains("Add folder"))
         #expect(preflight(files, chat, folder: true) == nil)
 
         var scheduled = chat

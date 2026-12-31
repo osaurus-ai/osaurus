@@ -124,6 +124,20 @@ code (`succeeded`, `invalidURL`, `missingCommand`, `commandNotFound`,
 `protocolError`, or `connectionFailed`) plus the stage that failed, but never
 includes credentials, env values, headers, request bodies, or tokens.
 
+##### Example: Persistent Cross-Session Memory ([Claude-Mem](https://github.com/thedotmack/claude-mem))
+
+[Claude-Mem](https://github.com/thedotmack/claude-mem) is a developer-focused persistent memory MCP server (omitted from the built-in catalog by design) that can be added opt-in through **Custom Server** using either transport:
+
+- **Local stdio (no API key required for local SQLite/FTS5 reads):**
+  - **Transport:** `Stdio`
+  - **Command:** `npx` (or a full executable path such as `/opt/homebrew/bin/npx` because macOS GUI apps may not inherit your shell `PATH`)
+  - **Args:** `-y`, `claude-mem@17.18.1`, `mcp`
+  - **Prerequisites & data boundary:** Requires Node.js `20.19+` or `22.12+` and `bun` on `PATH` for the Claude-Mem worker. Local SQLite/FTS5 MCP reads and writes against `~/.claude-mem` (`search`, `timeline`, `get_observations`, `save_memory`, `work_state_read`, `work_state_write`) require zero API keys or accounts.
+- **Hosted Streamable-HTTP (OAuth 2.1 PKCE + DCR):**
+  - **Transport:** `HTTP`
+  - **URL:** `https://cmem.ai/api/mcp`
+  - **Auth:** `OAuth` — Osaurus discovers `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`, registers automatically via RFC 7591 Dynamic Client Registration (`https://cmem.ai/oauth/register`), and signs in with PKCE `S256` (no static API key or client secret required).
+
 ---
 
 ## Provider Catalog

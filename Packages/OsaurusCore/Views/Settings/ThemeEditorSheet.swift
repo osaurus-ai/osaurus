@@ -398,7 +398,7 @@ struct ThemeEditorSheet: View {
     @ViewBuilder private var activityHoverRows: some View {
         SettingsRow(
             title: "Activity Hover",
-            description: "The Working group, tool calls and thoughts in a chat while the pointer is over them",
+            description: "Work summaries, tool calls, thoughts and file changes in a chat while the pointer is over them",
             anchorId: "settings.general.themes.activityHover"
         ) {
             SettingsSwatchPicker(

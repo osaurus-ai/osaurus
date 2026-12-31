@@ -160,16 +160,21 @@ public final class InstalledWorkflowStore: ObservableObject {
         if let current = workflows.first(where: {
             $0.toolName == key || $0.toolName == "workflow_" + key.lowercased()
                 || $0.name.caseInsensitiveCompare(key) == .orderedSame
-                || Template.slug(for: $0.name) == Template.slug(for: key)
         }) {
             return current
         }
-        let slug = Template.slug(for: key)
+        // A slug names a workflow only when it keeps the whole key: every
+        // Chinese name has the same one.
+        let slug = InstalledWorkflow.romanizedSlug(for: key) == nil ? Template.slug(for: key) : nil
+        if let slug, let current = workflows.first(where: { Template.slug(for: $0.toolSlug ?? $0.name) == slug }) {
+            return current
+        }
         let formerTool = key.hasPrefix(WorkflowTool.namePrefix) ? key : nil
         let matches = workflows.filter { w in
             previousNames(of: w).contains { name in
-                name.caseInsensitiveCompare(key) == .orderedSame || Template.slug(for: name) == slug
-                    || InstalledWorkflow.toolName(for: name) == formerTool
+                if name.caseInsensitiveCompare(key) == .orderedSame || Template.slug(for: name) == slug { return true }
+                guard let formerTool else { return false }
+                return InstalledWorkflow.toolName(for: InstalledWorkflow.romanizedSlug(for: name) ?? name) == formerTool
             }
         }
         return matches.count == 1 ? matches[0] : nil
@@ -238,11 +243,10 @@ public final class InstalledWorkflowStore: ObservableObject {
             if let wanted, wanted != existing.name { _ = try rename(id: existing.id, to: wanted) }
             return workflow(id: existing.id) ?? existing
         }
-        let taken = Set(workflows.map { Template.slug(for: $0.name) }).union(Self.reservedSlugs)
-        let chosen = Self.availableName(
-            for: wanted ?? template.name, takenSlugs: taken, template: template, bindings: bindings)
-        var installed = InstalledWorkflow(template: template, bindings: bindings, name: chosen)
-        if chosen != template.name { installed.keptName = template.name }
+        let chosen = Self.freeName(for: wanted ?? template.name, among: workflows, template: template, bindings: bindings)
+        var installed = InstalledWorkflow(template: template, bindings: bindings, name: chosen.name)
+        installed.toolSlug = chosen.toolSlug
+        if chosen.name != template.name { installed.keptName = template.name }
         try save(installed, reviewed: true)
         return workflow(id: installed.id) ?? installed
     }
@@ -260,7 +264,10 @@ public final class InstalledWorkflowStore: ObservableObject {
         guard !trimmed.isEmpty else { throw RenameError.emptyName }
         let oldName = w.name
         let oldToolName = w.toolName
-        w.name = renamedName(for: trimmed, id: id) ?? w.name
+        if trimmed != oldName {
+            (w.name, w.toolSlug) = Self.freeName(
+                for: trimmed, among: workflows.filter { $0.id != id }, template: w.template, bindings: w.bindings)
+        }
         // A name other than the template's is the person's choice; only a
         // later template rename brings the notice back.
         w.keptName = w.name == w.template.name ? nil : w.template.name
@@ -285,13 +292,18 @@ public final class InstalledWorkflowStore: ObservableObject {
     /// requested name, or a numbered one when it is taken. Nil when the
     /// workflow is gone.
     public func renamedName(for requested: String, id: UUID) -> String? {
+        renamed(for: requested, id: id)?.name
+    }
+
+    /// `renamedName` with the tool name that comes with it.
+    func renamed(for requested: String, id: UUID) -> (name: String, toolName: String)? {
         guard let w = workflow(id: id) else { return nil }
         let trimmed = requested.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        if trimmed == w.name { return trimmed }
-        let taken = Set(workflows.filter { $0.id != id }.map { Template.slug(for: $0.name) })
-            .union(Self.reservedSlugs)
-        return Self.availableName(for: trimmed, takenSlugs: taken, template: w.template, bindings: w.bindings)
+        if trimmed == w.name { return (trimmed, w.toolName) }
+        let next = Self.freeName(
+            for: trimmed, among: workflows.filter { $0.id != id }, template: w.template, bindings: w.bindings)
+        return (next.name, InstalledWorkflow.toolName(for: next.toolSlug ?? next.name))
     }
 
     /// "Keep" on the name notice: the pinned version's name is not taken on,
@@ -312,6 +324,28 @@ public final class InstalledWorkflowStore: ObservableObject {
             case .emptyName: return L("Give the workflow a name.")
             }
         }
+    }
+
+    /// A free name and what its tool name is built from. A name a tool name
+    /// can hold is numbered when either is taken, so the two always match.
+    /// Any other name is numbered only when a workflow really has it, and
+    /// its tool name is kept free on its own.
+    static func freeName(
+        for base: String, among others: [InstalledWorkflow], template: Template, bindings: InstallBindings
+    ) -> (name: String, toolSlug: String?) {
+        let taken = Set(others.map { Template.slug(for: $0.toolSlug ?? $0.name) }).union(reservedSlugs)
+        func available(_ name: String) -> String {
+            availableName(for: name, takenSlugs: taken, template: template, bindings: bindings)
+        }
+        guard InstalledWorkflow.romanizedSlug(for: base) != nil else { return (available(base), nil) }
+        let trimmed = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        var name = trimmed
+        var number = 2
+        while others.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            name = "\(trimmed) \(number)"
+            number += 1
+        }
+        return (name, Template.slug(for: available(InstalledWorkflow.romanizedSlug(for: name) ?? name)))
     }
 
     /// A name free among installed workflows whose `workflow_<slug>` tool

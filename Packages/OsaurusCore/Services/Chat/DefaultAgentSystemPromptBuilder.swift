@@ -194,7 +194,7 @@ public enum DefaultAgentSystemPromptBuilder {
     /// folder are named, since a small model does not reliably pick them out
     /// of the Team section on its own.
     static func noFolderLine(ownFolderAgents names: [String]) -> String {
-        let pick = "tell the user to pick a folder with the Folder chip above the chat input."
+        let pick = "tell the user to pick a folder with Add folder in the chat input's + menu."
         guard let last = names.last else {
             return "- No working folder is attached. Work on the user's project or folder files needs one: " + pick
         }

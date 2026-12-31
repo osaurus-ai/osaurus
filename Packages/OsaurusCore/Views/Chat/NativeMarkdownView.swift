@@ -30,7 +30,29 @@ final class NativeMarkdownView: NSView {
     /// Set before configuration when the enclosing bubble owns text padding.
     /// Other message surfaces keep their existing renderer spacing.
     var includesVerticalPadding = true
-    private var verticalContentInset: CGFloat { includesVerticalPadding ? 4 : 0 }
+    /// Set before configuration on a row cut from a longer reply: the joined
+    /// side has no padding, and the cell sets the gap to its neighbor.
+    private(set) var joinsPrevious = false
+    private(set) var joinsNext = false
+    private var topPadding: CGFloat { includesVerticalPadding && !joinsPrevious ? ReplySeam.textPaddingTop : 0 }
+    /// Half of it sits inside the text view's own bounds.
+    private var bottomPadding: CGFloat { includesVerticalPadding && !joinsNext ? ReplySeam.textPaddingBottom : 0 }
+    private var textTopConstraint: NSLayoutConstraint?
+    private var textBottomConstraint: NSLayoutConstraint?
+
+    func setJoins(previous: Bool, next: Bool) {
+        guard previous != joinsPrevious || next != joinsNext else { return }
+        joinsPrevious = previous
+        joinsNext = next
+        invalidateHeightMemo()
+        textTopConstraint?.constant = topPadding
+        textBottomConstraint?.constant = -bottomPadding / 2
+        // The vertical chain holds the old padding.
+        installedSegmentLayoutSignature = []
+        joinsChanged = true
+    }
+    /// Makes the next `configure` lay out again even for the same text.
+    private var joinsChanged = false
 
     /// Live per-chat link context provider forwarded to text, table, and code subviews.
     var linkContextProvider: (() -> ChatLinkContext)? {
@@ -103,18 +125,17 @@ final class NativeMarkdownView: NSView {
     /// Timestamp of the last text-storage mutation made while streaming.
     /// `nil` means we haven't received a streaming reveal yet.
     private var lastTextRevealAt: Date?
-    /// Idle-check timer (~50ms) that flips the cursor on whenever
+    /// Idle-check timer that flips the cursor on whenever
     /// `now - lastTextRevealAt > pauseThreshold`. Lives only while
     /// `isStreaming == true`.
     private var idleTimer: Timer?
     /// Captured at `enterStreamingMode` so `idleTick` doesn't need to
     /// re-resolve the theme on every tick.
     private var streamingCursorColor: NSColor?
-    /// How long the stream must be silent before the cursor blinks on.
-    /// 150ms is short enough that it appears during real network gaps
-    /// (200-500ms typical) but long enough that brief sync hiccups don't
-    /// flash it during a steady reveal.
-    private static let cursorPauseThreshold: TimeInterval = 0.15
+    /// How long the stream must be silent before the pause dot appears.
+    /// Long enough that ordinary gaps between tokens never show it; the same
+    /// wait as `NativeCodeBlockView`.
+    private static let cursorPauseThreshold: TimeInterval = 0.75
     private var lastText: String = ""
     private var streamingParser = StreamingMarkdownParser()
     private var lastBlocks: [SelectableTextBlock] = []
@@ -581,10 +602,11 @@ final class NativeMarkdownView: NSView {
         // must re-run layout when streaming ends even if text matches the last delta — otherwise
         // configure() returns early, measuredHeight/onHeightChanged never fire, height cache is
         // empty, and the table falls back to NativeCellHeightEstimator (too small).
-        guard textChanged || widthChanged || themeChanged || streamingChanged else {
+        guard textChanged || widthChanged || themeChanged || streamingChanged || joinsChanged else {
             ChatPerfTrace.shared.count("markdown.configure.noOp")
             return
         }
+        joinsChanged = false
         ChatPerfTrace.shared.count("markdown.configure.applied")
 
         // Fonts live in the attributed-string attributes, and the incremental
@@ -682,7 +704,8 @@ final class NativeMarkdownView: NSView {
         // — the "two blinking cursors at once" bug.
         let streamingChanged = isStreaming != lastIsStreaming
 
-        guard textChanged || widthChanged || themeChanged || streamingChanged else { return }
+        guard textChanged || widthChanged || themeChanged || streamingChanged || joinsChanged else { return }
+        joinsChanged = false
 
         // Same as configure(): a theme-only change must not take the
         // incremental path, whose block diff would no-op and keep stale fonts.
@@ -699,14 +722,15 @@ final class NativeMarkdownView: NSView {
 
         updateTextViewColors(tv, theme: theme)
 
-        if textChanged || widthChanged || themeChanged {
+        let restyle = !isStreaming && coordinator.settledParagraph != nil
+        if textChanged || widthChanged || themeChanged || restyle {
             coordinator.cacheKey = cacheKey
             let stv = SelectableTextView(blocks: blocks, baseWidth: width, theme: theme)
             let incrementalPath = !widthChanged && !lastBlocks.isEmpty
             if incrementalPath {
                 stv.updateTextStorageIncrementally(
                     textView: tv,
-                    oldBlocks: lastBlocks,
+                    oldBlocks: restyle ? [] : lastBlocks,
                     newBlocks: blocks,
                     coordinator: coordinator
                 )
@@ -804,7 +828,7 @@ final class NativeMarkdownView: NSView {
             lm.ensureLayout(for: tc)
             // A padded bubble already provides glyph clearance; do not add
             // another top/bottom inset or trailing height allowance inside it.
-            let h = ceil(lm.usedRect(for: tc).height) + (includesVerticalPadding ? 12 : 0)
+            let h = ceil(lm.usedRect(for: tc).height) + topPadding + bottomPadding
             heightConstraint?.constant = max(h, 8)  // ensure minimum height
             invalidateIntrinsicContentSize()
             heightMemo = (paramWidth: width, contentWidth: contentWidth, height: max(h, 8))
@@ -812,13 +836,13 @@ final class NativeMarkdownView: NSView {
         }
 
         // multi segment: match applyMixedSegments — 4pt top, then each segment's spacingBefore + height.
-        var totalH: CGFloat = verticalContentInset
+        var totalH: CGFloat = topPadding
         for (segmentIndex, seg) in lastMixedSegments.enumerated() {
             guard let entry = segmentViews.first(where: { $0.key == seg.id }) else { continue }
             if segmentIndex > 0 { totalH += RichTextInspectionStyle.spacing(before: seg, theme: lastThemeForLayout ?? CustomizableTheme.light()) }
             totalH += measureMixedSegmentHeight(entry.view, key: entry.key, width: width)
         }
-        totalH += verticalContentInset
+        totalH += bottomPadding / 2
         totalH = max(totalH, 20)
 
         heightConstraint?.constant = totalH
@@ -968,14 +992,17 @@ final class NativeMarkdownView: NSView {
 
         updateTextViewColors(tv, theme: theme)
 
-        if textChanged || widthChanged {
+        // A long paragraph was styled a stretch at a time; once finished it is
+        // read again whole.
+        let restyle = !isStreaming && coordinator.settledParagraph != nil
+        if textChanged || widthChanged || restyle {
             coordinator.cacheKey = cacheKey
             let stv = SelectableTextView(blocks: blocks, baseWidth: width, theme: theme)
             let incrementalPath = !widthChanged && !lastBlocks.isEmpty
             if incrementalPath {
                 stv.updateTextStorageIncrementally(
                     textView: tv,
-                    oldBlocks: lastBlocks,
+                    oldBlocks: restyle ? [] : lastBlocks,
                     newBlocks: blocks,
                     coordinator: coordinator
                 )
@@ -1008,17 +1035,17 @@ final class NativeMarkdownView: NSView {
     /// Drives the streaming fade. Called after every textStorage edit on the
     /// pure-text path and the mixed-segment text path.
     private func updateFader(textView: SelectableNSTextView, isStreaming: Bool, incrementalPath: Bool) {
-        if !isStreaming {
-            // Streaming ended (or never started for this update) — settle any in-flight fade.
+        if !isStreaming, !(incrementalPath && fader.isAnimating) {
             fader.snap()
             return
         }
         if incrementalPath {
-            // Real append: animate the diff.
+            // Real append: animate the diff. The last words of a reply that
+            // just ended finish their fade the same way.
             fader.recordAppend(textView: textView)
         } else {
             // Full rebuild (first paint, width change, theme change)
-            fader.resync(textView: textView)
+            fader.begin(textView: textView)
         }
     }
 
@@ -1079,7 +1106,7 @@ final class NativeMarkdownView: NSView {
         installedSegmentLayoutSignature = layoutSignature
 
         var prevAnchor: NSLayoutYAxisAnchor = topAnchor
-        var prevOffset: CGFloat = verticalContentInset
+        var prevOffset: CGFloat = topPadding
 
         // The streaming cursor is a text-view overlay, so it can only live on a
         // `.textGroup` segment — and only on the *trailing* one. If the document
@@ -1121,6 +1148,9 @@ final class NativeMarkdownView: NSView {
                     register(mv)
                 }
                 mv.includesVerticalPadding = includesVerticalPadding
+                mv.setJoins(
+                    previous: joinsPrevious && seg.id == segments.first?.id,
+                    next: joinsNext && seg.id == segments.last?.id)
                 mv.linkContextProvider = linkContextProvider
                 mv.onHeightChanged = { [weak self] in
                     self?.invalidateHeightMemo()
@@ -1319,12 +1349,16 @@ final class NativeMarkdownView: NSView {
         updateTextViewColors(tv, theme: theme)
 
         addSubview(tv)
+        let top = tv.topAnchor.constraint(equalTo: topAnchor, constant: topPadding)
+        let bottom = tv.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -bottomPadding / 2)
         NSLayoutConstraint.activate([
             tv.leadingAnchor.constraint(equalTo: leadingAnchor),
             tv.trailingAnchor.constraint(equalTo: trailingAnchor),
-            tv.topAnchor.constraint(equalTo: topAnchor, constant: verticalContentInset),
-            tv.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -verticalContentInset),
+            top,
+            bottom,
         ])
+        textTopConstraint = top
+        textBottomConstraint = bottom
 
         self.textView = tv
         return tv
@@ -1533,7 +1567,8 @@ final class NativeMarkdownView: NSView {
             streamingCursorColor = NSColor(theme.cursor)
         }
         guard idleTimer == nil else { return }
-        idleTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+        if lastTextRevealAt == nil { lastTextRevealAt = Date() }
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.idleTick()
             }
@@ -1561,6 +1596,7 @@ final class NativeMarkdownView: NSView {
         lastIsStreaming = false
         lastLayoutWidthForHeight = -1
         streamingParser.reset()
+        coordinator.settledParagraph = nil
         for entry in segmentViews {
             (entry.view as? NativeMarkdownView)?.resetForReuse()
         }
@@ -1583,14 +1619,7 @@ final class NativeMarkdownView: NSView {
     /// it's hidden.
     private func idleTick() {
         guard idleTimer != nil else { return }
-        let elapsed: TimeInterval
-        if let last = lastTextRevealAt {
-            elapsed = Date().timeIntervalSince(last)
-        } else {
-            // Stream started, no token yet. Treat as paused so the user
-            // sees the cursor while waiting for TTFT to elapse.
-            elapsed = Self.cursorPauseThreshold + 1
-        }
+        let elapsed = lastTextRevealAt.map { Date().timeIntervalSince($0) } ?? 0
         if elapsed > Self.cursorPauseThreshold {
             installCursorIfNeeded()
             repositionStreamingCursor()
@@ -1697,9 +1726,9 @@ final class NativeMarkdownView: NSView {
 /// quiet gaps that no amount of pacing can fully smooth over.
 final class StreamingCursorOverlay: NSView {
 
-    /// Diameter of the dot in points. Tuned to read as a deliberate
-    /// "still going" pulse without competing with the body text.
-    static let dotDiameter: CGFloat = 12
+    /// Diameter of the dot in points: about the size of a bullet, so it
+    /// reads as part of the line it waits on.
+    static let dotDiameter: CGFloat = 6
 
     private let dotLayer = CAShapeLayer()
     private static let suppressedActions: [String: CAAction] = [
@@ -1747,7 +1776,7 @@ final class StreamingCursorOverlay: NSView {
     }
 
     func updateColor(_ color: NSColor) {
-        // Skip when unchanged: this is called on every 50ms idle tick, and a
+        // Skip when unchanged: this is called on every idle tick, and a
         // top-level explicit CATransaction.commit synchronously flushes the
         // whole window's pending layer tree to the render server — an
         // observed multi-second hang on memory-starved machines. The color
@@ -1764,9 +1793,11 @@ final class StreamingCursorOverlay: NSView {
     private static let blinkPeriod: CFTimeInterval = 0.65
 
     private func startBlinking() {
+        guard !ChatFrameAnimator.reduceMotion else { return }
+        // Starts dim, so the dot fades in rather than popping onto the line.
         let anim = CABasicAnimation(keyPath: "opacity")
-        anim.fromValue = 1.0
-        anim.toValue = 0.2
+        anim.fromValue = 0.15
+        anim.toValue = 0.8
         anim.duration = Self.blinkPeriod
         anim.autoreverses = true
         anim.repeatCount = .infinity

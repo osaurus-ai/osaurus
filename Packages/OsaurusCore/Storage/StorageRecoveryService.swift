@@ -182,7 +182,7 @@ public actor StorageRecoveryService {
         let destination = StorageFile.quarantine(path: path, reason: "reset \(store.rawValue)")
         StorageFile.removeSidecars(for: path)
 
-        await MainActor.run { StorageMutationGate.shared.endMutating() }
+        await StorageMutationGate.shared.finishMutating()
         for handle in handles { handle.reopener() }
 
         // Reopen the reset store (its handle may not have been registered if it

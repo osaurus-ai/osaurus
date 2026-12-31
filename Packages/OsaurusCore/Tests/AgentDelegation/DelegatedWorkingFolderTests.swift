@@ -361,6 +361,41 @@ struct DelegatedWorkingFolderTests {
         #expect(AgentNodeExecutor.launcherWorkingFolder(for: caller, agentFolder: lookup) == nil)
     }
 
+    @Test("a run from outside the app never gets the Orchestrator's folder unless it names an agent or folder")
+    func externalRunLauncherFolderResolution() {
+        let runAs = UUID()
+        let records: [UUID: (bookmark: Data?, path: String?)] = [
+            runAs: (nil, "/tmp/run-as"),
+            Agent.defaultId: (nil, "/tmp/orchestrator"),
+        ]
+        func folder(_ caller: WorkflowCaller) -> DelegatedWorkingFolder? {
+            AgentNodeExecutor.launcherWorkingFolder(for: caller, agentFolder: { records[$0] })
+        }
+
+        let webhook = OsaurusEvent(
+            name: "Hook", source: .webhook(WebhookSourceConfig()),
+            action: .workflow(WorkflowEventAction(workflowID: UUID())))
+        let fired = WorkflowRunWorker.workflowCaller(
+            event: webhook, occurrence: EventOccurrence(eventId: webhook.id, payload: .null, isExternal: true))
+        #expect(folder(fired) == nil)
+        // A `workflow` step's sub-run is no longer an event, but still external.
+        #expect(folder(fired.nested(parentRunID: UUID(), parentWorkflowID: UUID())) == nil)
+        #expect(folder(WorkflowCaller(kind: .event, isExternalSurface: true, folderPath: "")) == nil)
+
+        // What the owner set on the automation still counts.
+        #expect(
+            folder(WorkflowCaller(kind: .event, agentID: runAs, isExternalSurface: true))
+                == DelegatedWorkingFolder(bookmark: nil, path: "/tmp/run-as"))
+        #expect(
+            folder(WorkflowCaller(kind: .event, isExternalSurface: true, folderPath: "/tmp/chosen"))
+                == DelegatedWorkingFolder(bookmark: nil, path: "/tmp/chosen"))
+
+        // The owner's own schedule keeps the Orchestrator's folder.
+        #expect(
+            folder(WorkflowCaller(kind: .event, isUnattendedDispatch: true))
+                == DelegatedWorkingFolder(bookmark: nil, path: "/tmp/orchestrator"))
+    }
+
     @Test("spawn_agent launcher folder prefers active chat folder over global agent folder")
     func spawnAgentLauncherFolderResolution() {
         let bookmark = Data([0x9, 0xA])
