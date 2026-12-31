@@ -455,9 +455,14 @@ let package = Package(
         // fixes (SSMStateCache hydration limit + CacheCoordinator/Evaluate headroom), and
         // Muse Glimmer reasoning/ATEM fixes (close reasoning on non-self recipient headers,
         // disable ATEM tool parsing inside reasoning, forward toolSchemas in MuseGlimmerProcessor).
+        // vmlx-swift#960: Pre-1.0.26 Sentry crash fixes — Q8KVAppend stack-optional temps
+        // fixing dangling keys ref (514/51C/51D/517), GPTOSS & MiMoV2Flash AttentionSinkKVCache
+        // + sink-aware quantizedScaledDotProductAttention removing fatalError/precondition (50Q),
+        // DeepseekV4ChatEncoder surviving-context count fixing negative index on [developer, user]
+        // (5NQ), and defensive Int32(exactly:) / Inkling2 affine8 guards (50N/4YF).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "06942e99198db17daa8d074ac7a2e254a78a845c"
+            revision: "3c081f4cb2ef180b3887a1ce8d9e5835e636af22"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
