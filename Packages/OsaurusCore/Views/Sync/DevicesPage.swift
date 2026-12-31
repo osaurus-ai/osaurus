@@ -74,7 +74,7 @@ struct DevicesPage: View {
                 primary: {
                     // The only way in: the code always opens in a popup (`addSheet`), never on the page.
                     SettingsButton(.primary, "Add Device", icon: "plus") { startAdding() }
-                        .disabled(!model.isOpen || (account.isVersion2 && !account.isAdmin))
+                        .disabled(!model.isOpen || (account.isVersion2 && !account.isAdmin) || account.needsReset)
                         .settingsLandingAnchor("settings.sync.addDevice")
                         .settingsLandingAnchor("settings.devices.iPhoneApp")
                 }
@@ -212,6 +212,7 @@ struct DevicesPage: View {
                 onOpenSettings: { AppDelegate.shared?.showManagementWindow(initialTab: .syncAdvanced) },
                 onError: { actionError = $0 })
         }
+        SyncStartOverNotice(account: account, status: model, onError: { actionError = $0 })
         SyncPhraseAfterLeaving(account: account)
         if model.recoveryAvailable { recoveryNotice }
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
@@ -248,7 +249,7 @@ struct DevicesPage: View {
             }
         }
         SyncLocalNetworkCallout(model: model, sameNetworkOnly: true)
-        if model.suggestAnywhere {
+        if model.suggestAnywhere, !account.needsReset {
             SettingsCallout(
                 icon: "wifi.exclamationmark",
                 title: "Your Devices Aren't Connecting",
@@ -587,6 +588,7 @@ struct DevicesPage: View {
                 flow.begin { isAdding = true }
                 return
             }
+            guard !account.needsReset else { return }
             guard account.isAdmin else {
                 actionError = L("Only an admin device can add devices. Add it from a Mac or PC that's an admin.")
                 return

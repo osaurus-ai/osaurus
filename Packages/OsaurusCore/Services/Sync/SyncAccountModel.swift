@@ -80,11 +80,14 @@ final class SyncAccountModel: ObservableObject {
     var isVersion2: Bool { (accountVersion ?? 1) >= 2 }
     /// On version 2 only an admin device adds or approves devices.
     var isAdmin: Bool { role == .admin }
+    /// The account is from an earlier beta: nothing syncs and no device can be added until this Mac
+    /// starts over (`startOver`).
+    var needsReset: Bool { accountStatus?.needsReset == true }
 
     var card: SyncVersion2.Card {
         let status = SyncStatusModel.shared
         return SyncVersion2.card(
-            offered: isOffered, isOpen: status.isOpen, revoked: status.revoked,
+            offered: isOffered, isOpen: status.isOpen, revoked: status.revoked, needsReset: needsReset,
             accountVersion: accountVersion, blockers: blockers,
             holdsUnsavedPhrase: holdsUnsavedPhrase, revealed: revealedPhrase)
     }
@@ -247,16 +250,26 @@ final class SyncAccountModel: ObservableObject {
 
     func dismissUpgradeError() { upgradeError = nil }
 
-    // MARK: - Leaving after a removal
+    // MARK: - Leaving after a removal, and starting over
 
     /// Leaves the account this Mac was removed from and keeps its chats, read-only except some
     /// that never synced (docs/SYNC.md). This Mac is then a new device in no account, with
     /// its own recovery phrase to write down. Nothing is sent to the old account.
     func leaveAfterRemoval() async throws {
+        try await leave { try await SyncStatusModel.shared.signOut(keepConversations: true) }
+    }
+
+    /// Starts this Mac over in no account, keeping its chats. Only on the user's say-so, on each device
+    /// by itself; the core refuses it when there is nothing to start over from.
+    func startOver() async throws {
+        try await leave { try await SyncStatusModel.shared.startOver() }
+    }
+
+    private func leave(_ action: @MainActor () async throws -> Void) async throws {
         guard !isLeaving else { return }
         isLeaving = true
         defer { isLeaving = false }
-        try await SyncStatusModel.shared.signOut(keepConversations: true)
+        try await action()
         SyncWalletLink.clear()
         isRemoved = false
         if let core = SyncService.shared.core {

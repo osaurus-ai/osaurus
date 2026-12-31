@@ -247,6 +247,16 @@ from `accountVersion()`, read when the screen opens, never from the app's versio
 `SyncAccountModel` holds what the Devices page shows about it; `SyncAddDevice` is the pairing
 state machine; `SyncVersion2` holds the switch, the upgrade card's rules and the root.
 
+**Starting over** (`SyncStartOverNotice`, `SyncAccountModel.startOver`). An account made with an
+earlier beta of version 2 has no account log (`accountStatus().needsReset`): nothing syncs, no device
+can be added, and every chat stays readable. The page says so and offers **Start Over…**, which asks,
+checks the owner and calls the core's `startOver()`. This Mac then has a new identity in no account and
+its own recovery phrase, shown as after leaving a removed account. Chats that synced stay as read-only
+archives. Nothing starts over by itself, and each device does it on its own. While a recovery phrase
+would unlock chats here (`recoveryAvailable`), the page asks for that first and has no button. The same
+card, less urgent, covers adding this Mac to an account when that was cut off (`pairingUnfinished`):
+add it again first, and start over only if that keeps failing.
+
 ### The switch
 
 No build offers the upgrade for now (`SyncVersion2.offeredByDefault`). Nightly builds did until
@@ -257,7 +267,8 @@ off, a version 1 account looks exactly as before: no card, the version 1 Add Dev
 Device. The switch gates only the offer: the account moves to version 2 only when the user
 chooses **Upgrade** on the card (`SyncAccountModel.upgrade`), never when the switch turns on. An
 account another device already upgraded is version 2 on every build, and a Mac holding an
-unsaved new phrase shows it whatever the switch says.
+unsaved new phrase shows it whatever the switch says, unless the account is from an earlier beta and
+this Mac has to start over.
 
 Version 2 has osaurus-sync 0.2.0-beta.2's accepted limitations (its
 changelog and upstream `docs/security/device-grants.md`). The main one: the removal fix

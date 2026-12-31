@@ -53,6 +53,30 @@ enum SyncAccountActions {
         }
     }
 
+    /// Starting over: says what it does for `reason`, checks the owner, then does it. The new phrase shows
+    /// on the page (`SyncPhraseAfterLeaving`).
+    static func startOver(
+        _ reason: SyncVersion2.StartOver, account: SyncAccountModel, onError: @escaping @MainActor (String) -> Void
+    ) {
+        let message =
+            switch reason {
+            case .earlierBeta:
+                L("This Mac leaves the account and keeps its chats. The ones that synced can be read but not continued, and don't sync again. This Mac gets its own recovery phrase to write down. Do the same on each of your devices, then add them to each other again. This can't be undone.")
+            case .pairingUnfinished:
+                L("This Mac keeps its chats and gets a new identity and its own recovery phrase to write down. Chats other devices shared with it can be read but not continued. Then add it again. If your account lists this Mac twice afterwards, remove the older one. This can't be undone.")
+            }
+        guard confirm(L("Start over on this Mac?"), message, action: L("Start Over")) else { return }
+        asOwner(L("start over with your sync account")) {
+            Task { @MainActor in
+                do {
+                    try await account.startOver()
+                } catch {
+                    onError(error.syncUserMessage)
+                }
+            }
+        }
+    }
+
     /// One flow for every removal, with the dialog the account's version
     /// calls for. Returns the new phrase when it changed; throws what went
     /// wrong; `nil` when the person said no.

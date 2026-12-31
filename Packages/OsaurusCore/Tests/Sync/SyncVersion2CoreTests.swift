@@ -407,6 +407,25 @@ struct SyncVersion2CoreTests {
         }
     }
 
+    /// Starting over is refused where there is nothing to start over from, and sync comes back on.
+    @Test
+    func startingOverIsRefusedInAnAccountThatWorks() async throws {
+        try await ChatHistoryTestStorage.run {
+            let account = SyncAccountModel.shared
+            account.start()
+            let mac = try SyncService.shared.open()
+            try await mac.resume()
+            let key = mac.deviceKey()
+            account.refresh()
+            try await waitUntil("the status is read") { account.accountStatus != nil }
+            #expect(!account.needsReset)
+            await #expect(throws: (any Error).self) { try await account.startOver() }
+            #expect(account.phraseAfterLeaving.isEmpty)
+            let core = try #require(SyncService.shared.core, "sync is back on after a refusal")
+            #expect(core.deviceKey() == key)
+        }
+    }
+
     @Test
     func removedFromAVersion1AccountTheMacSaysSyncStopped() async throws {
         try await ChatHistoryTestStorage.run {

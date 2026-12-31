@@ -858,4 +858,11 @@ final class SyncStatusModel: ObservableObject {
         revoked = false
         refresh()
     }
+
+    func startOver() async throws {
+        cancelPairing()
+        try await SyncService.shared.startOver()
+        revoked = false
+        refresh()
+    }
 }
