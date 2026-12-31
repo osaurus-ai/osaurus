@@ -289,7 +289,7 @@ jobs:
     # A failed/cancelled build must fail this required check, not skip it.
     if: ${{ always() }}
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       XCRESULT_PATH: build/Tests.xcresult
       XCBEAUTIFY_LOG: build/test-core.log

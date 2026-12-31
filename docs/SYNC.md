@@ -677,6 +677,13 @@ From osaurus-sync 0.2.0-beta.10 (includes beta.9):
   from what this device already holds. API (8), protocol (1) and store (8) versions are unchanged, so beta.3
   through beta.10 open each other's data and sync together.
 
+From osaurus-sync 0.2.0-beta.11:
+
+- **Fixes in the core.** Syncing what a device changed while it was offline. No new calls, and the Swift interface is
+  unchanged.
+- **Versions.** API (8), protocol (1), store (8) and view (5) versions are unchanged, so beta.3 through beta.11 open
+  each other's data and sync together.
+
 ## Recovery phrase
 
 The sync identity's 24-word phrase can come from the Osaurus wallet, so the Osaurus recovery
