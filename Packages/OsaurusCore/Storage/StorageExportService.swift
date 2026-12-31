@@ -188,7 +188,7 @@ public actor StorageExportService {
 
         let result = Result { try Self.performRotation() }
 
-        await MainActor.run { StorageMutationGate.shared.endMutating() }
+        await StorageMutationGate.shared.finishMutating()
         for handle in openHandles { handle.reopener() }
 
         switch result {

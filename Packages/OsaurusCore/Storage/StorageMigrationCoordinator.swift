@@ -220,7 +220,7 @@ public actor StorageMigrationCoordinator {
                 continuation.resume()
             }
         }
-        await MainActor.run { StorageMutationGate.shared.endMutating() }
+        await StorageMutationGate.shared.finishMutating()
     }
 
     // MARK: - Storage key health
@@ -330,7 +330,7 @@ public actor StorageMigrationCoordinator {
         report.filesConverted = outcome.files.converted
         report.filesFailed = outcome.files.failed
 
-        await MainActor.run { StorageMutationGate.shared.endMutating() }
+        await StorageMutationGate.shared.finishMutating()
         for handle in openHandles { handle.reopener() }
 
         return report

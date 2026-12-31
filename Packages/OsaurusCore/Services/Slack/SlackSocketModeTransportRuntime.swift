@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import os
 
 protocol SlackSocketModeWebSocket: Sendable {
     func receiveText() async throws -> String
@@ -85,12 +86,24 @@ final class URLSessionSlackSocketModeWebSocket: SlackSocketModeWebSocket, @unche
     }
 
     func ping() async throws {
+        try await Self.awaitPong { task.sendPing(pongReceiveHandler: $0) }
+    }
+
+    /// Waits for the first call of a ping's pong handler. URLSession can call
+    /// it again when the connection drops after the pong, and resuming twice
+    /// traps (APPLE-MACOS-51X).
+    static func awaitPong(_ sendPing: (@escaping @Sendable ((any Error)?) -> Void) -> Void) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            task.sendPing { error in
+            let pending = OSAllocatedUnfairLock<CheckedContinuation<Void, any Error>?>(initialState: continuation)
+            sendPing { error in
+                let first = pending.withLock { waiting in
+                    defer { waiting = nil }
+                    return waiting
+                }
                 if let error {
-                    continuation.resume(throwing: error)
+                    first?.resume(throwing: error)
                 } else {
-                    continuation.resume(returning: ())
+                    first?.resume(returning: ())
                 }
             }
         }

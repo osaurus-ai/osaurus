@@ -63,6 +63,35 @@ struct LessonRunnerTests {
         #expect(runner.isWindowOpen)
     }
 
+    /// The read is too heavy to repeat all day for someone who isn't looking.
+    @Test func theAppIsOnlyPolledWhileTheWindowIsOpen() {
+        let runner = LessonRunner(
+            catalog: .bundled, store: LessonProgressStore(defaults: defaults()), host: FakeLessonHost(),
+            actionDelay: 0)
+        #expect(!runner.isPolling)
+        runner.open(lesson: "start-a-chat", source: .index)
+        #expect(runner.isPolling)
+        runner.closeWindow()
+        #expect(runner.activeLesson != nil)
+        #expect(!runner.isPolling, "an unfinished lesson doesn't keep reading the app")
+        runner.openWindow()
+        #expect(runner.isPolling)
+        runner.windowDidClose()
+        #expect(!runner.isPolling)
+    }
+
+    @Test func aStepDoneWhileTheWindowWasClosed_isCaughtUpOnTheNextRead() {
+        let host = FakeLessonHost()
+        let runner = runner(host)
+        runner.open(lesson: "start-a-chat", source: .index)
+        runner.closeWindow()
+        host.current.counts[.chats] = 1
+        runner.openWindow()
+        runner.refresh()
+        #expect(runner.currentStep?.id == "reply")
+        #expect(runner.progress.milestones["first-chat"] != nil)
+    }
+
     @Test func aFilledBoxIsNeverReplaced() async {
         let host = FakeLessonHost()
         host.current.fields[.chatInput] = "my own words"

@@ -72,6 +72,36 @@ struct StorageMutationGateTests {
         #expect(true)
     }
 
+    /// APPLE-MACOS-33G: a main-actor job that opened a database during the
+    /// launch conversion parked the main thread, and the conversion could
+    /// only finish on the main actor. This test body is such a job.
+    @Test
+    @MainActor
+    func parkedMainThread_isReleasedWithoutTheMainActor() async {
+        let gate = StorageMutationGate.makeForTesting()
+        gate.beginMutating()
+        let finish = Task.detached {
+            try? await Task.sleep(for: .milliseconds(100))
+            await gate.finishMutating()
+        }
+        #expect(StorageMutationGate.parkMainThreadWhileMutating(timeout: 10))
+        #expect(gate.isMutating, "the main-actor half can't have run while this thread was parked")
+        await finish.value
+        #expect(!gate.isMutating)
+    }
+
+    @Test
+    @MainActor
+    func finishMutating_resumesParkedWaiters() async {
+        let gate = StorageMutationGate.makeForTesting()
+        gate.beginMutating()
+        let probe = Task { @MainActor in await gate.awaitNotMutating() }
+        await Task.yield()
+        await gate.finishMutating()
+        await probe.value
+        #expect(!gate.isMutating)
+    }
+
     /// Pins the lock-free fast path of `blockingAwaitNotMutating`.
     /// When no rotation is running the call must return without
     /// scheduling a Task, hopping onto the main actor, or pumping
