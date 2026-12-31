@@ -114,13 +114,36 @@ final class ChatCrossSelection {
     /// Window the current selection belongs to, so Cmd+C in one chat
     /// window can't copy a selection made in another.
     private weak var selectionWindow: NSWindow?
+    /// The thread the selection was made in. Pages such as Settings replace
+    /// it in the same window, and its selection must not outlive it there.
+    private weak var selectionThread: NSView?
 
     var hasSelection: Bool { !selectionString.isEmpty }
 
-    /// True when a selection exists and belongs to `window`.
+    /// True when a selection exists, belongs to `window` and its thread is
+    /// still on screen there.
     func hasSelection(in window: NSWindow?) -> Bool {
-        guard hasSelection, let window else { return false }
-        return window === selectionWindow
+        guard hasSelection, let window, window === selectionWindow, let selectionThread else { return false }
+        return selectionThread.window === window && !selectionThread.isHiddenOrHasHiddenAncestor
+    }
+
+    /// Cmd+C goes to the text the user selected last: with focus in another
+    /// text view that has its own selection (the message box, a search
+    /// field), that view copies.
+    func copyForKeyCommand(window: NSWindow?) -> Bool {
+        if let focused = window?.firstResponder as? NSTextView, !(focused is CrossSelectableTextView),
+            focused.selectedRanges.contains(where: { $0.rangeValue.length > 0 })
+        {
+            return false
+        }
+        return copyIfActive(window: window)
+    }
+
+    func _selectForTests(_ text: String, in thread: NSView) {
+        clear()
+        selectionString = text
+        selectionThread = thread
+        selectionWindow = thread.window
     }
 
     // MARK: - Drag gesture
@@ -132,6 +155,7 @@ final class ChatCrossSelection {
         guard let window = anchorView.window else { return }
         clear()
         selectionWindow = window
+        selectionThread = anchorView.enclosingScrollView?.documentView
 
         let anchorPoint = documentPoint(of: event, in: anchorView)
         let anchorIndex = anchorView.characterIndexForInsertion(
@@ -169,6 +193,7 @@ final class ChatCrossSelection {
         applied = []
         selectionString = ""
         selectionWindow = nil
+        selectionThread = nil
     }
 
     /// Copies the current cross-block selection if one exists for `window`.
