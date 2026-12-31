@@ -10742,8 +10742,16 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 $0.isDecision && ModelExposureStore.shared.isExposed(
                     id: DecisionService.exposureID(for: $0.id), kind: .local)
             }.map { model in
-                .object(["id": .string(model.id), "object": .string("model"),
-                    "capabilities": .array([.string("decision")]), "generates_text": .bool(false)])
+                var entry: [String: JSONValue] = [
+                    "id": .string(model.id),
+                    "object": .string("model"),
+                    "capabilities": .array([.string("decision")]),
+                    "generates_text": .bool(false),
+                ]
+                if let format = DecisionBundle.detectFormat(at: model.localDirectory) {
+                    entry["decision_format"] = .string(format.rawValue)
+                }
+                return .object(entry)
             }
             let payload = JSONValue.object(["object": .string("list"), "data": .array(models)])
             let body = String(decoding: (try? JSONEncoder().encode(payload)) ?? Data(), as: UTF8.self)

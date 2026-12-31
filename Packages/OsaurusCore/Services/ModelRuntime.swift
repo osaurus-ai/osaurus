@@ -1042,6 +1042,10 @@ public actor ModelRuntime {
             modelDeletionClaims[key] = lease.id
         }
 
+        await DecisionService.shared.evictWarmModelIfMatching(
+            modelID: modelID,
+            modelName: modelName
+        )
         do {
             while keys.contains(where: { (modelDeletionAccessCounts[$0] ?? 0) > 0 }) {
                 try Task.checkCancellation()
@@ -1719,6 +1723,7 @@ public actor ModelRuntime {
             )
             return []
         }
+        await DecisionService.shared.evictWarmModel(reason: "memory_pressure")
         var unloaded: [String] = []
         for name in modelCache.keys {
             guard await ModelLease.shared.count(for: name) == 0 else { continue }
@@ -5666,6 +5671,10 @@ public actor ModelRuntime {
         // pass when it can't find a referenced tensor. Fail loud here with a
         // clear error and keep the server up.
         try Self.verifyShardManifest(at: localURL, name: name)
+        try Task.checkCancellation()
+        // Release any idle warm decision model before allocating a chat/LLM/VLM model so
+        // warm System One weights never contend with interactive chat memory budgets.
+        await DecisionService.shared.evictWarmModel(reason: "chat_model_load")
         try Task.checkCancellation()
 
         // Preflight: JANGTQ/TurboQuant variants need a `jangtq_runtime.safetensors`

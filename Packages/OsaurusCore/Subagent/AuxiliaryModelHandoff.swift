@@ -35,6 +35,9 @@ struct ModelJobInvocation: Sendable, Equatable {
 /// is still draining.
 enum AuxiliaryModelHandoff {
     enum Phase: Sendable { case waiting, preparing, running, restoring }
+    /// True while running inside a `ResidencyHandoff` that temporarily unloaded a resident chat
+    /// model and will restore it immediately when the auxiliary body completes.
+    @TaskLocal static var isTemporarySwap: Bool = false
 
     static func run<Value: Sendable>(
         targetModelName: String,
@@ -90,7 +93,9 @@ enum AuxiliaryModelHandoff {
                         resolved: resolved,
                         feed: feed
                     ) {
-                        try await observingBody(plan: plan, onPhase: onPhase, body: body)
+                        try await AuxiliaryModelHandoff.$isTemporarySwap.withValue(true) {
+                            try await observingBody(plan: plan, onPhase: onPhase, body: body)
+                        }
                     }
                 } else if plan.coexists {
                     value = try await CoexistenceHandoff.production(plan: plan).withRetainedParent(

@@ -460,9 +460,12 @@ let package = Package(
         // + sink-aware quantizedScaledDotProductAttention removing fatalError/precondition (50Q),
         // DeepseekV4ChatEncoder surviving-context count fixing negative index on [developer, user]
         // (5NQ), and defensive Int32(exactly:) / Inkling2 affine8 guards (50N/4YF).
+        // vmlx-swift#961 adds native D3.1-nano (prefix_bidir StateOnce), NVIDIA Nemotron 3.5
+        // Decision 8B (bidirectional + independent multi-question packing), and Cloudflare
+        // Clef / Clef 2 (JointSchemaHead + Qwen4TikTokenTokenizer + SSD PLE) support (#3896).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "3c081f4cb2ef180b3887a1ce8d9e5835e636af22"
+            revision: "d5a366930505e7b2c0a28af6bf263ae8de332705"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

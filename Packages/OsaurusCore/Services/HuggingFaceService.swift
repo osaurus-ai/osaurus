@@ -19,6 +19,7 @@ actor HuggingFaceService {
     // Minimal model metadata from HF
     struct ModelMeta: Decodable, Sendable {
         let id: String
+        let pipelineTag: String?
         let tags: [String]?
         let siblings: [RepoFile]?
         let isPrivate: Bool?
@@ -29,14 +30,16 @@ actor HuggingFaceService {
 
         enum CodingKeys: String, CodingKey {
             case id
+            case pipelineTag = "pipeline_tag"
             case tags
             case siblings
             case isPrivate = "private"
             case gated
         }
 
-        init(id: String, tags: [String]?, siblings: [RepoFile]?, isPrivate: Bool?, isGated: Bool = false) {
+        init(id: String, pipelineTag: String? = nil, tags: [String]?, siblings: [RepoFile]?, isPrivate: Bool?, isGated: Bool = false) {
             self.id = id
+            self.pipelineTag = pipelineTag
             self.tags = tags
             self.siblings = siblings
             self.isPrivate = isPrivate
@@ -46,6 +49,7 @@ actor HuggingFaceService {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.decode(String.self, forKey: .id)
+            pipelineTag = try c.decodeIfPresent(String.self, forKey: .pipelineTag)
             tags = try c.decodeIfPresent([String].self, forKey: .tags)
             siblings = try c.decodeIfPresent([RepoFile].self, forKey: .siblings)
             isPrivate = try c.decodeIfPresent(Bool.self, forKey: .isPrivate)
@@ -754,6 +758,16 @@ actor HuggingFaceService {
             }
         }
 
+        // Explicit System One decision model bundles (D3 / D3.1-nano, Nemotron Decision, Clef / Clef 2).
+        if ModelManager.isDecisionCatalogEligible(
+            id: repoId,
+            pipelineTag: meta.pipelineTag,
+            tags: meta.tags,
+            files: meta.siblings?.map(\.rfilename)
+        ) && hasRequiredFiles(meta: meta) {
+            return compatible
+        }
+
         // Heuristic fallback: repository naming suggests MLX/vMLX-native
         // artifacts and core files exist. This covers JANG/JANGTQ/MXFP repos
         // whose display names may not include the literal `MLX` token.
@@ -1048,7 +1062,7 @@ actor HuggingFaceService {
             if f == "config.json" { hasConfig = true }
             if f.hasSuffix(".safetensors") { hasWeights = true }
             if f == "tokenizer.json" || f == "tokenizer.model" || f == "spiece.model" || f == "vocab.json"
-                || f == "vocab.txt"
+                || f == "vocab.txt" || f == "tiktoken.model"
             {
                 hasTokenizer = true
             }
