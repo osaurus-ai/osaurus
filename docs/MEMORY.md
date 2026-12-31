@@ -75,6 +75,8 @@ One per session. Created by `MemoryService.distillSession` once the writer's deb
 
 Raw user/assistant turns. Searched for context only when the message points back at earlier words or an earlier time (literal recall such as "what did I exactly say...", a temporal marker such as "last week", or a prior-context pronoun), and then at half the weight of the distilled lanes with stricter floors. Also reachable through the `transcript` scope of `search_memory`.
 
+Deleting a chat deletes its transcript rows and their vectors, for the agent and for the project the chat was in. Pinned facts, episodes and identity learned from it stay; remove those in Settings → Memory.
+
 ### Memory vs. SOUL.md (sandbox)
 
 Memory and `SOUL.md` are **separate surfaces by design** — do not cross-pollinate them.
