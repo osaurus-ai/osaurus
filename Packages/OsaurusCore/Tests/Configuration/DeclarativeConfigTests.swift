@@ -1066,37 +1066,39 @@ struct OsaurusConfigToolHighRiskGateTests {
 
     @Test
     func pruneApplyThatDeletesNothing_saysSoInTheNotes() async throws {
-        // Observed fabrication: asked to remove a nonexistent entry, the
-        // model applies an imagined keep-list with prune, which deletes
-        // nothing (and may CREATE the imagined entries) — then narrates a
-        // successful removal. The apply notes must state what happened.
-        // Commands are a pure store write (no connect/credential side
-        // effects), so the apply completes headlessly.
-        let before = await MainActor.run { ConfigExporter.export() }
-        let keepList = (before.commands ?? []).map { "  - name: \($0.name)" }
-        let probe = "zz-prune-probe-\(UUID().uuidString.prefix(8))"
-        let yaml =
-            "commands:\n" + (keepList + ["  - name: \(probe)\n    template: \"probe\""])
-            .joined(separator: "\n")
-        let args: [String: Any] = ["action": "apply", "yaml": yaml, "prune": true]
-        let data = try JSONSerialization.data(withJSONObject: args)
-        let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
-            try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
-                try await OsaurusConfigTool()
-                    .execute(argumentsJSON: String(decoding: data, as: UTF8.self))
+        try await StoragePathsTestLock.shared.run {
+            // Observed fabrication: asked to remove a nonexistent entry, the
+            // model applies an imagined keep-list with prune, which deletes
+            // nothing (and may CREATE the imagined entries) — then narrates a
+            // successful removal. The apply notes must state what happened.
+            // Commands are a pure store write (no connect/credential side
+            // effects), so the apply completes headlessly.
+            let before = await MainActor.run { ConfigExporter.export() }
+            let keepList = (before.commands ?? []).map { "  - name: \($0.name)" }
+            let probe = "zz-prune-probe-\(UUID().uuidString.prefix(8))"
+            let yaml =
+                "commands:\n" + (keepList + ["  - name: \(probe)\n    template: \"probe\""])
+                .joined(separator: "\n")
+            let args: [String: Any] = ["action": "apply", "yaml": yaml, "prune": true]
+            let data = try JSONSerialization.data(withJSONObject: args)
+            let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
+                try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                    try await OsaurusConfigTool()
+                        .execute(argumentsJSON: String(decoding: data, as: UTF8.self))
+                }
             }
-        }
-        #expect(result.contains("prune: true deleted NOTHING"), "missing prune-honesty note: \(result)")
-        #expect(result.contains("This apply CREATED"), "missing phantom-create note: \(result)")
-        // Cleanup: restore the original commands list (prunes the probe).
-        let cleanupYAML =
-            keepList.isEmpty ? "commands: []" : "commands:\n" + keepList.joined(separator: "\n")
-        let cleanup: [String: Any] = ["action": "apply", "yaml": cleanupYAML, "prune": true]
-        let cleanupData = try JSONSerialization.data(withJSONObject: cleanup)
-        _ = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
-            try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
-                try await OsaurusConfigTool()
-                    .execute(argumentsJSON: String(decoding: cleanupData, as: UTF8.self))
+            #expect(result.contains("prune: true deleted NOTHING"), "missing prune-honesty note: \(result)")
+            #expect(result.contains("This apply CREATED"), "missing phantom-create note: \(result)")
+            // Cleanup: restore the original commands list (prunes the probe).
+            let cleanupYAML =
+                keepList.isEmpty ? "commands: []" : "commands:\n" + keepList.joined(separator: "\n")
+            let cleanup: [String: Any] = ["action": "apply", "yaml": cleanupYAML, "prune": true]
+            let cleanupData = try JSONSerialization.data(withJSONObject: cleanup)
+            _ = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
+                try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                    try await OsaurusConfigTool()
+                        .execute(argumentsJSON: String(decoding: cleanupData, as: UTF8.self))
+                }
             }
         }
     }
