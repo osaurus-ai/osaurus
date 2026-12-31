@@ -226,6 +226,9 @@ public struct BuiltInMemoryProvider: MemoryProvider {
                     )
                 }
             }
+            await MemoryService.shared.removeTranscriptIfDeleted(
+                chat: transcriptId, chunks: rows.map(\.chunk),
+                agentIds: [turn.agentId] + (turn.projectId.map { [MemoryNamespace.project($0).key] } ?? []))
         }
 
         // Distillation reads each buffered `userMessage` as the user's

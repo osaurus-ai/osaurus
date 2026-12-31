@@ -68,6 +68,7 @@ final class LessonRunner: ObservableObject {
     private var storeChanges: AnyCancellable?
     private var timer: Timer?
     private var pendingActions: DispatchWorkItem?
+    private let polls: Bool
     /// Seconds between reads while nothing is in progress.
     private static let idleInterval: TimeInterval = 5
     private var lastRead = Date.distantPast
@@ -82,6 +83,7 @@ final class LessonRunner: ObservableObject {
         self.catalog = catalog
         self.store = store
         self.host = host
+        self.polls = polls
         self.actionDelay = actionDelay
         if let active = store.progress.activeLesson, catalog.lesson(active) != nil {
             page = .lesson(active)
@@ -89,11 +91,6 @@ final class LessonRunner: ObservableObject {
             page = .overview
         }
         storeChanges = store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
-        if polls {
-            timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.tick() }
-            }
-        }
     }
 
     // MARK: - Reading
@@ -213,6 +210,7 @@ final class LessonRunner: ObservableObject {
     private func setWindowOpen(_ open: Bool) {
         if isWindowOpen != open { isWindowOpen = open }
         store.update { $0.windowOpen = open }
+        updatePolling()
         syncHighlight()
     }
 
@@ -546,6 +544,25 @@ final class LessonRunner: ObservableObject {
             for milestone in reached { progress.milestones[milestone.id] = now }
         }
     }
+
+    /// The app is only read on a timer while the window is on screen to show
+    /// what changed. The read walks agents, models, chats and workflows on the
+    /// main thread, and with the window closed it hung Macs short on memory.
+    /// Opening the window or Home reads once, which catches up on steps and
+    /// milestones reached meanwhile.
+    private func updatePolling() {
+        guard polls, isWindowOpen else {
+            timer?.invalidate()
+            timer = nil
+            return
+        }
+        guard timer == nil else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    var isPolling: Bool { timer != nil }
 
     private func tick() {
         if activeLesson == nil, Date().timeIntervalSince(lastRead) < Self.idleInterval { return }

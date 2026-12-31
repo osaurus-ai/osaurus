@@ -649,6 +649,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             }
             if memoryDBOpened {
                 await MemorySearchService.shared.initialize()
+                // Chats deleted while the database was still closed.
+                await MemoryService.shared.removeTranscripts(ofDeletedChats: [])
             } else {
                 MemoryLogger.database.error("Memory system disabled — database failed to open after 3 attempts")
                 // Preserve the real cause so diagnostics can classify it
