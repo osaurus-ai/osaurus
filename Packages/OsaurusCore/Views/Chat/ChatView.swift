@@ -8215,13 +8215,19 @@ final class ChatSession: ObservableObject {
         // continuations but send no text: their latest user turn is genuine
         // and already carries its frozen recall.
         let hostAuthoredTurn = hasContent && taskIntent == .hostContinuation
+        // A message from the person's phone or other Mac is already the last
+        // user turn, so its run sends no text. Memory records it like one
+        // typed here. Regenerate also sends none, but its turn was recorded.
+        let syncedMessage =
+            !hasContent && ChatExecutionContext.syncReviewerScope != nil
+            ? turns.last { $0.role == .user } : nil
 
         let runId = UUID()
         beginRun(
             runId,
             context: RunContext(
-                hasContent: hasContent,
-                userContent: trimmed,
+                hasContent: hasContent || syncedMessage != nil,
+                userContent: syncedMessage?.content ?? trimmed,
                 userContentIsHostAuthored: hostAuthoredTurn,
                 memoryAgentId: memoryAgentId,
                 memoryConversationId: memoryConversationId,
