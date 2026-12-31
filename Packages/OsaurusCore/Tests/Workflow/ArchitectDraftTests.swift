@@ -658,15 +658,18 @@ struct ArchitectToolGateTests {
 
     @Test
     func draftGet_createsTheChatsDraft() async throws {
-        let session = "architect-\(UUID().uuidString)"
-        let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.architectId) {
-            try await ChatExecutionContext.$currentSessionId.withValue(session) {
-                try await WorkflowDraftTool().execute(argumentsJSON: #"{"action": "get"}"#)
+        // Suites that hold this lock reset the shared draft store.
+        try await StoragePathsTestLock.shared.run { @MainActor in
+            let session = "architect-\(UUID().uuidString)"
+            let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.architectId) {
+                try await ChatExecutionContext.$currentSessionId.withValue(session) {
+                    try await WorkflowDraftTool().execute(argumentsJSON: #"{"action": "get"}"#)
+                }
             }
+            let draft = try #require(WorkflowDraftStore.shared.draft(forSession: session))
+            defer { WorkflowDraftStore.shared.delete(draft.id) }
+            #expect(result.contains(draft.id.uuidString) || result.contains("definition"))
         }
-        let draft = try #require(WorkflowDraftStore.shared.draft(forSession: session))
-        defer { WorkflowDraftStore.shared.delete(draft.id) }
-        #expect(result.contains(draft.id.uuidString) || result.contains("definition"))
     }
 
     @Test

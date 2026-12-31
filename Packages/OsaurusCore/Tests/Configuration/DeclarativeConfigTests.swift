@@ -379,26 +379,29 @@ struct ConfigTemplateStoreSecurityTests {
     }
 
     @Test
-    func saveLoadList_roundTripInsideTemplatesDir() throws {
-        let name = "decl-config-test-\(UUID().uuidString.prefix(8))"
-        let yaml = "memory:\n  enabled: true\n"
-        guard case .success(let url) = ConfigTemplateStore.save(yaml: yaml, name: name) else {
-            Issue.record("save failed")
-            return
+    func saveLoadList_roundTripInsideTemplatesDir() async throws {
+        // Other suites point the storage root elsewhere while they run.
+        try await StoragePathsTestLock.shared.run {
+            let name = "decl-config-test-\(UUID().uuidString.prefix(8))"
+            let yaml = "memory:\n  enabled: true\n"
+            guard case .success(let url) = ConfigTemplateStore.save(yaml: yaml, name: name) else {
+                Issue.record("save failed")
+                return
+            }
+            defer { try? FileManager.default.removeItem(at: url) }
+            // Confined: the saved file must live inside the templates dir.
+            // (Both sides symlink-resolved: under OSAURUS_TEST_ROOT=/tmp the
+            // store's confinement resolves /tmp -> /private/tmp.)
+            let resolvedDir = OsaurusPaths.configTemplates()
+                .resolvingSymlinksInPath().standardizedFileURL.path
+            #expect(url.path.hasPrefix(resolvedDir))
+            guard case .success(let loaded) = ConfigTemplateStore.load(name: name) else {
+                Issue.record("load failed")
+                return
+            }
+            #expect(loaded == yaml)
+            #expect(ConfigTemplateStore.list().contains(String(name)))
         }
-        defer { try? FileManager.default.removeItem(at: url) }
-        // Confined: the saved file must live inside the templates dir.
-        // (Both sides symlink-resolved: under OSAURUS_TEST_ROOT=/tmp the
-        // store's confinement resolves /tmp -> /private/tmp.)
-        let resolvedDir = OsaurusPaths.configTemplates()
-            .resolvingSymlinksInPath().standardizedFileURL.path
-        #expect(url.path.hasPrefix(resolvedDir))
-        guard case .success(let loaded) = ConfigTemplateStore.load(name: name) else {
-            Issue.record("load failed")
-            return
-        }
-        #expect(loaded == yaml)
-        #expect(ConfigTemplateStore.list().contains(String(name)))
     }
 
     @Test
@@ -1063,37 +1066,39 @@ struct OsaurusConfigToolHighRiskGateTests {
 
     @Test
     func pruneApplyThatDeletesNothing_saysSoInTheNotes() async throws {
-        // Observed fabrication: asked to remove a nonexistent entry, the
-        // model applies an imagined keep-list with prune, which deletes
-        // nothing (and may CREATE the imagined entries) — then narrates a
-        // successful removal. The apply notes must state what happened.
-        // Commands are a pure store write (no connect/credential side
-        // effects), so the apply completes headlessly.
-        let before = await MainActor.run { ConfigExporter.export() }
-        let keepList = (before.commands ?? []).map { "  - name: \($0.name)" }
-        let probe = "zz-prune-probe-\(UUID().uuidString.prefix(8))"
-        let yaml =
-            "commands:\n" + (keepList + ["  - name: \(probe)\n    template: \"probe\""])
-            .joined(separator: "\n")
-        let args: [String: Any] = ["action": "apply", "yaml": yaml, "prune": true]
-        let data = try JSONSerialization.data(withJSONObject: args)
-        let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
-            try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
-                try await OsaurusConfigTool()
-                    .execute(argumentsJSON: String(decoding: data, as: UTF8.self))
+        try await StoragePathsTestLock.shared.run {
+            // Observed fabrication: asked to remove a nonexistent entry, the
+            // model applies an imagined keep-list with prune, which deletes
+            // nothing (and may CREATE the imagined entries) — then narrates a
+            // successful removal. The apply notes must state what happened.
+            // Commands are a pure store write (no connect/credential side
+            // effects), so the apply completes headlessly.
+            let before = await MainActor.run { ConfigExporter.export() }
+            let keepList = (before.commands ?? []).map { "  - name: \($0.name)" }
+            let probe = "zz-prune-probe-\(UUID().uuidString.prefix(8))"
+            let yaml =
+                "commands:\n" + (keepList + ["  - name: \(probe)\n    template: \"probe\""])
+                .joined(separator: "\n")
+            let args: [String: Any] = ["action": "apply", "yaml": yaml, "prune": true]
+            let data = try JSONSerialization.data(withJSONObject: args)
+            let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
+                try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                    try await OsaurusConfigTool()
+                        .execute(argumentsJSON: String(decoding: data, as: UTF8.self))
+                }
             }
-        }
-        #expect(result.contains("prune: true deleted NOTHING"), "missing prune-honesty note: \(result)")
-        #expect(result.contains("This apply CREATED"), "missing phantom-create note: \(result)")
-        // Cleanup: restore the original commands list (prunes the probe).
-        let cleanupYAML =
-            keepList.isEmpty ? "commands: []" : "commands:\n" + keepList.joined(separator: "\n")
-        let cleanup: [String: Any] = ["action": "apply", "yaml": cleanupYAML, "prune": true]
-        let cleanupData = try JSONSerialization.data(withJSONObject: cleanup)
-        _ = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
-            try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
-                try await OsaurusConfigTool()
-                    .execute(argumentsJSON: String(decoding: cleanupData, as: UTF8.self))
+            #expect(result.contains("prune: true deleted NOTHING"), "missing prune-honesty note: \(result)")
+            #expect(result.contains("This apply CREATED"), "missing phantom-create note: \(result)")
+            // Cleanup: restore the original commands list (prunes the probe).
+            let cleanupYAML =
+                keepList.isEmpty ? "commands: []" : "commands:\n" + keepList.joined(separator: "\n")
+            let cleanup: [String: Any] = ["action": "apply", "yaml": cleanupYAML, "prune": true]
+            let cleanupData = try JSONSerialization.data(withJSONObject: cleanup)
+            _ = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
+                try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                    try await OsaurusConfigTool()
+                        .execute(argumentsJSON: String(decoding: cleanupData, as: UTF8.self))
+                }
             }
         }
     }

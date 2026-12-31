@@ -131,7 +131,7 @@ final class HostedWorkflowLinkStore: ObservableObject {
     /// Keeps the offer. A name an install (or another link) already uses
     /// gets the host's name after it, so tool names never collide.
     @discardableResult
-    func add(_ offer: HostedWorkflowOffer, installedNames: [String] = InstalledWorkflowStore.shared.workflows.map(\.name))
+    func add(_ offer: HostedWorkflowOffer, installedNames: [String] = InstalledWorkflowStore.shared.workflows.flatMap { [$0.name, $0.toolSlug].compactMap { $0 } })
         -> HostedWorkflowLink
     {
         if let existing = link(for: offer) { return existing }

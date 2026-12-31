@@ -78,15 +78,15 @@ struct RenameInstalledWorkflowSheet: View {
 
     @ViewBuilder
     private func details(_ workflow: InstalledWorkflow) -> some View {
-        let next = store.renamedName(for: trimmed, id: workflow.id)
+        let renamed = store.renamed(for: trimmed, id: workflow.id)
         VStack(alignment: .leading, spacing: theme.space.s6) {
-            if let next, next != workflow.name {
+            if let renamed, case let next = renamed.name, next != workflow.name {
                 if next != trimmed {
                     note(L("Another workflow or tool already uses “\(trimmed)”, so it will be named “\(next)”."))
                 }
                 note(
                     L(
-                        "Agents and the Orchestrator will call it \(InstalledWorkflow.toolName(for: next)) instead of \(workflow.toolName)."
+                        "Agents and the Orchestrator will call it \(renamed.toolName) instead of \(workflow.toolName)."
                     )
                 )
             } else {

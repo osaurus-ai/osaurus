@@ -147,6 +147,60 @@ struct WorkflowRenameTests {
     }
 
     @Test
+    func differentChineseNames_keepTheirNames_andGetTheirOwnTools() async throws {
+        try await isolated {
+            let store = InstalledWorkflowStore.shared
+            @MainActor func install(_ name: String) throws -> InstalledWorkflow {
+                try store.install(WF.template(WF.intake(), name: name), bindings: InstallBindings())
+            }
+            let news = try install("每日新闻")
+            let notes = try install("会议纪要")
+            #expect(news.name == "每日新闻" && notes.name == "会议纪要")
+            #expect(news.toolName == "workflow_mei_ri_xin_wen")
+            #expect(notes.toolName == "workflow_hui_yi_ji_yao")
+            #expect(ToolRegistry.shared.requiresAgentContext(news.toolName))
+            #expect(ToolRegistry.shared.requiresAgentContext(notes.toolName))
+
+            #expect(store.workflow(named: "会议纪要")?.id == notes.id)
+            #expect(store.workflow(named: notes.toolName)?.id == notes.id)
+            #expect(store.workflow(named: "任务跟进") == nil, "a name nobody has finds nothing")
+
+            // A name that is really taken is numbered, and so is its tool.
+            let second = try install("会议纪要")
+            #expect(second.name == "会议纪要 2")
+            #expect(second.toolName == "workflow_hui_yi_ji_yao_2")
+
+            // One shared Latin word is no clash.
+            #expect(try install("新闻整理-Agent").name == "新闻整理-Agent")
+            #expect(try install("任务跟进-Agent").name == "任务跟进-Agent")
+
+            store.reload()
+            #expect(store.workflow(id: notes.id)?.toolName == "workflow_hui_yi_ji_yao")
+
+            let renamed = try store.rename(id: news.id, to: "周报")
+            #expect(renamed.name == "周报" && renamed.toolName == "workflow_zhou_bao")
+            #expect(store.workflow(named: "workflow_mei_ri_xin_wen")?.id == news.id, "the old tool name still resolves")
+        }
+    }
+
+    @Test
+    func aWorkflowInstalledBeforeToolSlugs_keepsItsToolName() async throws {
+        try await isolated {
+            let store = InstalledWorkflowStore.shared
+            var old = InstalledWorkflow(
+                template: WF.template(WF.intake(), name: "每日新闻"), bindings: InstallBindings())
+            #expect(old.toolSlug == nil)
+            old.orchestratorVisible = false
+            try store.save(old)
+            #expect(store.workflow(id: old.id)?.toolName == "workflow_template")
+            #expect(store.workflow(named: "每日新闻")?.id == old.id)
+            #expect(store.workflow(named: "会议纪要") == nil)
+            // Saving its name again changes nothing.
+            #expect(try store.rename(id: old.id, to: "每日新闻").toolName == "workflow_template")
+        }
+    }
+
+    @Test
     func aFormerNameTwoWorkflowsHad_resolvesToNeither() async throws {
         try await isolated {
             let store = InstalledWorkflowStore.shared
