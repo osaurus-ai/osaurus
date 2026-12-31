@@ -24,6 +24,9 @@ enum SyncWayBack {
     enum PhraseResult: Equatable {
         case restored
         case stillRemoved
+        /// The phrase opens a version 2 account's old chats and nothing else (`SyncOldPhrase`). Nothing was changed: the
+        /// user is asked first.
+        case opensOldChats
     }
 
     enum PhraseError: LocalizedError {
@@ -104,15 +107,7 @@ enum SyncWayBack {
     /// The typed phrase for the core. The account may have been made from an Osaurus wallet, and its owner may have
     /// written down only the wallet's phrase: where that one makes `account`, the phrase it derives is taken.
     static func phrase(_ typed: String, account: String) -> String {
-        let words = typed.split(whereSeparator: \.isWhitespace).map { $0.lowercased() }
-        let plain = words.joined(separator: " ")
-        guard var key = try? MasterKeyMnemonic.key(fromMnemonic: words) else { return plain }
-        defer { key.zeroOut() }
-        guard let derived = try? SyncWalletLink.phrase(masterKey: key),
-            var entropy = try? MasterKeyMnemonic.key(fromMnemonic: derived)
-        else { return plain }
-        defer { entropy.zeroOut() }
-        return (try? SyncWalletLink.rootKey(entropy: entropy)) == account ? derived.joined(separator: " ") : plain
+        SyncOldPhrase.phrase(typed, account: account).joined(separator: " ")
     }
 
     /// Tries `typed` on a signed-out Mac. The core takes the phrase of a Mac its own account removed too, without

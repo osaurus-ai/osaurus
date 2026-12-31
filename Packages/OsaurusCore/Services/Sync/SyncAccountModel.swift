@@ -410,6 +410,11 @@ final class SyncAccountModel: ObservableObject {
         try await leave { try await SyncStatusModel.shared.startOver() }
     }
 
+    /// The old chats of a version 2 account, opened with its phrase (`SyncWayBack.PhraseResult.opensOldChats`).
+    func openOldChats(phrase: String) async throws {
+        try await leave { try await SyncStatusModel.shared.openOldChats(phrase: phrase) }
+    }
+
     private func leave(_ action: @MainActor () async throws -> Void) async throws {
         guard !isLeaving else { return }
         isLeaving = true

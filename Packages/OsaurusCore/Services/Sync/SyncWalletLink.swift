@@ -81,6 +81,16 @@ enum SyncWalletLink {
             record(userKey: try core.userKey())
             return
         }
+        // The wallet made a version 2 account here, and this Mac lost its keys since: its phrase opens the old chats, but
+        // can't put this Mac back in. The user is asked first.
+        if try core.recoveryAvailable(), let linked = SyncConfigurationStore.load().walletUserKey {
+            var root = rootEntropy(masterKey: masterKey)
+            defer { root.zeroOut() }
+            if try rootKey(entropy: root) == linked {
+                throw SyncError.StartOverFromPhrase(
+                    code: SyncErrorCode.startOverFromPhrase, detail: "the wallet's version 2 account")
+            }
+        }
         let words = try phrase(masterKey: masterKey)
         if try core.recoveryPhrase() != words {
             try core.recoverFromPhrase(phrase: words.joined(separator: " "))
@@ -116,6 +126,15 @@ enum SyncWalletLink {
         var masterKey = try MasterKey.getPrivateKey(context: OsaurusIdentityContext.biometric())
         defer { masterKey.zeroOut() }
         try link(masterKey: masterKey, core: core)
+    }
+
+    /// The phrase of the version 2 account the wallet makes, to open its old chats with. For the core only.
+    static func rootPhrase() throws -> String {
+        var masterKey = try MasterKey.getPrivateKey(context: OsaurusIdentityContext.biometric())
+        defer { masterKey.zeroOut() }
+        var root = rootEntropy(masterKey: masterKey)
+        defer { root.zeroOut() }
+        return try MasterKeyMnemonic.mnemonic(forKey: root).joined(separator: " ")
     }
 
     static var isLinked: Bool { SyncConfigurationStore.load().walletLinked }

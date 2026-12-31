@@ -804,21 +804,31 @@ final class SyncStatusModel: ObservableObject {
         return try core.recoveryPhrase()
     }
 
+    /// The user's phrase, tried on this Mac. Nothing is deleted.
     @discardableResult
     func recover(phrase: String) throws -> SyncWayBack.PhraseResult {
         guard let core = SyncService.shared.core else { throw SyncConversationStoreError.notOpen }
-        var result = SyncWayBack.PhraseResult.restored
-        if try core.accountVersion() < 2, try SyncWayBack.isRemoved(core) {
-            result = try SyncWayBack.recover(phrase, core: core)
+        let result =
+            try core.accountVersion() < 2 && SyncWayBack.isRemoved(core)
+            ? SyncWayBack.recover(phrase, core: core)
+            : SyncOldPhrase.recover(phrase, linked: SyncConfigurationStore.load().walletUserKey, core: core)
+        if result != .opensOldChats {
             revoked = result == .stillRemoved
             wayBack = result == .stillRemoved ? .stillRemoved : .untried
-        } else {
-            let words = phrase.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-            try core.recoverFromPhrase(phrase: words)
+            recoveryAvailable = false
         }
-        recoveryAvailable = false
         refresh()
         return result
+    }
+
+    /// Opens the old chats of the version 2 account whose phrase this is, once the user agreed: this Mac is then a new
+    /// device in no account, with the chats to read.
+    func openOldChats(phrase: String) async throws {
+        cancelPairing()
+        let words = SyncOldPhrase.phrase(phrase, account: SyncConfigurationStore.load().walletUserKey)
+        try await SyncService.shared.openOldChats(phrase: words.joined(separator: " "))
+        revoked = false
+        refresh()
     }
 
     /// The user has no phrase for the set-aside databases: they stop prompting, and stay where

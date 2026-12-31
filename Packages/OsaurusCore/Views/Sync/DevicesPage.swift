@@ -686,12 +686,8 @@ struct DevicesPage: View {
     }
 
     private func useWalletPhrase() {
-        do {
-            try SyncAccountActions.useWalletPhrase(model: model)
-            isRestoring = false
-        } catch {
-            actionError = error.syncUserMessage
-        }
+        SyncAccountActions.useWalletPhrase(
+            model: model, onDone: { isRestoring = false }, onError: { actionError = $0 })
     }
 }
 
