@@ -413,6 +413,13 @@ wallet's phrase is taken for the account it made. When the phrase turns out to b
 (`startOverFromPhrase`), nothing is changed: a question says what it opens and what that costs, and only then does
 `openOldChats` run. A Mac that was signed out is `SyncWayBack`'s (below).
 
+### An update is needed
+
+- **The chats are from a newer version** (`SyncStatusModel.openNeedsUpdate`: `newerDatabase`, `incompatibleVersion`, and
+  `corrupt` after a newer build). The sidebar and the Devices page offer the update, and nothing offers a reset.
+- **A device doesn't fully sync with this version** (`incompatiblePeer`, once per device until the app starts again). One
+  toast names all of them (`SyncUpdateNotice`).
+
 ### This Mac removed
 
 When another device removes this Mac, the core delivers `selfRevoked`, stops syncing and keeps
@@ -935,6 +942,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncHostPathsTests` | No Mac path in any synced byte for shared files, `/screenshot` captures, share and image tool results and generated image links; this Mac reads its turns back with their paths and re-saves without writing; artifacts still open without the local record; an old turn's paths leave its current copy on the next save; streams hold back partial paths. |
 | `SyncRemoveDeviceTests` | Remove Device by account version, the admin's added-devices list, and a removed device keeping its chats. |
 | `SyncOldPhraseTests` | Chats set aside opened again with the phrase, on version 1 and, only when asked, on version 2; the wallet's phrase taken for the account it made. |
+| `SyncUpdateNoticeTests` | Who is named when versions differ, and which failed opens offer the update instead of a reset. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
 | `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code and both roles, this Mac reopening after an admin removed it. |
 
