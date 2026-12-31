@@ -77,6 +77,25 @@ struct SyncOwnChatTests {
         #expect(!SyncHostRunner.asksToContinueOwnChat(message(turn: nil), me: me))
     }
 
+    // MARK: - Which changes to a chat
+
+    @Test func anArrivingRequestIsNoticed() {
+        let asks = message(turn: #"{"v":1,"id":"t","role":"user","hostRun":{"device":"mac-key","requestedMs":1}}"#)
+        #expect(SyncHostRunner.mayBringRequest([.messageAdded(message: asks)], me: me))
+        // The turn's app data can arrive after its message.
+        #expect(SyncHostRunner.mayBringRequest([.messageChanged(message: asks)], me: me))
+        #expect(SyncHostRunner.mayBringRequest([.reset], me: me))
+    }
+
+    @Test func thisMacsOwnSavesAndOtherChangesAreNot() {
+        let mine = message(
+            author: me, turn: #"{"v":1,"id":"t","role":"user","hostRun":{"device":"mac-key","requestedMs":1}}"#)
+        #expect(!SyncHostRunner.mayBringRequest([.messageAdded(message: mine)], me: me))
+        #expect(!SyncHostRunner.mayBringRequest([.messageAdded(message: message(turn: nil))], me: me))
+        #expect(!SyncHostRunner.mayBringRequest([.messageRemoved(id: "m"), .syncStatusChanged], me: me))
+        #expect(!SyncHostRunner.mayBringRequest([], me: me))
+    }
+
     @Test func theDirectoryAdvertisesIt() {
         #expect(SyncDeviceFeedContract.features.contains("continue_own_chats"))
     }

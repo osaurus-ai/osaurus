@@ -109,6 +109,8 @@ final class SyncHostRunner: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var listSubscription: OsaurusSync.Subscription?
     private var watches: [String: OsaurusSync.Subscription] = [:]
+    /// This Mac's own chats, listened to for a request from another device (`followOwnChats`).
+    private var ownChatWatches: [String: OsaurusSync.Subscription] = [:]
     private var active: [String: ActiveRun] = [:]
     private var processing: Set<String> = []
     private var queued: Set<String> = []
@@ -116,6 +118,24 @@ final class SyncHostRunner: ObservableObject {
     private var activeDevices: Set<String> = []
 
     private init() {}
+
+    #if DEBUG
+        nonisolated private static let lastTrace = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
+    #endif
+
+    /// Debug builds say in tmp/osaurus.log why a request from another device isn't started: most of the
+    /// checks below end without a word. Ids and states only, and a chat's repeated line once.
+    nonisolated private static func trace(_ scope: String, _ what: @autoclosure () -> String) {
+        #if DEBUG
+            let line = what()
+            let isNew = lastTrace.withLock { last -> Bool in
+                let isNew = last[scope] != line
+                last[scope] = line
+                return isNew
+            }
+            if isNew { print("[HostRunner] \(scope.prefix(8)) \(line)") }
+        #endif
+    }
 
     func start() {
         guard !started else { return }
@@ -162,6 +182,8 @@ final class SyncHostRunner: ObservableObject {
         listSubscription = nil
         for watch in watches.values { watch.cancel() }
         watches.removeAll()
+        for watch in ownChatWatches.values { watch.cancel() }
+        ownChatWatches.removeAll()
     }
 
     private func subscribe(_ core: SyncCore) {
@@ -193,6 +215,8 @@ final class SyncHostRunner: ObservableObject {
                     runner.watch(scope)
                     runner.schedule(scope)
                 }
+                guard !ownChats.isEmpty else { return }
+                await runner.followOwnChats(ownChats)
                 runner.checkOwnChats(ownChats)
             }
         }
@@ -217,18 +241,22 @@ final class SyncHostRunner: ObservableObject {
                 watch(scope)
                 schedule(scope)
             }
-            // This Mac's own chats that another device asked to continue
-            // while it was away; only chats active within the window are read.
+            // This Mac's own chats are all listened to: another device may
+            // continue an old one. For what was asked while this Mac was away,
+            // only chats active within the window are read.
             let scanAge = Self.waitingRequestScanAge
-            let recent = await Task.detached(priority: .utility) { () -> [String] in
+            let (own, recent) = await Task.detached(priority: .utility) { () -> ([String], [String]) in
                 let filter = ConversationFilter(
                     tags: [Tag(key: SyncConversationMapper.TagKey.source, value: SessionSource.chat.rawValue)]
                 )
                 let cutoffMs = UInt64(max(0, Date().timeIntervalSince1970 - scanAge) * 1000)
-                return ((try? core.conversationsFiltered(filter: filter)) ?? [])
-                    .filter { Self.mayBeOwnChat($0) && $0.lastActivityHlc >> 16 >= cutoffMs }
-                    .map(\.scope)
+                let own = ((try? core.conversationsFiltered(filter: filter)) ?? []).filter(Self.mayBeOwnChat)
+                return (
+                    own.map(\.scope),
+                    own.filter { $0.lastActivityHlc >> 16 >= cutoffMs }.map(\.scope)
+                )
             }.value
+            await followOwnChats(own)
             checkOwnChats(recent)
         }
     }
@@ -256,6 +284,54 @@ final class SyncHostRunner: ObservableObject {
         return device == me
     }
 
+    /// Whether `changes` to an own chat may bring a request: a message that
+    /// asks, or a reload that doesn't say what arrived.
+    nonisolated static func mayBringRequest(_ changes: [ScopeChange], me: String) -> Bool {
+        changes.contains { change in
+            switch change {
+            case .messageAdded(let message), .messageChanged(let message):
+                return asksToContinueOwnChat(message, me: me)
+            case .reset: return true
+            default: return false
+            }
+        }
+    }
+
+    /// Listens to this Mac's own chats for a request from another device.
+    /// The conversation list doesn't cover that: the core reports a chat there
+    /// when its title, tags, app data or members change, not when a message
+    /// arrives, so a request waited for the next launch.
+    ///
+    /// Subscribed off the main thread, like `SyncInboundApplier`.
+    private func followOwnChats(_ scopes: [String]) async {
+        let new = Set(scopes).filter { ownChatWatches[$0] == nil }
+        guard !new.isEmpty, let core = SyncService.shared.core else { return }
+        let made = await Task.detached(priority: .utility) { () -> [String: OsaurusSync.Subscription] in
+            let me = core.deviceKey()
+            var made: [String: OsaurusSync.Subscription] = [:]
+            for scope in new {
+                do {
+                    made[scope] = try core.subscribe(scope: scope) { changes in
+                        guard Self.mayBringRequest(changes, me: me) else { return }
+                        Task { @MainActor in SyncHostRunner.shared.checkOwnChats([scope]) }
+                    }
+                } catch {
+                    Self.log.error(
+                        "follow \(scope, privacy: .public) failed: \(error.syncLogDetail, privacy: .public)")
+                }
+            }
+            return made
+        }.value
+        for (scope, subscription) in made {
+            // The core replaced, or the chat followed by another call, meanwhile.
+            guard SyncService.shared.core === core, ownChatWatches[scope] == nil else {
+                subscription.cancel()
+                continue
+            }
+            ownChatWatches[scope] = subscription
+        }
+    }
+
     /// Takes on the own chats among `scopes` whose latest message asks
     /// this Mac to continue them. Only that message is read, so a chat the
     /// Mac itself just saved costs one small read.
@@ -267,8 +343,16 @@ final class SyncHostRunner: ObservableObject {
                 let me = core.deviceKey()
                 return candidates.filter { scope in
                     guard let last = (try? core.messages(scope: scope, before: nil, limit: 1))?.messages.last
-                    else { return false }
-                    return Self.asksToContinueOwnChat(last, me: me)
+                    else {
+                        Self.trace(scope, "own chat: no last message to read")
+                        return false
+                    }
+                    let asks = Self.asksToContinueOwnChat(last, me: me)
+                    if last.authorDevice != me {
+                        Self.trace(
+                            scope, "own chat: last \(last.role) by \(last.authorDevice.prefix(8)), asks \(asks)")
+                    }
+                    return asks
                 }
             }.value
             for scope in asking {
@@ -298,6 +382,7 @@ final class SyncHostRunner: ObservableObject {
 
     private func unwatch(_ scope: String) {
         watches.removeValue(forKey: scope)?.cancel()
+        ownChatWatches.removeValue(forKey: scope)?.cancel()
     }
 
     private func schedule(_ scope: String) {
@@ -326,7 +411,10 @@ final class SyncHostRunner: ObservableObject {
     }
 
     private func process(_ scope: String) async {
-        guard !processing.contains(scope), let core = SyncService.shared.core else { return }
+        guard !processing.contains(scope), let core = SyncService.shared.core else {
+            Self.trace(scope, "skipped: still on an earlier check, or sync is closed")
+            return
+        }
         processing.insert(scope)
         defer { processing.remove(scope) }
 
@@ -348,7 +436,10 @@ final class SyncHostRunner: ObservableObject {
                 requestHlc: request?.hlc
             )
         }.value
-        guard let snapshot else { return }
+        guard let snapshot else {
+            Self.trace(scope, "skipped: not a chat for this Mac, or it can't be read")
+            return
+        }
         let devices = SyncService.shared.devices
         let allowed = SyncControlStore.current(seedingFrom: devices)
         let control = SyncHostedRunContract.readFromAllowedDevice(
@@ -361,6 +452,7 @@ final class SyncHostRunner: ObservableObject {
         )
 
         if let run = active[scope] {
+            Self.trace(scope, "waits: run \(run.turnId.prefix(8)) still active, has task \(run.taskId != nil)")
             controlActiveRun(
                 scope: scope, control: control, conversation: snapshot.conversation, me: snapshot.me, devices: devices,
                 allowed: allowed)
@@ -395,14 +487,23 @@ final class SyncHostRunner: ObservableObject {
                 devices: SyncService.shared.devices,
                 ownChat: ownChat
             )
-        else { return }
+        else {
+            let requester = snapshot.requester.map { String($0.prefix(8)) } ?? "none"
+            Self.trace(scope, "skipped: last user message by \(requester), own chat \(ownChat)")
+            return
+        }
         guard session.hostDevice == snapshot.me || ownChat,
             let request = SyncHostedRunContract.latestRunRequest(in: session.turns),
             let marker = request.turn.hostRun, marker.device == snapshot.me
-        else { return }
+        else {
+            Self.trace(scope, "skipped: no request for this Mac in \(session.turns.count) turns, own chat \(ownChat)")
+            return
+        }
         let turnId = request.turn.id.uuidString.lowercased()
         guard ledger.runs[turnId] == nil else { return }
         if SyncHostedRunContract.isAnswered(request.index, in: session.turns) {
+            Self.trace(
+                scope, "skipped: \(turnId.prefix(8)), \(request.index) of \(session.turns.count), has a reply")
             record(turnId, sessionId: session.id, scope: scope, state: .done)
             return
         }
@@ -464,6 +565,7 @@ final class SyncHostRunner: ObservableObject {
             return
         }
 
+        Self.trace(scope, "request \(turnId.prefix(8)): reading the models")
         var choices: HostedChoices
         switch Self.choices(
             for: marker,
@@ -489,6 +591,7 @@ final class SyncHostRunner: ObservableObject {
             }
         }
 
+        Self.trace(scope, "request \(turnId.prefix(8)): starting")
         record(turnId, sessionId: session.id, scope: scope, state: .running)
         writeHostRun(scope: scope, turnId: turnId, state: .running)
         active[scope] = ActiveRun(
