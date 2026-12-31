@@ -71,7 +71,7 @@ final class SyncAccountModel: ObservableObject {
 
     var isOffered: Bool { SyncVersion2.isOffered(SyncConfigurationStore.load()) }
     var isVersion2: Bool { (accountVersion ?? 1) >= 2 }
-    /// On version 2 only an admin device adds or approves devices.
+    /// On version 2 an admin device approves waiting devices. Adding one asks the core (`startAddDevice`).
     var isAdmin: Bool { role == .admin }
 
     var card: SyncVersion2.Card {
@@ -279,7 +279,6 @@ final class SyncAccountModel: ObservableObject {
         addDevice = nil
     }
 
-    func setApprovalRole(_ role: DeviceRole) { addDevice?.setRole(role) }
     func setApprovalDigits(_ digits: String) { addDevice?.setDigits(digits) }
 
     func approve() {
@@ -291,7 +290,7 @@ final class SyncAccountModel: ObservableObject {
         Task {
             defer { isApproving = false }
             let result = await Task.detached(priority: .userInitiated) {
-                Result { try core.approvePairing(device: approval.device, digits: digits, role: approval.role) }
+                Result { try core.approvePairing(device: approval.device, digits: digits, role: .member) }
             }.value
             guard case .approval? = addDevice?.screen else { return }
             switch result {
