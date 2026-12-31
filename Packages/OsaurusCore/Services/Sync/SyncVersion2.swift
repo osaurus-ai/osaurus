@@ -5,7 +5,8 @@
 //  Account version 2 (device grants) on this Mac: whether it offers the
 //  upgrade, what the Devices page's upgrade card shows, and where the new
 //  root comes from. No build offers the upgrade for now. Developer Tools →
-//  Sync overrides that. An account that is already upgraded is version 2
+//  Sync overrides that, and the core is opened with the same answer
+//  (`allowVersion2`): off, it makes and joins no version 2 account. An account that is already upgraded is version 2
 //  whatever this says: the screens follow `SyncCore.accountVersion()`, never this switch.
 //
 

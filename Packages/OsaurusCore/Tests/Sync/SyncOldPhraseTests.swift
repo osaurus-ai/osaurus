@@ -22,7 +22,8 @@ struct SyncOldPhraseTests {
     private func open(_ folder: URL, _ keys: MemoryKeyStore) throws -> SyncCore {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return try SyncCore.open(
-            dataDirectory: folder, deviceName: "Mac", platform: .macOs, network: localNetworkConfig(), keyStore: keys)
+            dataDirectory: folder, deviceName: "Mac", platform: .macOs, network: localNetworkConfig(),
+            allowVersion2: true, keyStore: keys)
     }
 
     private func temporary(_ body: (URL) async throws -> Void) async throws {

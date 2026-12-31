@@ -55,6 +55,7 @@ struct SyncRemoveDeviceTests {
                 deviceName: name,
                 platform: platform,
                 network: network,
+                allowVersion2: true,
                 keyStore: SyncKeyStores.make(dataDirectory: directory)
             )
         }
@@ -235,7 +236,7 @@ struct SyncRemoveDeviceTests {
             SyncWalletLink._resetForTesting()
             SyncWalletLink.start()
             defer { SyncWalletLink._resetForTesting() }
-            let mac = try SyncService.shared.open()
+            let mac = try SyncAccountBed.open()
             try await mac.resume()
             let pc = try Peer("pc", platform: .windows)
             try await pair(pc.core, into: mac)
@@ -280,7 +281,7 @@ struct SyncRemoveDeviceTests {
     @Test
     func aRemovedDeviceStopsSyncingAndKeepsItsChats() async throws {
         try await ChatHistoryTestStorage.run {
-            let mac = try SyncService.shared.open()
+            let mac = try SyncAccountBed.open()
             try await mac.resume()
             let pc = try Peer("pc", platform: .windows)
             try await pair(pc.core, into: mac)
@@ -307,7 +308,7 @@ struct SyncRemoveDeviceTests {
         try await ChatHistoryTestStorage.run {
             SyncWalletLink._resetForTesting()
             defer { SyncWalletLink._resetForTesting() }
-            let mac = try SyncService.shared.open()
+            let mac = try SyncAccountBed.open()
             try await mac.resume()
             let pc = try Peer("pc", platform: .windows)
             try await pair(pc.core, into: mac)

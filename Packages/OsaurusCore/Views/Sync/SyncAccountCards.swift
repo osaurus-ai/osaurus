@@ -75,7 +75,7 @@ struct SyncUpgradeCard: View {
             title: "This Mac Is in No Account",
             message: canStart
                 ? "Start a new account on this Mac, or add this Mac to one that another of your devices has. A new account has its own recovery phrase, never the old account's."
-                : "Add it to an account that another of your devices has. This version of Osaurus can't start a new account.",
+                : "This version of Osaurus can't start an account on version 2 or join one. It can only be added to an account that isn't on version 2.",
             tone: .info
         ) {
             HStack(spacing: theme.space.s8) {

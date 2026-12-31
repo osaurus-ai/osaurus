@@ -55,7 +55,7 @@ enum SyncAccountBed {
             network.enabled = online
             return try SyncCore.open(
                 dataDirectory: directory, deviceName: name, platform: platform, network: network,
-                keyStore: SyncKeyStores.make(dataDirectory: directory))
+                allowVersion2: true, keyStore: SyncKeyStores.make(dataDirectory: directory))
         }
     }
 
@@ -81,9 +81,17 @@ enum SyncAccountBed {
         }
     }
 
+    /// This Mac's core with version 2 turned on, as Developer Tools → Sync does.
+    static func open() throws -> SyncCore {
+        var configuration = SyncConfigurationStore.load()
+        configuration.offersAccountVersion2 = true
+        SyncConfigurationStore.save(configuration)
+        return try SyncService.shared.open()
+    }
+
     /// The app's core, resumed, with the account model watching it.
     static func mac() async throws -> SyncCore {
-        let mac = try SyncService.shared.open()
+        let mac = try open()
         try await mac.resume()
         SyncAccountModel.shared.start()
         SyncAccountModel.shared.refresh()

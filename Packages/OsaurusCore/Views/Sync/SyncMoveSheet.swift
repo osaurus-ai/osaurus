@@ -62,7 +62,7 @@ struct SyncMoveSheet: View {
         } else if !account.isOffered {
             SettingsCallout(
                 icon: "exclamationmark.triangle.fill", title: "This Mac Can't Start the New Account",
-                message: "This version of Osaurus can only join one. Another of your devices has to start it first.",
+                message: "This version of Osaurus can't join one on version 2 either, only an account that isn't on version 2. Wait for a version that can before you move.",
                 tone: .warning)
         }
         SettingsGroup {

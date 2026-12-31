@@ -307,7 +307,7 @@ struct SyncAdvancedView: View {
             )
             SettingsPickerRow(
                 title: "Offer Account Version 2",
-                description: "Whether the Devices page offers to upgrade a version 1 account to device grants. Osaurus doesn't offer it for now. An account that's already upgraded stays upgraded.",
+                description: "Whether the Devices page offers to upgrade a version 1 account to device grants, and whether this Mac can join an upgraded account. Osaurus doesn't offer it for now. An account that's already upgraded stays upgraded.",
                 anchorId: "settings.sync.accountVersion2",
                 style: .menu,
                 selection: Binding(

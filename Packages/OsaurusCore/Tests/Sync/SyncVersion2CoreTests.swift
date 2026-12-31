@@ -47,7 +47,7 @@ struct SyncVersion2CoreTests {
         network.enabled = true
         let core = try SyncCore.open(
             dataDirectory: directory, deviceName: name, platform: platform, network: network,
-            keyStore: SyncKeyStores.make(dataDirectory: directory))
+            allowVersion2: true, keyStore: SyncKeyStores.make(dataDirectory: directory))
         core.setListener { [events] in events.append($0) }
         return core
     }
@@ -73,7 +73,7 @@ struct SyncVersion2CoreTests {
 
     /// The Mac alone in its account, upgraded from the wallet's root.
     private func upgradedMac() async throws -> SyncCore {
-        let mac = try SyncService.shared.open()
+        let mac = try SyncAccountBed.open()
         try await mac.resume()
         #expect(try mac.upgradeBlockers().isEmpty)
         _ = try mac.upgradeAccount(rootEntropy: SyncWalletLink.rootEntropy(masterKey: Self.master), devices: [])
@@ -99,9 +99,34 @@ struct SyncVersion2CoreTests {
     // MARK: - Upgrade
 
     @Test
+    func offTheCoreMakesNoVersion2AccountAndOnItDoes() async throws {
+        try await ChatHistoryTestStorage.run {
+            let off = try SyncService.shared.open()
+            #expect {
+                _ = try off.upgradeAccount(rootEntropy: Data(repeating: 5, count: 32), devices: [])
+            } throws: {
+                ($0 as? SyncError)?.code == SyncErrorCode.version2Off
+            }
+            #expect(try off.accountVersion() == 1)
+
+            var configuration = SyncConfigurationStore.load()
+            configuration.offersAccountVersion2 = true
+            SyncService.shared.apply(configuration)
+            // The setting opens the core again.
+            let deadline = Date().addingTimeInterval(30)
+            while SyncService.shared.core == nil || SyncService.shared.core === off, Date() < deadline {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let on = try #require(SyncService.shared.core)
+            _ = try on.upgradeAccount(rootEntropy: Data(repeating: 5, count: 32), devices: [])
+            #expect(try on.accountVersion() == 2)
+        }
+    }
+
+    @Test
     func theUpgradeMakesTheWalletsRootAndHoldsItsPhraseUntilSaved() async throws {
         try await ChatHistoryTestStorage.run {
-            let mac = try SyncService.shared.open()
+            let mac = try SyncAccountBed.open()
             try await mac.resume()
             let entropy = SyncWalletLink.rootEntropy(masterKey: Self.master)
             _ = try mac.upgradeAccount(rootEntropy: entropy, devices: [])
@@ -113,7 +138,7 @@ struct SyncVersion2CoreTests {
 
             // A relaunch before "I saved it" shows the phrase step again.
             SyncService.shared.close()
-            _ = try SyncService.shared.open()
+            _ = try SyncAccountBed.open()
             let account = SyncAccountModel.shared
             account.start()
             account.refresh()
@@ -221,7 +246,7 @@ struct SyncVersion2CoreTests {
             let account = SyncAccountModel.shared
             account.start()
             defer { account.endAddDevice() }
-            let mac = try SyncService.shared.open()
+            let mac = try SyncAccountBed.open()
             try await mac.resume()
             let pc = try Self.open("pc", platform: .windows, events: Events())
             _ = try pc.upgradeAccount(rootEntropy: Data((0..<32).map { UInt8(90 &+ $0) }), devices: [])
@@ -281,7 +306,7 @@ struct SyncVersion2CoreTests {
         try await ChatHistoryTestStorage.run {
             let account = SyncAccountModel.shared
             account.start()
-            let mac = try SyncService.shared.open()
+            let mac = try SyncAccountBed.open()
             try await mac.resume()
             let pc = try Self.open("pc", platform: .windows, events: Events())
             _ = try pc.upgradeAccount(rootEntropy: Data((0..<32).map { UInt8(90 &+ $0) }), devices: [])
@@ -327,7 +352,7 @@ struct SyncVersion2CoreTests {
             account.start()
             defer { account.dismissPhraseAfterLeaving() }
             let store = SyncConversationStore.shared
-            let mac = try SyncService.shared.open()
+            let mac = try SyncAccountBed.open()
             try await mac.resume()
             let pc = try Self.open("pc", platform: .windows, events: Events())
             _ = try pc.upgradeAccount(rootEntropy: Data((0..<32).map { UInt8(90 &+ $0) }), devices: [])
@@ -439,7 +464,7 @@ struct SyncVersion2CoreTests {
         try await ChatHistoryTestStorage.run {
             let account = SyncAccountModel.shared
             account.start()
-            let mac = try SyncService.shared.open()
+            let mac = try SyncAccountBed.open()
             try await mac.resume()
             let key = mac.deviceKey()
             account.refresh()
@@ -457,7 +482,7 @@ struct SyncVersion2CoreTests {
         try await ChatHistoryTestStorage.run {
             let account = SyncAccountModel.shared
             account.start()
-            let mac = try SyncService.shared.open()
+            let mac = try SyncAccountBed.open()
             try await mac.resume()
             let pc = try Self.open("pc", platform: .windows, events: Events())
             try link([mac, pc])
