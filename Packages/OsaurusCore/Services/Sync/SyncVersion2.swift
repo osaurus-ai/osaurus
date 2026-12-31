@@ -5,7 +5,8 @@
 //  Account version 2 (device grants) on this Mac: whether it offers the
 //  upgrade, what the Devices page's upgrade card shows, and where the new
 //  root comes from. No build offers the upgrade for now. Developer Tools →
-//  Sync overrides that. An account that is already upgraded is version 2
+//  Sync overrides that, and the core is opened with the same answer
+//  (`allowVersion2`): off, it makes and joins no version 2 account. An account that is already upgraded is version 2
 //  whatever this says: the screens follow `SyncCore.accountVersion()`, never this switch.
 //
 
@@ -56,21 +57,28 @@ enum SyncVersion2 {
         /// after a phrase change, or after a relaunch that interrupted either. No words until
         /// the owner asks to see them again.
         case savePhrase([String])
+        /// This Mac left an account and is in none: it can join one, and start one where that's offered.
+        case newAccount(canStart: Bool)
     }
 
     /// The phrase step outranks the switch: once this Mac holds a root, it shows it until the user
-    /// confirms, on any build.
+    /// confirms, on any build. Not on an account from an earlier beta: this Mac is about to leave it
+    /// (`startOver`) and gets another phrase then.
     static func card(
         offered: Bool,
         isOpen: Bool,
         revoked: Bool,
+        needsReset: Bool,
         accountVersion: UInt32?,
         blockers: [UpgradeBlocker],
         holdsUnsavedPhrase: Bool,
-        revealed: [String]
+        revealed: [String],
+        leftAccount: Bool = false,
+        isAlone: Bool = false
     ) -> Card {
-        guard isOpen, !revoked, let accountVersion else { return .hidden }
+        guard isOpen, !revoked, !needsReset, let accountVersion else { return .hidden }
         if accountVersion >= 2 { return holdsUnsavedPhrase ? .savePhrase(revealed) : .hidden }
+        if leftAccount, isAlone { return .newAccount(canStart: offered && blockers.isEmpty) }
         guard offered else { return .hidden }
         return blockers.isEmpty ? .ready : .blocked(blockers)
     }
@@ -95,8 +103,20 @@ enum SyncVersion2 {
     enum RootSource: Equatable {
         /// The wallet master key: the Osaurus recovery phrase restores sync too.
         case wallet
-        /// No wallet on this Mac: fresh random entropy, so only the new phrase restores it.
+        /// No wallet on this Mac, or an account it left: fresh random entropy, so only the new phrase restores it.
         case random
+    }
+
+    /// The root for the account `core` is about to start. Random once this Mac left a version 2 account, whoever
+    /// has a wallet: the wallet derives the same root every time, so the new account would have the old one's
+    /// phrase, which may be why the user left. `masterKey` isn't asked for then.
+    static func rootEntropy(
+        for core: SyncCore, masterKey: @Sendable () async throws -> Data?
+    ) async throws -> (entropy: Data, source: RootSource) {
+        guard try core.leftAccounts().isEmpty else { return try rootEntropy(masterKey: nil) }
+        var key = try await masterKey()
+        defer { key?.zeroOut() }
+        return try rootEntropy(masterKey: key)
     }
 
     /// The root entropy for `upgradeAccount(rootEntropy:)`: from the wallet master key when there
@@ -112,7 +132,64 @@ enum SyncVersion2 {
         return (Data(bytes), .random)
     }
 
+    /// A chat's title for a list of them, or that it has none here.
+    static func chatName(_ scope: String, core: SyncCore?) -> String {
+        let title = (try? core?.conversation(scope: scope))?.title ?? ""
+        return title.isEmpty ? L("An untitled chat") : title
+    }
+
     // MARK: - After a removal
+
+    /// Why this Mac may start over with a new identity, as the core reports it.
+    enum StartOver: Equatable {
+        /// The account is from an earlier beta of version 2: nothing syncs until each device starts over.
+        case earlierBeta
+        /// Adding this Mac to an account was cut off. Adding it again usually finishes it.
+        case pairingUnfinished
+    }
+
+    /// Nil when there is nothing to start over from, and while a pairing is still under way.
+    static func startOver(_ status: AccountStatus?, isPairing: Bool) -> StartOver? {
+        guard let status else { return nil }
+        if status.needsReset { return .earlierBeta }
+        return status.pairingUnfinished && !isPairing ? .pairingUnfinished : nil
+    }
+
+    /// One of the device lists of an account in conflict, for the Devices page.
+    struct ConflictList: Equatable, Identifiable {
+        let id: String
+        let title: String
+        let detail: String
+    }
+
+    /// The lists of an account in conflict as the core reports them, in its order; empty otherwise.
+    /// `name` gives a device's name, or nil when this Mac doesn't know it.
+    static func conflictLists(_ status: AccountStatus?, name: (String) -> String?) -> [ConflictList] {
+        guard let status, status.inConflict else { return [] }
+        func known(_ key: String) -> String { name(key) ?? L("an unknown device") }
+        return status.branches.enumerated().map { index, branch in
+            var lines: [String] = []
+            if let devices = branch.devices {
+                lines.append(
+                    devices.isEmpty
+                        ? L("No devices")
+                        : String(format: L("Devices: %@"), devices.map(known).formatted(.list(type: .and))))
+            } else {
+                lines.append(L("Its devices aren't known: there are too many lists."))
+            }
+            if let admin = branch.admin { lines.append(String(format: L("Main device: %@"), known(admin))) }
+            if let writer = branch.writer { lines.append(String(format: L("Written by: %@"), known(writer))) }
+            return ConflictList(
+                id: branch.id, title: String(format: L("List %lld"), index + 1), detail: lines.joined(separator: "\n"))
+        }
+    }
+
+    /// This device is in the account and the core names another one as the main device. False while it
+    /// names none: before it's read, without an account log, and in a conflict.
+    static func isMember(_ status: AccountStatus?) -> Bool {
+        guard let status, status.admin != nil, status.standing == .active else { return false }
+        return !status.members.contains { $0.isSelf && $0.isAdmin }
+    }
 
     /// Devices still in the account whose grant a removed device signed. `removeDevices` re-grants,
     /// as the remover, only the devices a removed admin added that have no other chain, so these
@@ -121,7 +198,7 @@ enum SyncVersion2 {
     static func notRegranted(_ devices: [Device]) -> [Device] {
         let removed = Set(devices.filter(\.revoked).map(\.id))
         return devices.filter { device in
-            !device.isSelf && !device.revoked && !device.pending && device.addedBy.map(removed.contains) == true
+            !device.isSelf && !device.revoked && device.addedBy.map(removed.contains) == true
         }
     }
 

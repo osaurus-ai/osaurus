@@ -46,6 +46,11 @@ final class SyncStatusModel: ObservableObject {
 
     @Published private(set) var isOpen = false
     @Published private(set) var openError: String?
+    /// `openError` goes away with an update of Osaurus.
+    @Published private(set) var openNeedsUpdate = false
+    /// Devices that don't fully sync with this version, or it with them, since the app started (`SyncUpdateNotice`).
+    @Published private(set) var mismatchedDevices: [String] = []
+    private var mismatchNotice: Task<Void, Never>?
     @Published private(set) var configuration = SyncConfigurationStore.load()
     /// Who may steer this Mac (`SyncControlList`).
     @Published private(set) var controlList = SyncControlStore.load() ?? SyncControlList()
@@ -81,7 +86,7 @@ final class SyncStatusModel: ObservableObject {
     /// Bumped by every `startPairing` and anything that ends pairing, so an offer the core
     /// returns late (after a cancel, a join or a newer request) isn't shown.
     private var pairingAttempt = 0
-    /// The link being joined is a version 2 account's (`osaurus-pair:3:`).
+    /// The link being joined is a version 2 account's (`osaurus-pair:4:`).
     private var joiningByGrant = false
     private var unreachableSince: Date?
     private var localNetworkCheck: Task<Void, Never>?
@@ -240,6 +245,7 @@ final class SyncStatusModel: ObservableObject {
         guard let core = service.core else {
             isOpen = false
             openError = service.lastOpenErrorMessage
+            openNeedsUpdate = service.openNeedsUpdate
             devices = []
             peers = []
             relays = []
@@ -263,6 +269,7 @@ final class SyncStatusModel: ObservableObject {
             guard SyncService.shared.core === core else { return }
             self.isOpen = true
             self.openError = nil
+            self.openNeedsUpdate = false
             self.devices = Self.ordered(snapshot.devices)
             self.peers = snapshot.diagnostics?.peers ?? []
             self.relays = snapshot.diagnostics?.homeRelays ?? []
@@ -338,11 +345,11 @@ final class SyncStatusModel: ObservableObject {
 
     /// Devices waiting for approval don't sync yet, so neither count includes them.
     var connectedDeviceCount: Int {
-        devices.filter { !$0.isSelf && !$0.revoked && !$0.pending && isConnected($0) }.count
+        devices.filter { !$0.isSelf && !$0.revoked && isConnected($0) }.count
     }
 
     var otherDeviceCount: Int {
-        devices.filter { !$0.isSelf && !$0.revoked && !$0.pending }.count
+        devices.filter { !$0.isSelf && !$0.revoked }.count
     }
 
     /// Whether chats are crossing to `device` right now.
@@ -447,12 +454,16 @@ final class SyncStatusModel: ObservableObject {
                 break
             }
         case let .incompatiblePeer(device, _):
-            let message =
-                SyncService.shared.deviceName(forKey: device).map {
-                    String(format: L("%@ runs a version of Osaurus that can't sync with this one. Update both to the latest version."), $0)
-                }
-                ?? L("One of your devices runs a version of Osaurus that can't sync with this one. Update both to the latest version.")
-            ToastManager.shared.warning(L("A device needs an update"), message: message)
+            guard !mismatchedDevices.contains(device) else { break }
+            mismatchedDevices.append(device)
+            // Several turn up together as the devices connect: one toast for all of them.
+            mismatchNotice?.cancel()
+            mismatchNotice = Task {
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                ToastManager.shared.warning(
+                    L("Osaurus needs an update"), message: SyncUpdateNotice.message(mismatchedNames))
+            }
         case .selfRevoked:
             // `SyncAccountModel` says so, in version 1's words or version 2's.
             revoked = true
@@ -466,6 +477,11 @@ final class SyncStatusModel: ObservableObject {
             break
         }
         refresh()
+    }
+
+    /// The devices of `mismatchedDevices` by name.
+    var mismatchedNames: [String] {
+        SyncUpdateNotice.names(mismatchedDevices) { SyncService.shared.deviceName(forKey: $0) }
     }
 
     // MARK: - Settings
@@ -592,7 +608,7 @@ final class SyncStatusModel: ObservableObject {
 
     /// A version 2 account's code: its device approves by typing the digits this one shows.
     nonisolated static func isGrantPairing(_ payload: String) -> Bool {
-        payload.hasPrefix("osaurus-pair:3:")
+        PhonePairingLink.offerVersion(payload) == PhonePairingLink.accountVersion2Offer
     }
 
     /// Whether `link` looks like a pairing link at all: the payload itself, or
@@ -764,13 +780,16 @@ final class SyncStatusModel: ObservableObject {
     }
 
     /// Version 2: removes `devices` in one action. Each is revoked everywhere and the conversations'
-    /// keys rotate once; the recovery phrase, the user key and the wallet link stay as they are. Each
-    /// removed device erases its copy the next time it connects, and its `wipe` says when it confirmed.
-    func remove(_ devices: [Device]) async throws {
-        guard let core = SyncService.shared.core, let first = devices.first else { return }
+    /// keys rotate once; the recovery phrase, the user key and the wallet link stay as they are. A
+    /// removed device stops syncing when it hears of it and keeps what it already holds.
+    /// Returns the chats a removed device is still in, because it took this Mac's say there: normally none.
+    @discardableResult
+    func remove(_ devices: [Device]) async throws -> [String] {
+        guard let core = SyncService.shared.core, let first = devices.first else { return [] }
         let ids = devices.map(\.id)
+        let left: [String]
         do {
-            try await Task.detached(priority: .userInitiated) { try core.removeDevices(devices: ids) }.value
+            left = try await Task.detached(priority: .userInitiated) { try core.removeDevices(devices: ids) }.value
         } catch {
             Self.logRemoveFailure(error, device: first)
             throw error
@@ -780,6 +799,7 @@ final class SyncStatusModel: ObservableObject {
         refresh()
         // The router refuses a removed device once its list no longer has it.
         SyncRouterLink.shared.refresh()
+        return left
     }
 
     /// Removing a device shows only "That Didn't Work" and a short message; the full error goes to
@@ -800,21 +820,31 @@ final class SyncStatusModel: ObservableObject {
         return try core.recoveryPhrase()
     }
 
+    /// The user's phrase, tried on this Mac. Nothing is deleted.
     @discardableResult
     func recover(phrase: String) throws -> SyncWayBack.PhraseResult {
         guard let core = SyncService.shared.core else { throw SyncConversationStoreError.notOpen }
-        var result = SyncWayBack.PhraseResult.restored
-        if try core.accountVersion() < 2, try SyncWayBack.isRemoved(core) {
-            result = try SyncWayBack.recover(phrase, core: core)
+        let result =
+            try core.accountVersion() < 2 && SyncWayBack.isRemoved(core)
+            ? SyncWayBack.recover(phrase, core: core)
+            : SyncOldPhrase.recover(phrase, linked: SyncConfigurationStore.load().walletUserKey, core: core)
+        if result != .opensOldChats {
             revoked = result == .stillRemoved
             wayBack = result == .stillRemoved ? .stillRemoved : .untried
-        } else {
-            let words = phrase.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-            try core.recoverFromPhrase(phrase: words)
+            recoveryAvailable = false
         }
-        recoveryAvailable = false
         refresh()
         return result
+    }
+
+    /// Opens the old chats of the version 2 account whose phrase this is, once the user agreed: this Mac is then a new
+    /// device in no account, with the chats to read.
+    func openOldChats(phrase: String) async throws {
+        cancelPairing()
+        let words = SyncOldPhrase.phrase(phrase, account: SyncConfigurationStore.load().walletUserKey)
+        try await SyncService.shared.openOldChats(phrase: words.joined(separator: " "))
+        revoked = false
+        refresh()
     }
 
     /// The user has no phrase for the set-aside databases: they stop prompting, and stay where
@@ -851,6 +881,20 @@ final class SyncStatusModel: ObservableObject {
     func signOut(keepConversations: Bool) async throws {
         cancelPairing()
         try await SyncService.shared.signOut(keepConversations: keepConversations)
+        revoked = false
+        refresh()
+    }
+
+    func startOver() async throws {
+        cancelPairing()
+        try await SyncService.shared.startOver()
+        revoked = false
+        refresh()
+    }
+
+    func moveToNewAccount(withoutMain: Bool) async throws {
+        cancelPairing()
+        try await SyncService.shared.moveToNewAccount(withoutMain: withoutMain)
         revoked = false
         refresh()
     }

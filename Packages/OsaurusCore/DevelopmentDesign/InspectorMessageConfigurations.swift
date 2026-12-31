@@ -160,7 +160,7 @@ private struct InspectorTranscriptCell: NSViewRepresentable {
         rendering.editText = ({ text }, { text = $0 })
         rendering.onConfirmEdit = onConfirm; rendering.onCancelEdit = onCancel
         rendering.onEdit = { _ in
-            if case let .userMessage(original, _, _, _, _, _) = block.kind { text = original }
+            if case let .userMessage(original, _, _, _, _, _, _) = block.kind { text = original }
             editing = true
         }
         rendering.onCopy = { _ in }; rendering.onRegenerate = { _ in }; rendering.onDelete = { _ in }

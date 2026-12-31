@@ -866,18 +866,6 @@ public enum SettingsSearchIndex {
             keywords: ["pairing link", "join account", "join another device", "paste pairing link", "another mac"]
         ),
         .init(
-            id: "settings.sync.pending",
-            tab: .devices,
-            section: "Waiting for Approval",
-            title: "Waiting for Approval",
-            keywords: [
-                "pending device", "approve device", "allow device", "recovered device", "used my recovery phrase",
-                "unknown device", "72 hours",
-            ],
-            disambiguation:
-                "Shown on account version 2 when a device recovered with the recovery phrase, or was added without an admin device, and waits before it gets your chats. An admin Mac can Allow it or Remove Device…."
-        ),
-        .init(
             id: "settings.devices.iPhoneApp",
             tab: .devices,
             section: "Add Device",
@@ -979,15 +967,6 @@ public enum SettingsSearchIndex {
                 "Shown when this Mac still has the chat history from before sync (~/.osaurus/chat-history). Copies those chats back in; chats already here and chats you deleted are skipped. Chats made after the move to sync aren't in it: Restore From Phrase or the Devices page brings those back."
         ),
         .init(
-            id: "settings.sync.changePhrase",
-            tab: .syncAdvanced,
-            section: "Recovery",
-            title: "Change Recovery Phrase",
-            keywords: ["new recovery phrase", "rotate phrase", "leaked phrase", "someone has my phrase", "replace phrase"],
-            disambiguation:
-                "Account version 2, admin devices only: enter the current phrase, then write down the new one. The old phrase stops working."
-        ),
-        .init(
             id: "settings.sync.accountVersion2",
             tab: .syncAdvanced,
             section: "Account",
@@ -1035,6 +1014,13 @@ public enum SettingsSearchIndex {
             section: "Sign Out",
             title: "Sign Out and Remove Chats",
             keywords: ["reset sync", "delete synced chats", "remove sync data"]
+        ),
+        .init(
+            id: "settings.sync.moveAccount",
+            tab: .syncAdvanced,
+            section: "Sign Out",
+            title: "Move to a New Account",
+            keywords: ["new sync account", "leaked recovery phrase", "stolen device", "start over"]
         ),
 
         // MARK: Access (sidebar Sharing ▸ "Access"; ManagementTab.access)

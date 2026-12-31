@@ -89,6 +89,13 @@ final class SyncService: @unchecked Sendable {
         return _lastOpenError
     }
 
+    /// Whether the last open failed because this version of Osaurus is too old for the chats.
+    var openNeedsUpdate: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _lastOpenError?.syncOpenIssueKind(afterNewerBuild: _lastOpenAfterNewerBuild) == .forwardVersion
+    }
+
     /// Copy for `lastOpenError` (`SyncError.openUserMessage`).
     var lastOpenErrorMessage: String? {
         stateLock.lock()
@@ -122,13 +129,17 @@ final class SyncService: @unchecked Sendable {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             // Before the open: it migrates and can rekey, and may not finish.
             SyncBuildHistory.recordOpen()
-            var network = Self.networkConfig(for: SyncConfigurationStore.load())
+            let configuration = SyncConfigurationStore.load()
+            var network = Self.networkConfig(for: configuration)
+            // Off, this Mac can't make or join an account on version 2; one it is already in goes on.
+            let allowVersion2 = SyncVersion2.isOffered(configuration)
             let core: SyncCore
             do {
                 core = try SyncCore.open(
                     dataDirectory: directory,
                     deviceName: Self.deviceName,
                     network: network,
+                    allowVersion2: allowVersion2,
                     keyStore: SyncKeyStores.make(dataDirectory: directory)
                 )
             } catch let error as SyncError where error.code == SyncErrorCode.invalidInput && network.irohServicesApiKey != nil {
@@ -140,6 +151,7 @@ final class SyncService: @unchecked Sendable {
                     dataDirectory: directory,
                     deviceName: Self.deviceName,
                     network: network,
+                    allowVersion2: allowVersion2,
                     keyStore: SyncKeyStores.make(dataDirectory: directory)
                 )
             }
@@ -150,6 +162,7 @@ final class SyncService: @unchecked Sendable {
             _lastOpenError = nil
             _lastOpenAfterNewerBuild = false
             stateLock.unlock()
+            SyncDeviceKeys.read(core)
             PersistenceHealth.shared.clearStoreIssue(store: StorageRecoveryService.Store.sync.rawValue)
             core.setListener { [weak self] event in self?.handle(event) }
             refreshDevices(core)
@@ -306,10 +319,12 @@ final class SyncService: @unchecked Sendable {
         SyncConfigurationStore.save(configuration)
         guard previous != configuration else { return }
         postOnMain(Self.didChangeConfigurationNotification)
+        // Given to the core when it opens.
+        let changesVersion2 = SyncVersion2.isOffered(previous) != SyncVersion2.isOffered(configuration)
         guard previous.networkEnabled != configuration.networkEnabled
-            || previous.networkMode != configuration.networkMode
+            || previous.networkMode != configuration.networkMode || changesVersion2
         else { return }
-        if previous.networkMode != configuration.networkMode {
+        if previous.networkMode != configuration.networkMode || changesVersion2 {
             reopen()
             return
         }
@@ -337,14 +352,44 @@ final class SyncService: @unchecked Sendable {
     /// conversations under a new identity; otherwise this Mac's sync data and
     /// keys are deleted. Opens a fresh core afterwards.
     func signOut(keepConversations: Bool) async throws {
+        try await replaceIdentity { core in
+            if keepConversations {
+                try await core.signOut(keepConversations: true)
+            } else {
+                try await core.reset()
+            }
+        }
+    }
+
+    /// Moves this Mac to a new identity in no account, keeping its chats, for an account the core says
+    /// can't go on or a pairing that didn't finish (`AccountStatus.needsReset`, `pairingUnfinished`).
+    /// The core refuses it otherwise. Opens a fresh core afterwards.
+    func startOver() async throws {
+        try await replaceIdentity { try await $0.startOver() }
+    }
+
+    /// Moves this Mac out of its version 2 account, whatever state that is in, to a new identity in no
+    /// account, keeping its chats. The core refuses it with `mainDeviceCantLeave` where the account may be left
+    /// without its main device, until `withoutMain` says that the user agreed. Opens a fresh core afterwards.
+    func moveToNewAccount(withoutMain: Bool) async throws {
+        try await replaceIdentity { try await $0.moveToNewAccount(withoutMain: withoutMain) }
+    }
+
+    /// Opens the old chats of the version 2 account whose recovery phrase this is, and moves this Mac to a new identity
+    /// in no account with them. Opens a fresh core afterwards.
+    func openOldChats(phrase: String) async throws {
+        try await replaceIdentity { try await $0.startOverFromPhrase(phrase: phrase) }
+    }
+
+    private func replaceIdentity(_ leave: @escaping @Sendable (SyncCore) async throws -> Void) async throws {
         try await Task.detached(priority: .userInitiated) { [self] in
-            try openLock.withLock { try signOutLocked(keepConversations: keepConversations) }
+            try openLock.withLock { try replaceIdentityLocked(leave) }
         }.value
     }
 
     /// Holds `openLock` throughout, so a settings reopen or launch open can't
     /// land between the sign-out and the fresh core.
-    private func signOutLocked(keepConversations: Bool) throws {
+    private func replaceIdentityLocked(_ leave: @escaping @Sendable (SyncCore) async throws -> Void) throws {
         guard let core else { return }
         stopLifecycle()
         core.setListener(listener: nil)
@@ -353,38 +398,16 @@ final class SyncService: @unchecked Sendable {
             _openDirectory = nil
         }
         postOnMain(Self.didCloseNotification)
-        let result = Self.blocking {
-            if keepConversations {
-                try await core.signOut(keepConversations: true)
-            } else {
-                try await core.reset()
-            }
-        }
+        let result = Self.blocking { try await leave(core) }
         if case .failure(let error)? = result {
-            Self.log.error("sign out failed: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+            Self.log.error("leaving the account failed: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+            // A refusal can leave the core open, and an open one locks its folder.
+            _ = Self.blocking { try await core.close() }
             _ = try? openLocked()
             throw error
         }
         postOnMain(Self.didReplaceIdentityNotification)
         _ = try openLocked()
-    }
-
-    /// Account version 2: an admin removed this Mac, and the core erased the account's data and
-    /// made a new device key, but runs under the old key until it opens again. Reopens it the way
-    /// sign-out does, off the listener's thread (closing from inside a callback would wait on
-    /// itself). Chats that were only on this Mac stay.
-    private func reopenAfterWipe() {
-        Task.detached(priority: .userInitiated) { [self] in
-            openLock.withLock {
-                closeLocked()
-                postOnMain(Self.didReplaceIdentityNotification)
-                do {
-                    _ = try openLocked()
-                } catch {
-                    Self.log.error("reopen after wipe failed: \(error.syncLogDetail, privacy: .public)")
-                }
-            }
-        }
     }
 
     // MARK: - Events
@@ -397,10 +420,6 @@ final class SyncService: @unchecked Sendable {
             Self.log.notice("peer runs incompatible protocol version \(version)")
         case .selfRevoked:
             Self.log.notice("this device was revoked")
-        case .wiped:
-            Self.log.notice("this device was removed and erased the account's data")
-            SyncRemovedNotice.record()
-            reopenAfterWipe()
         default:
             break
         }

@@ -63,6 +63,12 @@ struct DevicesPage: View {
     @State private var actionError: String?
     @State private var isRestoring = false
     @State private var restoreText = ""
+    @State private var isMoving = false
+    @ObservedObject private var move = SyncMoveModel.shared
+    @State private var isReviewingChats = false
+    @State private var isRecovering = false
+    /// The recovery phrase being asked for one action on the account.
+    @State private var phraseRequest: SyncPhraseRequest?
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
@@ -74,7 +80,7 @@ struct DevicesPage: View {
                 primary: {
                     // The only way in: the code always opens in a popup (`addSheet`), never on the page.
                     SettingsButton(.primary, "Add Device", icon: "plus") { startAdding() }
-                        .disabled(!model.isOpen || (account.isVersion2 && !account.isAdmin))
+                        .disabled(!model.isOpen || (account.isVersion2 && model.revoked) || account.inConflict || account.needsReset)
                         .settingsLandingAnchor("settings.sync.addDevice")
                         .settingsLandingAnchor("settings.devices.iPhoneApp")
                 }
@@ -82,8 +88,6 @@ struct DevicesPage: View {
         } content: {
             statusLine
             notices
-            SyncPendingSection(
-                account: account, status: model, onRemove: remove, onError: { actionError = $0 })
             if !listedDevices.isEmpty || showsLegacyPhone { devicesSection }
         }
         .sheet(isPresented: $isAdding, onDismiss: stopAdding) { addSheet }
@@ -93,6 +97,23 @@ struct DevicesPage: View {
         .sheet(isPresented: $isPairingAgain, onDismiss: flow.end) {
             SyncPairAgainSheet(model: model, flow: flow) { isPairingAgain = false }
                 .environment(\.theme, theme)
+        }
+        .sheet(isPresented: $isMoving) {
+            SyncMoveSheet(account: account, status: model) { isMoving = false }
+        }
+        .sheet(isPresented: $isRecovering) {
+            SyncRecoverySheet(account: account) { isRecovering = false }
+        }
+        .sheet(item: $phraseRequest) { request in
+            SyncPhraseSheet(request: request) { phraseRequest = nil }
+        }
+        .onChange(of: account.asksToMove, initial: true) { _, asks in
+            guard asks else { return }
+            account.asksToMove = false
+            isMoving = true
+        }
+        .sheet(isPresented: $isReviewingChats) {
+            SyncMoveChatsSheet(move: move) { isReviewingChats = false }
         }
         .onChange(of: listTab) { _, tab in
             var instant = Transaction()
@@ -107,6 +128,8 @@ struct DevicesPage: View {
             model.start()
             account.start()
             account.refresh()
+            move.start()
+            move.refresh()
             model.beginWatching()
             if addRequest.take() { startAdding() }
         }
@@ -201,18 +224,10 @@ struct DevicesPage: View {
     @ViewBuilder
     private var notices: some View {
         if let error = model.openError {
-            SettingsCallout(icon: "exclamationmark.triangle.fill", title: "Sync Isn't Running", message: error, tone: .error) {
-                SettingsButton(.secondary, "Try again") { model.retryOpen() }
-            }
+            SyncNotRunningNotice(error: error, needsUpdate: model.openNeedsUpdate) { model.retryOpen() }
         }
-        if account.removedFromAccount {
-            SettingsCallout(
-                icon: "iphone.slash",
-                title: "This Mac Was Removed From Your Osaurus Account",
-                message: "Another of your devices removed it, so this Mac erased its synced chats. Chats that were only on this Mac are still here. To sync again, add this Mac from one of your devices.",
-                tone: .warning
-            )
-            .dismissible { account.dismissRemovedNotice() }
+        if account.isRemoved {
+            SyncRemovedNotice(account: account, onRecover: { isRecovering = true }, onError: { actionError = $0 })
         } else if model.revoked, !account.isVersion2 {
             SyncWayBackNotice(
                 model: model,
@@ -220,17 +235,25 @@ struct DevicesPage: View {
                 onOpenSettings: { AppDelegate.shared?.showManagementWindow(initialTab: .syncAdvanced) },
                 onError: { actionError = $0 })
         }
+        SyncAlarmNotice(account: account) { isMoving = true }
+        SyncStartOverNotice(account: account, status: model, onError: { actionError = $0 })
+        SyncConflictNotice(
+            account: account, status: model, onMove: { isMoving = true }, onPhrase: { phraseRequest = $0 })
+        SyncAccountNotices(
+            account: account, onMove: { isMoving = true }, onRecover: { isRecovering = true },
+            onError: { actionError = $0 })
+        SyncPhraseAfterLeaving(account: account)
+        SyncChatsNotReachedNotice(account: account) { isRecovering = true }
+        SyncFinishChatsNotice(account: account) { phraseRequest = $0 }
+        SyncMoveChatsNotice(move: move) { isReviewingChats = true }
         if model.recoveryAvailable { recoveryNotice }
-        SyncRootResetNotices(account: account, status: model, onError: { actionError = $0 })
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
-        if !account.removedFromAccount {
-            SyncUpgradeCard(account: account, status: model, onRemove: remove)
-        }
-        if account.isVersion2, account.role == .member {
+        SyncUpgradeCard(account: account, status: model, onRemove: remove, onJoin: startAdding)
+        if account.isMember {
             SettingsCallout(
                 icon: "person.badge.shield.checkmark",
                 title: "This Mac Is a Member",
-                message: "It syncs your chats, but devices are added and removed from an admin device.",
+                message: "It syncs your chats. Devices are added and removed on your account's main device.",
                 tone: .info
             )
         }
@@ -258,7 +281,7 @@ struct DevicesPage: View {
             }
         }
         SyncLocalNetworkCallout(model: model, sameNetworkOnly: true)
-        if model.suggestAnywhere {
+        if model.suggestAnywhere, !account.needsReset {
             SettingsCallout(
                 icon: "wifi.exclamationmark",
                 title: "Your Devices Aren't Connecting",
@@ -350,10 +373,9 @@ struct DevicesPage: View {
 
     // MARK: - Devices
 
-    /// Devices that sync. This Mac stays here even when removed (its own notice says so). Devices
-    /// waiting for approval have their own section (`SyncPendingSection`).
+    /// Devices that sync. This Mac stays here even when removed (its own notice says so).
     private var activeDevices: [Device] {
-        model.devices.filter { ($0.isSelf || !$0.revoked) && !($0.pending && !$0.isSelf) }
+        model.devices.filter { $0.isSelf || !$0.revoked }
     }
 
     /// Devices removed from the account: Sync keeps them for good so it can keep turning them away.
@@ -397,13 +419,13 @@ struct DevicesPage: View {
     private func deviceRow(_ device: Device) -> some View {
         SettingsRow(
             title: device.name,
-            description: Self.grantDetail(for: device)
-                ?? Self.detail(for: device, model: model, showsRole: account.isVersion2),
+            description: Self.detail(for: device, model: model),
             verbatimTitle: true,
             verbatimDescription: true,
             leading: { SettingsIconTile(icon: device.devicePlatform.symbol) }
         ) {
             HStack(spacing: theme.space.s8) {
+                if device.id == account.mainDevice { StatusChip(L("Main Device"), tone: .accent) }
                 deviceChip(device)
                 if !device.isSelf, !device.revoked {
                     if removingId == device.id {
@@ -418,11 +440,38 @@ struct DevicesPage: View {
                                     Text(L("Can Use This Mac"))
                                 }
                             }
-                            Divider()
-                            Button(role: .destructive) { remove(device) } label: {
-                                Label(L("Remove Device…"), systemImage: "trash")
+                            // On version 2 only the account's main device takes devices out.
+                            if !account.isVersion2 || account.isMainDevice {
+                                Divider()
+                                Button(role: .destructive) { remove(device) } label: {
+                                    Label(L("Remove Device…"), systemImage: "trash")
+                                }
+                                .disabled(removingId != nil)
                             }
-                            .disabled(removingId != nil)
+                        }
+                    }
+                }
+                if device.isSelf, account.isVersion2 {
+                    if account.isLeaving {
+                        SettingsSpinner(size: .small)
+                    } else {
+                        SettingsOverflowMenu(help: "Device actions") {
+                            if account.canRecover {
+                                Button { isRecovering = true } label: {
+                                    Label(L("Make This the Main Device…"), systemImage: "star.circle")
+                                }
+                            }
+                            Button { isMoving = true } label: {
+                                Label(L("Move to a New Account…"), systemImage: "arrow.right.circle")
+                            }
+                            if account.accountStatus?.standing == .active, !account.inConflict {
+                                Divider()
+                                Button(role: .destructive) {
+                                    SyncAccountActions.leaveAccount(account: account, onError: { actionError = $0 })
+                                } label: {
+                                    Label(L("Leave Account…"), systemImage: "rectangle.portrait.and.arrow.right")
+                                }
+                            }
                         }
                     }
                 }
@@ -436,8 +485,6 @@ struct DevicesPage: View {
             StatusChip(L("This Mac"), tone: .neutral)
         } else if device.revoked {
             StatusChip(L("Removed"), tone: .neutral)
-        } else if device.pending {
-            StatusChip(L("Waiting for Approval"), tone: .warning)
         } else if model.isSyncing(device) {
             StatusChip(L("Syncing"), tone: .accent, showsDot: true, pulses: true)
         } else if model.isConnected(device) {
@@ -447,15 +494,12 @@ struct DevicesPage: View {
         }
     }
 
-    /// The device's kind (and on account version 2 its role), then how it's doing: in sync and how it's
+    /// The device's kind, then how it's doing: in sync and how it's
     /// connected, or when it was last seen. A device that may not steer this Mac says so last.
     static func detail(
-        for device: Device, model: SyncStatusModel, showsRole: Bool = false, now: Date = Date()
+        for device: Device, model: SyncStatusModel, now: Date = Date()
     ) -> String {
-        var kind = device.devicePlatform.kindLabel
-        if showsRole, let role = device.role {
-            kind = String(format: L("%@ · %@"), kind, role == .admin ? L("Admin") : L("Member"))
-        }
+        let kind = device.devicePlatform.kindLabel
         if device.isSelf { return kind }
         if device.revoked { return String(format: L("%@ · No longer syncs"), kind) }
         let status: String
@@ -487,19 +531,6 @@ struct DevicesPage: View {
                 actionError = error.syncUserMessage
             }
         }
-    }
-
-    /// Account version 2, in place of `detail`: whether a removed device confirmed it erased its copy
-    /// (only its signed receipt confirms it), or that a device is waiting to be let in.
-    static func grantDetail(for device: Device) -> String? {
-        guard !device.isSelf else { return nil }
-        let kind = device.devicePlatform.kindLabel
-        switch device.wipe {
-        case .confirmed: return String(format: L("%@ · Removed, wipe confirmed"), kind)
-        case .unconfirmed: return String(format: L("%@ · Removed, wipe not confirmed"), kind)
-        case .notRemoved: break
-        }
-        return device.pending ? String(format: L("%@ · Waiting for approval"), kind) : nil
     }
 
     // MARK: - An iPhone paired the old way
@@ -601,7 +632,8 @@ struct DevicesPage: View {
     }
 
     /// The popup opens only once Touch ID or the password has said yes; turned down, nothing opens.
-    /// A version 2 account adds by grant, from an admin device only. A signed-out Mac can't add any, only join again.
+    /// On a version 2 account the core says whether this Mac may add devices, and the sheet shows it.
+    /// A signed-out Mac can't add any, only join again.
     private func startAdding() {
         if model.revoked, !account.isVersion2 {
             actionError = nil
@@ -614,10 +646,8 @@ struct DevicesPage: View {
                 flow.begin { isAdding = true }
                 return
             }
-            guard account.isAdmin else {
-                actionError = L("Only an admin device can add devices. Add it from a Mac or PC that's an admin.")
-                return
-            }
+            // The page already says this Mac was removed.
+            guard !model.revoked, !account.inConflict, !account.needsReset else { return }
             SyncAccountActions.asOwner(L("show a code that adds a device to your sync account")) {
                 account.startAddDevice()
                 isAddingByGrant = true
@@ -655,12 +685,8 @@ struct DevicesPage: View {
     }
 
     private func useWalletPhrase() {
-        do {
-            try SyncAccountActions.useWalletPhrase(model: model)
-            isRestoring = false
-        } catch {
-            actionError = error.syncUserMessage
-        }
+        SyncAccountActions.useWalletPhrase(
+            model: model, onDone: { isRestoring = false }, onError: { actionError = $0 })
     }
 }
 

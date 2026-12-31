@@ -4,9 +4,10 @@
 //
 //  Add Device on a version 2 account. The new device scans the QR code, or
 //  picks this Mac nearby and types the six-digit code; either way this Mac
-//  approves it by name and picks its role, and on the QR route types the
-//  digits the new device shows. This Mac never shows those digits. Runs
-//  `SyncAddDevice` through `SyncAccountModel`.
+//  approves it by name, and on the QR route types the digits the new device
+//  shows. This Mac never shows those digits. On a Mac that isn't the account's
+//  main device it says so instead. Runs `SyncAddDevice` through
+//  `SyncAccountModel`.
 //
 
 import OsaurusSync
@@ -61,7 +62,7 @@ struct SyncAddDeviceSheet: View {
             return .init(label: "Decline", isEnabled: !account.isApproving, handler: account.decline)
         case .paired:
             return nil
-        case .closed:
+        case .notMainDevice, .closed:
             return .init(label: "Close", handler: onClose)
         default:
             return .init(label: "Cancel", handler: onClose)
@@ -75,6 +76,11 @@ struct SyncAddDeviceSheet: View {
         switch screen {
         case .preparing:
             status(.working, title: L("Getting a code ready…"), message: "")
+        case .notMainDevice:
+            status(
+                .failed,
+                title: L("This Mac can't add devices"),
+                message: L("Only your account's main device can add devices. Open Osaurus there and choose Add Device."))
         case let .offer(offer):
             offerScreen(offer)
         case let .approval(approval):
@@ -157,19 +163,8 @@ struct SyncAddDeviceSheet: View {
                     .font(SettingsFont.cardTitle)
                     .foregroundColor(theme.text.primary)
             }
-            SettingsGroup {
-                SettingsPickerRow(
-                    title: "Role",
-                    description: approval.role == .admin
-                        ? "Admin devices can add and remove devices." : "Member devices sync chats but can't add or remove devices.",
-                    style: .menu,
-                    selection: Binding(get: { approval.role }, set: { account.setApprovalRole($0) }),
-                    options: [
-                        .init(.admin, "Admin"),
-                        .init(.member, "Member"),
-                    ]
-                )
-                if approval.enterDigits {
+            if approval.enterDigits {
+                SettingsGroup {
                     SettingsRow(
                         title: String(format: L("Type the digits shown on %@"), approval.name),
                         description: "",
@@ -238,6 +233,7 @@ struct SyncAddDeviceSheet: View {
     private static func key(_ screen: SyncAddDevice.Screen) -> String {
         switch screen {
         case .preparing: "preparing"
+        case .notMainDevice: "notMainDevice"
         case let .offer(offer): "offer-\(offer.offer.payload.hashValue)-\(offer.attemptsUsed)"
         case let .approval(approval): "approval-\(approval.device)"
         case .waiting: "waiting"

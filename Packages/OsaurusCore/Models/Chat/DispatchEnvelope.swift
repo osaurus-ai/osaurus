@@ -447,7 +447,14 @@ extension DispatchEnvelope {
     /// The badge row for a user turn: who wrote it (when it isn't the person
     /// at this Mac) first, then the envelope's provenance. The author chip
     /// replaces a channel envelope's raw sender chip.
-    static func badges(for envelope: DispatchEnvelope?, author: ParticipantRef?) -> [Badge] {
+    /// A message moved here from another account says who wrote it there.
+    static func badges(for envelope: DispatchEnvelope?, author: ParticipantRef?, movedFrom: String? = nil) -> [Badge] {
+        if let movedFrom {
+            let label =
+                movedFrom.isEmpty
+                ? L("Moved. Originally from someone else.") : String(format: L("Moved. Originally from %@."), movedFrom)
+            return [Badge(symbol: "tray.and.arrow.down", label: label, tooltip: label)] + badges(for: envelope, author: author)
+        }
         guard let author else { return envelope?.badges ?? [] }
         let tooltip = ParticipantFormatter.full(author).map { "\($0.label): \($0.value)" }.joined(separator: "\n")
         let chip = Badge(symbol: authorSymbol(author.kind), label: ParticipantFormatter.short(author), tooltip: tooltip)
