@@ -399,9 +399,6 @@ account"):
 When another device removes this Mac, the core delivers `selfRevoked`, stops syncing and keeps
 everything it holds, read-only: the same on version 1 and version 2 accounts. A toast says "This
 Mac was removed from your devices", and the Devices page says so until the Mac leaves the account.
-On version 2 **Sign Out and Keep Chats** (Developer Tools → Sync) does that: the Mac gets a new
-device key and belongs to no account, and its synced chats stay as read-only archives. On version 1
-the core refuses it on a removed Mac, so the row is off with the reason.
 
 A signed-out version 1 Mac asks **Did You Remove This Mac?** on the Devices page and in Developer
 Tools → Sync (`SyncWayBackNotice`, words and phrase in `SyncWayBack`). **Restore From Phrase…** and
@@ -416,6 +413,23 @@ own devices removed it. The core doesn't say which it is beforehand:
   signed-out Mac.
 - A Mac that never synced with the account's devices isn't found by the phrase alone and has to be
   paired as well.
+
+On version 2 (`SyncAccountModel.isRemoved`, from this Mac's own entry in `devices()`):
+
+- Chats show without a way to write: `ComposerLock.removedFromAccount` disables the composer and
+  points to Devices, and renaming, pinning, archiving or moving a chat says why it can't
+  (`ChatSessionsManager.refusesChanges`). The core refuses every write until the Mac leaves.
+- **Leave and Keep Chats…** (`SyncRemovedNotice`, on the Devices page and in Developer Tools →
+  Sync) says what it does, checks the owner and calls `signOut(keepConversations: true)`
+  (`SyncAccountModel.leaveAfterRemoval`). Nothing is sent to the account. The Mac gets a new device
+  key, belongs to no account, forgets the wallet link and shows its own recovery phrase
+  (`SyncPhraseAfterLeaving`). To sync again, add it from the account's main device.
+- Chats that synced, and chats started here while in the account, stay as archives
+  (`Conversation.readOnly`, `ChatSessionData.isReadOnlyArchive`): read and deleted, never written,
+  with no input card (`ComposerLock.keptFromLeftAccount`). They stay archives after pairing into the
+  same account again. Chats from before this Mac joined that never synced stay writable, and on a Mac
+  that joined as an admin so do the ones started while in the account and never synced. The core
+  never syncs a chat with `Conversation.fromLeftAccount`, so saving one doesn't try to.
 
 ### Push
 

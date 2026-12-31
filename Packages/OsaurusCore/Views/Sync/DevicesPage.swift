@@ -203,20 +203,16 @@ struct DevicesPage: View {
                 SettingsButton(.secondary, "Try again") { model.retryOpen() }
             }
         }
-        if model.revoked, !account.isVersion2 {
+        if account.isRemoved {
+            SyncRemovedNotice(account: account, onError: { actionError = $0 })
+        } else if model.revoked, !account.isVersion2 {
             SyncWayBackNotice(
                 model: model,
                 onPair: startAdding,
                 onOpenSettings: { AppDelegate.shared?.showManagementWindow(initialTab: .syncAdvanced) },
                 onError: { actionError = $0 })
-        } else if model.revoked {
-            SettingsCallout(
-                icon: "iphone.slash",
-                title: "This Mac Was Removed",
-                message: "Its chats stay here to read, but they no longer sync.",
-                tone: .warning
-            )
         }
+        SyncPhraseAfterLeaving(account: account)
         if model.recoveryAvailable { recoveryNotice }
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
         SyncUpgradeCard(account: account, status: model, onRemove: remove)
