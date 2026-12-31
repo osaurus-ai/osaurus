@@ -379,26 +379,29 @@ struct ConfigTemplateStoreSecurityTests {
     }
 
     @Test
-    func saveLoadList_roundTripInsideTemplatesDir() throws {
-        let name = "decl-config-test-\(UUID().uuidString.prefix(8))"
-        let yaml = "memory:\n  enabled: true\n"
-        guard case .success(let url) = ConfigTemplateStore.save(yaml: yaml, name: name) else {
-            Issue.record("save failed")
-            return
+    func saveLoadList_roundTripInsideTemplatesDir() async throws {
+        // Other suites point the storage root elsewhere while they run.
+        try await StoragePathsTestLock.shared.run {
+            let name = "decl-config-test-\(UUID().uuidString.prefix(8))"
+            let yaml = "memory:\n  enabled: true\n"
+            guard case .success(let url) = ConfigTemplateStore.save(yaml: yaml, name: name) else {
+                Issue.record("save failed")
+                return
+            }
+            defer { try? FileManager.default.removeItem(at: url) }
+            // Confined: the saved file must live inside the templates dir.
+            // (Both sides symlink-resolved: under OSAURUS_TEST_ROOT=/tmp the
+            // store's confinement resolves /tmp -> /private/tmp.)
+            let resolvedDir = OsaurusPaths.configTemplates()
+                .resolvingSymlinksInPath().standardizedFileURL.path
+            #expect(url.path.hasPrefix(resolvedDir))
+            guard case .success(let loaded) = ConfigTemplateStore.load(name: name) else {
+                Issue.record("load failed")
+                return
+            }
+            #expect(loaded == yaml)
+            #expect(ConfigTemplateStore.list().contains(String(name)))
         }
-        defer { try? FileManager.default.removeItem(at: url) }
-        // Confined: the saved file must live inside the templates dir.
-        // (Both sides symlink-resolved: under OSAURUS_TEST_ROOT=/tmp the
-        // store's confinement resolves /tmp -> /private/tmp.)
-        let resolvedDir = OsaurusPaths.configTemplates()
-            .resolvingSymlinksInPath().standardizedFileURL.path
-        #expect(url.path.hasPrefix(resolvedDir))
-        guard case .success(let loaded) = ConfigTemplateStore.load(name: name) else {
-            Issue.record("load failed")
-            return
-        }
-        #expect(loaded == yaml)
-        #expect(ConfigTemplateStore.list().contains(String(name)))
     }
 
     @Test

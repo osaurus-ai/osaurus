@@ -203,7 +203,8 @@ public final class TemplateStore: ObservableObject {
         if let id = UUID(uuidString: key), let t = latest(id: id), kind == nil || t.kind == kind {
             return t
         }
-        let slug = Template.slug(for: key)
+        // Only a slug that keeps the whole name: every Chinese name has the same one.
+        let slug = InstalledWorkflow.romanizedSlug(for: key) == nil ? Template.slug(for: key) : nil
         return allTemplates.first {
             (kind == nil || $0.kind == kind)
                 && ($0.name.caseInsensitiveCompare(key) == .orderedSame || $0.slug == slug)
