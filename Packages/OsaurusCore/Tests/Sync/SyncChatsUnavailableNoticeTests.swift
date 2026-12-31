@@ -24,6 +24,13 @@ struct SyncChatsUnavailableNoticeTests {
     }
 
     @Test
+    func chatsFromANewerVersionAskForTheUpdate() {
+        #expect(
+            SyncChatsUnavailableNotice.problem(openError: "newer", needsUpdate: true, waitingDatabases: 1) == .needsUpdate)
+        #expect(SyncChatsUnavailableNotice.problem(openError: nil, needsUpdate: true, waitingDatabases: 0) == nil)
+    }
+
+    @Test
     func aDatabaseWaitingForItsPhraseShows() {
         #expect(SyncChatsUnavailableNotice.problem(openError: nil, waitingDatabases: 1) == .setAside)
     }

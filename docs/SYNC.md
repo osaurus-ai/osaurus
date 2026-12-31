@@ -525,6 +525,14 @@ stayed. `SyncFinishChats` reads `conversationsToFinish()` with the account and a
 the main device only. The Devices page names the chats and who is in them, and **Enter Recovery Phrase…** calls
 `finishConversations`. What comes back stays as it was, and is named.
 
+### An update is needed
+
+- **The chats are from a newer version** (`SyncStatusModel.openNeedsUpdate`: `newerDatabase`, `incompatibleVersion`, and
+  `corrupt` after a newer build). The sidebar and the Devices page offer the update, and nothing offers a reset.
+- **A device doesn't fully sync with this version** (`incompatiblePeer`, once per device until the app starts again). One
+  toast names all of them (`SyncUpdateNotice`), and the last page of a recovery names them again: until they update, they
+  don't take in which devices are out.
+
 ### This Mac removed
 
 When another device removes this Mac, the core delivers `selfRevoked`, stops syncing and keeps
@@ -1045,6 +1053,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncAccountNoticesTests` | Over loopback: a removal made while this Mac was away, dismissed or done again, and which notices offer an action. |
 | `SyncOldPhraseTests` | Chats set aside opened again with the phrase, on version 1 and, only when asked, on version 2; the wallet's phrase taken for the account it made. |
 | `SyncFinishChatsTests` | Over loopback: a chat that comes in after a recovery is listed, a wrong phrase changes nothing, the right one finishes it. |
+| `SyncUpdateNoticeTests` | Who is named when versions differ, and which failed opens offer the update instead of a reset. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
 | `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code, every device joining as a member, a Mac that isn't the main device turned down, this Mac reopening after an admin removed it. |
 

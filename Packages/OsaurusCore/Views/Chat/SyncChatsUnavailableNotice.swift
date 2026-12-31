@@ -17,18 +17,23 @@ struct SyncChatsUnavailableNotice: View {
     enum Problem: Equatable {
         /// The sync store didn't open (Data & Storage → Stores Needing Attention has Retry).
         case notOpened
+        /// The sync store is from a newer version of Osaurus.
+        case needsUpdate
         /// A database of chats waits for its recovery phrase (the Devices page asks for it).
         case setAside
     }
 
-    static func problem(openError: String?, waitingDatabases: Int) -> Problem? {
-        if openError != nil { return .notOpened }
+    static func problem(openError: String?, needsUpdate: Bool = false, waitingDatabases: Int) -> Problem? {
+        if openError != nil { return needsUpdate ? .needsUpdate : .notOpened }
         if waitingDatabases > 0 { return .setAside }
         return nil
     }
 
     var body: some View {
-        if let problem = Self.problem(openError: status.openError, waitingDatabases: status.waitingDatabases.count) {
+        if let problem = Self.problem(
+            openError: status.openError, needsUpdate: status.openNeedsUpdate,
+            waitingDatabases: status.waitingDatabases.count)
+        {
             Button { Self.open(problem) } label: {
                 InlineBanner(kind: .warning, title: Self.title(problem), caption: Self.caption(problem))
             }
@@ -40,6 +45,7 @@ struct SyncChatsUnavailableNotice: View {
     static func title(_ problem: Problem) -> String {
         switch problem {
         case .notOpened: L("Your chats couldn't be opened")
+        case .needsUpdate: L("Update Osaurus to open your chats")
         case .setAside: L("Some chats are waiting for a recovery phrase")
         }
     }
@@ -47,6 +53,7 @@ struct SyncChatsUnavailableNotice: View {
     static func caption(_ problem: Problem) -> String {
         switch problem {
         case .notOpened: L("Nothing was deleted. Open Data & Storage to retry.")
+        case .needsUpdate: L("A newer version saved them. Nothing was deleted. Click to update.")
         case .setAside: L("Nothing was deleted. Open Devices to unlock them.")
         }
     }
@@ -56,6 +63,8 @@ struct SyncChatsUnavailableNotice: View {
         case .notOpened:
             ManagementStateManager.shared.privacySubTabRequest = PrivacyTab.storage.rawValue
             AppDelegate.shared?.showManagementWindow(initialTab: .privacy)
+        case .needsUpdate:
+            AppDelegate.shared?.checkForUpdates()
         case .setAside:
             AppDelegate.shared?.showManagementWindow(initialTab: .devices)
         }

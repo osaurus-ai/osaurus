@@ -288,6 +288,11 @@ struct SyncRecoverySheet: View {
                     left.formatted(.list(type: .and))),
                 verbatimMessage: true, tone: .warning)
         }
+        if let update = SyncUpdateNotice.afterRecovery(SyncStatusModel.shared.mismatchedNames) {
+            SettingsCallout(
+                icon: "arrow.down.circle.fill", title: "Osaurus Needs an Update", message: update, verbatimMessage: true,
+                tone: .warning)
+        }
     }
 
     private func text(_ key: LocalizedStringKey) -> some View {

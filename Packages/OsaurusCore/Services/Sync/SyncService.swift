@@ -89,6 +89,13 @@ final class SyncService: @unchecked Sendable {
         return _lastOpenError
     }
 
+    /// Whether the last open failed because this version of Osaurus is too old for the chats.
+    var openNeedsUpdate: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _lastOpenError?.syncOpenIssueKind(afterNewerBuild: _lastOpenAfterNewerBuild) == .forwardVersion
+    }
+
     /// Copy for `lastOpenError` (`SyncError.openUserMessage`).
     var lastOpenErrorMessage: String? {
         stateLock.lock()
