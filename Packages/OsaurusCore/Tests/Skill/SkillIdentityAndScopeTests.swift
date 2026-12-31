@@ -162,6 +162,79 @@ struct SkillIdentityAndScopeTests {
         }
     }
 
+    // MARK: - Plugin skills
+
+    private static let fetchPlugin = "osaurus.fetch"
+
+    /// A plugin's `SKILL.md` without an id, as each launch parses it.
+    private static func parsedFetchSkill(_ body: String = "Fetch pages.") throws -> Skill {
+        var skill = try Skill.parseAnyFormat(
+            from: "---\nname: osaurus-fetch\ndescription: Fetch pages\n---\n\n\(body)\n")
+        skill.pluginId = fetchPlugin
+        return skill
+    }
+
+    private static func folders() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: OsaurusPaths.skills().path)
+            .filter { $0.hasPrefix("osaurus-fetch") }.sorted()
+    }
+
+    @Test @MainActor
+    func aPluginSkillWithoutAnIdIsRegisteredOnceAcrossLaunches() async throws {
+        try await Self.withTempSkillStorage {
+            await SkillManager.shared.registerPluginSkill(try Self.parsedFetchSkill())
+            let first = try #require(SkillManager.shared.pluginSkills(for: Self.fetchPlugin).first)
+
+            // The next launch registers before anything was read from disk.
+            SkillManager.shared._unloadForTests()
+            await SkillManager.shared.registerPluginSkill(try Self.parsedFetchSkill("Fetch pages faster."))
+
+            let skills = SkillManager.shared.pluginSkills(for: Self.fetchPlugin)
+            #expect(skills.map(\.id) == [first.id])
+            #expect(skills.first?.instructions.contains("faster") == true)
+            #expect(try Self.folders() == ["osaurus-fetch"])
+        }
+    }
+
+    @Test @MainActor
+    func copiesFromEarlierLaunchesAreRemovedAndAgentsKeepTheSkill() async throws {
+        try await Self.withTempSkillStorage {
+            let original = try Self.parsedFetchSkill()
+            for skill in [original, try Self.parsedFetchSkill(), try Self.parsedFetchSkill()] {
+                await SkillStore.save(skill)
+            }
+            await SkillManager.shared.refresh()
+            #expect(try Self.folders() == ["osaurus-fetch", "osaurus-fetch-2", "osaurus-fetch-3"])
+            let last = try #require(SkillManager.shared.skills.first { $0.directoryName == "osaurus-fetch-3" })
+
+            var agent = Agent(name: "Fetcher")
+            agent.skillNames = [last.qualifiedName, "user/other"]
+            AgentManager.shared.add(agent)
+
+            await SkillManager.shared.registerPluginSkill(try Self.parsedFetchSkill())
+
+            let kept = SkillManager.shared.pluginSkills(for: Self.fetchPlugin)
+            #expect(kept.map(\.id) == [original.id])
+            #expect(try Self.folders() == ["osaurus-fetch"])
+            let updated = AgentManager.shared.agent(for: agent.id)
+            #expect(updated?.skillNames == ["\(last.originKey)/osaurus-fetch", "user/other"])
+            _ = await AgentManager.shared.delete(id: agent.id)
+        }
+    }
+
+    @Test @MainActor
+    func yourOwnSkillWithThePluginSkillsNameIsLeftAlone() async throws {
+        try await Self.withTempSkillStorage {
+            let mine = await SkillManager.shared.create(name: "osaurus-fetch", instructions: "Mine.")
+            await SkillManager.shared.registerPluginSkill(try Self.parsedFetchSkill())
+            await SkillManager.shared.registerPluginSkill(try Self.parsedFetchSkill())
+
+            #expect(SkillManager.shared.skill(for: mine.id)?.instructions == "Mine.")
+            #expect(SkillManager.shared.pluginSkills(for: Self.fetchPlugin).count == 1)
+            #expect(try Self.folders() == ["osaurus-fetch", "osaurus-fetch-2"])
+        }
+    }
+
     // MARK: - Fixtures
 
     private static func withTempSkillStorage(

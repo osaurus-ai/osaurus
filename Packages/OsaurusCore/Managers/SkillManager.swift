@@ -186,11 +186,54 @@ public final class SkillManager {
     // MARK: - Plugin Skills
 
     /// Register a skill from a plugin. If a skill with the same pluginId and name already exists, update it.
+    ///
+    /// Most plugins ship a `SKILL.md` with no id, so each launch parses it
+    /// under a new one. The installed copy keeps its id and folder, and
+    /// copies earlier launches left behind are removed.
     public func registerPluginSkill(_ skill: Skill) async {
-        await SkillStore.save(skill)
-        await refresh()
+        await waitUntilLoaded()
+        let slug = Skill.agentSkillsSlug(for: skill.name)
+        let installed = skills.filter {
+            $0.pluginId == skill.pluginId && Skill.agentSkillsSlug(for: $0.name) == slug
+        }
+        // The first copy has the shortest folder name: `fetch`, then `fetch-2`.
+        let kept = installed.first { $0.id == skill.id } ?? installed.min {
+            let (a, b) = ($0.directoryName ?? "", $1.directoryName ?? "")
+            return (a.count, a) < (b.count, b)
+        }
 
-        Task { await SkillSearchService.shared.indexSkill(skill) }
+        var registered = skill
+        if let kept {
+            registered = skill.importedCopy(
+                id: kept.id, createdAt: kept.createdAt, directoryName: kept.directoryName, pluginId: skill.pluginId)
+            for copy in installed where copy.id != kept.id {
+                _ = await SkillStore.delete(id: copy.id)
+                Task { await SkillSearchService.shared.removeSkill(id: copy.id) }
+            }
+        }
+        registered.directoryName = await SkillStore.save(registered) ?? registered.directoryName
+        await refresh()
+        Self.moveAllowListEntries(from: installed, to: registered)
+
+        let indexed = registered
+        Task { await SkillSearchService.shared.indexSkill(indexed) }
+    }
+
+    /// Agents that listed a copy by its own folder (`fetch/fetch-3`) keep the
+    /// skill under the folder it has now.
+    private static func moveAllowListEntries(from copies: [Skill], to skill: Skill) {
+        for var agent in AgentManager.shared.agents where !agent.isBuiltIn {
+            guard let names = agent.skillNames else { continue }
+            var updated: [String] = []
+            for name in names {
+                let moved = !skill.matchesAllowListEntry(name) && copies.contains { $0.matchesAllowListEntry(name) }
+                let entry = moved ? skill.qualifiedName : name
+                if !moved || !updated.contains(entry) { updated.append(entry) }
+            }
+            guard updated != names else { continue }
+            agent.skillNames = updated
+            AgentManager.shared.update(agent)
+        }
     }
 
     /// Remove all skills associated with a plugin
