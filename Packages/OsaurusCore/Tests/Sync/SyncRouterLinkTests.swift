@@ -646,6 +646,7 @@ struct SyncRouterLinkTests {
             deviceName: "Mac",
             platform: .macOs,
             network: network,
+            allowVersion2: true,
             keyStore: SyncKeyStores.make(dataDirectory: directory)
         )
         defer { Task { try? await core.close() } }

@@ -264,7 +264,9 @@ osaurus-sync 0.2.0-beta.10; accounts upgraded then stay on version 2 and work as
 Developer Tools → Sync → Account → **Offer Account Version 2** overrides it either way
 (`SyncConfiguration.offersAccountVersion2`, absent from `sync.json` unless set). With the switch
 off, a version 1 account looks exactly as before: no card, the version 1 Add Device and Remove
-Device. The switch gates only the offer: the account moves to version 2 only when the user
+Device. The core is opened with the same answer (`allowVersion2`, and again when the setting changes): off,
+this Mac can't upgrade or join an account on version 2 (`version2Off`), and the account's other
+devices list it among what holds up their upgrade. The account moves to version 2 only when the user
 chooses **Upgrade** on the card (`SyncAccountModel.upgrade`), never when the switch turns on. An
 account another device already upgraded is version 2 on every build, and a Mac holding an
 unsaved new phrase shows it whatever the switch says, unless the account is from an earlier beta and

@@ -129,13 +129,17 @@ final class SyncService: @unchecked Sendable {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             // Before the open: it migrates and can rekey, and may not finish.
             SyncBuildHistory.recordOpen()
-            var network = Self.networkConfig(for: SyncConfigurationStore.load())
+            let configuration = SyncConfigurationStore.load()
+            var network = Self.networkConfig(for: configuration)
+            // Off, this Mac can't make or join an account on version 2; one it is already in goes on.
+            let allowVersion2 = SyncVersion2.isOffered(configuration)
             let core: SyncCore
             do {
                 core = try SyncCore.open(
                     dataDirectory: directory,
                     deviceName: Self.deviceName,
                     network: network,
+                    allowVersion2: allowVersion2,
                     keyStore: SyncKeyStores.make(dataDirectory: directory)
                 )
             } catch let error as SyncError where error.code == SyncErrorCode.invalidInput && network.irohServicesApiKey != nil {
@@ -147,6 +151,7 @@ final class SyncService: @unchecked Sendable {
                     dataDirectory: directory,
                     deviceName: Self.deviceName,
                     network: network,
+                    allowVersion2: allowVersion2,
                     keyStore: SyncKeyStores.make(dataDirectory: directory)
                 )
             }
@@ -313,10 +318,12 @@ final class SyncService: @unchecked Sendable {
         SyncConfigurationStore.save(configuration)
         guard previous != configuration else { return }
         postOnMain(Self.didChangeConfigurationNotification)
+        // Given to the core when it opens.
+        let changesVersion2 = SyncVersion2.isOffered(previous) != SyncVersion2.isOffered(configuration)
         guard previous.networkEnabled != configuration.networkEnabled
-            || previous.networkMode != configuration.networkMode
+            || previous.networkMode != configuration.networkMode || changesVersion2
         else { return }
-        if previous.networkMode != configuration.networkMode {
+        if previous.networkMode != configuration.networkMode || changesVersion2 {
             reopen()
             return
         }

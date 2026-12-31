@@ -6145,40 +6145,6 @@
         }
       }
     },
-    "Whether the Devices page offers to upgrade a version 1 account to device grants. Osaurus doesn't offer it for now. An account that's already upgraded stays upgraded." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ob die Seite „Geräte“ anbietet, ein Konto der Version 1 auf Gerätefreigaben upzugraden. Osaurus bietet es derzeit nicht an. Ein bereits upgegradetes Konto bleibt upgegradet."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "기기 페이지에서 버전 1 계정을 기기 권한으로 업그레이드하도록 제안할지 여부입니다. 현재 Osaurus는 이를 제안하지 않습니다. 이미 업그레이드된 계정은 그대로 유지됩니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Предлагает ли страница «Устройства» обновить учётную запись версии 1 до разрешений устройств. Сейчас Osaurus этого не предлагает. Уже обновлённая учётная запись остаётся обновлённой."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "“设备”页面是否提供将版本 1 账户升级为设备授权。Osaurus 目前不提供。已升级的账户保持升级状态。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "「裝置」頁面是否提供將版本 1 帳號升級為裝置授權。Osaurus 目前不提供。已升級的帳號保持升級狀態。"
-          }
-        }
-      }
-    },
     "Build Default (On)" : {
       "localizations" : {
         "de" : {
@@ -409498,108 +409464,6 @@
         }
       }
     },
-    "Bring Back" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Zurückholen"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "되돌리기"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Вернуть"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "恢复"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "恢復"
-          }
-        }
-      }
-    },
-    "Bring This Mac Back" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Diesen Mac zurückholen"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "이 Mac 되돌리기"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Вернуть этот Mac"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "让此 Mac 回来"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "讓此 Mac 回來"
-          }
-        }
-      }
-    },
-    "Enter your account's recovery phrase. It works on each device that was signed out by mistake." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Gib die Wiederherstellungsphrase deines Accounts ein. Sie funktioniert auf jedem Gerät, das versehentlich abgemeldet wurde."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "계정의 복구 문구를 입력하세요. 실수로 로그아웃된 모든 기기에서 사용할 수 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Введите фразу восстановления аккаунта. Она подходит для каждого устройства, которое вышло по ошибке."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "请输入你账户的恢复短语。每台被误退出的设备都可以使用它。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "請輸入你帳號的復原片語。每部被誤登出的裝置都可以使用它。"
-          }
-        }
-      }
-    },
     "Field and focus outlines stay readable whatever you pick" : {
       "localizations" : {
         "de" : {
@@ -409652,40 +409516,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "将指针悬停在行上进行测试"
-          }
-        }
-      }
-    },
-    "I Didn't: Enter Phrase…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Nein: Phrase eingeben …"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "아니요: 문구 입력…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Нет: ввести фразу…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "不是我：输入短语…"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "不是我：輸入片語…"
           }
         }
       }
@@ -410030,74 +409860,6 @@
         }
       }
     },
-    "It syncs with your account again. If it doesn't with one of your devices, update Osaurus there." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Er synchronisiert wieder mit deinem Account. Falls nicht mit einem deiner Geräte, aktualisiere Osaurus dort."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "계정과 다시 동기화됩니다. 동기화되지 않는 기기가 있으면 그 기기의 Osaurus를 업데이트하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Он снова синхронизируется с вашим аккаунтом. Если с каким-то из устройств этого не происходит, обновите на нём Osaurus."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "它重新与你的账户同步。如果与某台设备不同步，请在那台设备上更新 Osaurus。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "它重新與你的帳號同步。如果與某部裝置不同步，請在那部裝置上更新 Osaurus。"
-          }
-        }
-      }
-    },
-    "It was taken out of your account and no longer syncs. An older version of Osaurus could do that by mistake. Its chats are still here to read. If you didn't remove it, your recovery phrase brings it back. If you did, sign out in Developer Tools → Sync to pair it again, which deletes its copy of them." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Er wurde aus deinem Account genommen und synchronisiert nicht mehr. Eine ältere Version von Osaurus konnte das versehentlich tun. Seine Chats sind weiterhin hier zu lesen. Wenn du ihn nicht entfernt hast, holt ihn deine Wiederherstellungsphrase zurück. Wenn doch, melde dich unter Entwicklertools → Sync ab, um ihn erneut zu koppeln. Dabei wird seine Kopie der Chats gelöscht."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "이 Mac은 계정에서 빠져 더 이상 동기화되지 않습니다. 이전 버전의 Osaurus가 실수로 그렇게 할 수 있었습니다. 채팅은 여기에서 계속 읽을 수 있습니다. 직접 제거하지 않았다면 복구 문구로 되돌릴 수 있습니다. 직접 제거했다면 개발자 도구 → 동기화에서 로그아웃하여 다시 페어링하세요. 이때 이 Mac의 채팅 사본이 삭제됩니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Он исключён из аккаунта и больше не синхронизируется. Старая версия Osaurus могла сделать это по ошибке. Его чаты по-прежнему можно читать здесь. Если вы его не удаляли, фраза восстановления вернёт его. Если удаляли, выйдите в «Инструменты разработчика → Синхронизация», чтобы подключить его снова; при этом его копия чатов удалится."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "它已从你的账户中移除，不再同步。旧版 Osaurus 可能会误将设备移除。它的聊天仍可在此阅读。如果不是你移除的，恢复短语可以让它回来。如果是你移除的，请在“开发者工具 → 同步”中退出登录以重新配对，这会删除它的聊天副本。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "它已從你的帳號中移除，不再同步。舊版 Osaurus 可能會誤將裝置移除。它的聊天仍可在此閱讀。如果不是你移除的，復原片語可以讓它回來。如果是你移除的，請在「開發者工具 → 同步」中登出以重新配對，這會刪除它的聊天副本。"
-          }
-        }
-      }
-    },
     "Nothing was changed." : {
       "localizations" : {
         "de" : {
@@ -410128,40 +409890,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "未做任何更改。"
-          }
-        }
-      }
-    },
-    "One of your own devices removed this Mac, so the phrase can't bring it back. Its chats are still here to read." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Eines deiner eigenen Geräte hat diesen Mac entfernt, daher kann ihn die Phrase nicht zurückholen. Seine Chats sind weiterhin hier zu lesen."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "사용자의 다른 기기가 이 Mac을 제거했으므로 문구로 되돌릴 수 없습니다. 채팅은 여기에서 계속 읽을 수 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Этот Mac удалило одно из ваших устройств, поэтому фраза его не вернёт. Его чаты по-прежнему можно читать здесь."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "是你自己的设备移除了此 Mac，因此短语无法让它回来。它的聊天仍可在此阅读。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "是你自己的裝置移除了此 Mac，因此片語無法讓它回來。它的聊天仍可在此閱讀。"
           }
         }
       }
@@ -410674,36 +410402,36 @@
         }
       }
     },
-    "The Old Chats Are Open" : {
+    "That needs an account with the security upgrade, which this version of Osaurus doesn't offer yet. Nothing changed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Die alten Chats sind geöffnet"
+            "value" : "Dafür ist ein Konto mit dem Sicherheits-Upgrade nötig, das diese Version von Osaurus noch nicht anbietet. Es wurde nichts geändert."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "이전 채팅이 열렸습니다"
+            "value" : "이 작업에는 보안 업그레이드가 적용된 계정이 필요하지만 이 버전의 Osaurus는 아직 이를 제공하지 않습니다. 변경된 내용은 없습니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Старые чаты открыты"
+            "value" : "Для этого нужна учётная запись с обновлением безопасности, которое эта версия Osaurus пока не предлагает. Ничего не изменилось."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "旧聊天已打开"
+            "value" : "这需要已进行安全升级的账户，而此版本的 Osaurus 尚未提供该升级。未做任何更改。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "舊聊天已打開"
+            "value" : "這需要已進行安全升級的帳號，而此版本的 Osaurus 尚未提供該升級。未做任何更改。"
           }
         }
       }
@@ -410806,40 +410534,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "此 Mac 與 %@ 的 Osaurus 版本不同。在全部更新到最新版本之前，部分訊息不會送達。不會遺失任何內容：等待中的訊息屆時會傳送。"
-          }
-        }
-      }
-    },
-    "This Mac is in no account now. You can read the chats here." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Dieser Mac ist jetzt in keinem Account. Du kannst die Chats hier lesen."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "이제 이 Mac은 어떤 계정에도 속하지 않습니다. 채팅은 여기에서 읽을 수 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Этот Mac теперь не входит ни в один аккаунт. Чаты можно читать здесь."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "此 Mac 现在不属于任何账户。你可以在此阅读这些聊天。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "此 Mac 現在不屬於任何帳號。你可以在此閱讀這些聊天。"
           }
         }
       }
@@ -411218,6 +410912,74 @@
         }
       }
     },
+    "This version of Osaurus can't join one on version 2 either, only an account that isn't on version 2. Wait for a version that can before you move." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Version von Osaurus kann auch keinem Account der Version 2 beitreten, nur einem, der nicht Version 2 hat. Warte mit dem Umzug auf eine Version, die das kann."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 버전의 Osaurus는 버전 2 계정에 참여할 수도 없으며, 버전 2가 아닌 계정에만 참여할 수 있습니다. 이를 지원하는 버전이 나온 후에 이동하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Эта версия Osaurus не может и присоединиться к аккаунту версии 2, только к аккаунту, который не на версии 2. Прежде чем переходить, дождитесь версии, которая это умеет."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此版本的 Osaurus 也无法加入版本 2 的账户，只能加入不是版本 2 的账户。请等到支持的版本推出后再移动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此版本的 Osaurus 也無法加入版本 2 的帳號，只能加入不是版本 2 的帳號。請等到支援的版本推出後再移動。"
+          }
+        }
+      }
+    },
+    "This version of Osaurus can't start an account on version 2 or join one. It can only be added to an account that isn't on version 2." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Version von Osaurus kann keinen Account der Version 2 anlegen und keinem beitreten. Der Mac kann nur zu einem Account hinzugefügt werden, der nicht Version 2 hat."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 버전의 Osaurus에서는 버전 2 계정을 시작하거나 참여할 수 없습니다. 버전 2가 아닌 계정에만 추가할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Эта версия Osaurus не может создать аккаунт версии 2 или присоединиться к нему. Этот Mac можно добавить только в аккаунт, который не на версии 2."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此版本的 Osaurus 无法创建或加入版本 2 的账户。只能将它添加到不是版本 2 的账户。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此版本的 Osaurus 無法建立或加入版本 2 的帳號。只能將它新增到不是版本 2 的帳號。"
+          }
+        }
+      }
+    },
     "Work summaries, tool calls, thoughts and file changes in a chat while the pointer is over them" : {
       "localizations" : {
         "de" : {
@@ -411338,6 +411100,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "更新 Osaurus 以打開你的聊天"
+          }
+        }
+      }
+    },
+    "Whether the Devices page offers to upgrade a version 1 account to device grants, and whether this Mac can join an upgraded account. Osaurus doesn't offer it for now. An account that's already upgraded stays upgraded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ob die Seite „Geräte“ anbietet, ein Konto der Version 1 auf Gerätefreigaben upzugraden, und ob dieser Mac einem upgegradeten Konto beitreten kann. Osaurus bietet es derzeit nicht an. Ein bereits upgegradetes Konto bleibt upgegradet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기 페이지에서 버전 1 계정을 기기 권한으로 업그레이드하도록 제안할지, 그리고 이 Mac이 업그레이드된 계정에 참여할 수 있는지 여부입니다. 현재 Osaurus는 이를 제안하지 않습니다. 이미 업그레이드된 계정은 그대로 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Предлагает ли страница «Устройства» обновить учётную запись версии 1 до разрешений устройств и может ли этот Mac войти в обновлённую учётную запись. Сейчас Osaurus этого не предлагает. Уже обновлённая учётная запись остаётся обновлённой."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“设备”页面是否提供将版本 1 账户升级为设备授权，以及这台 Mac 能否加入已升级的账户。Osaurus 目前不提供。已升级的账户保持升级状态。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「裝置」頁面是否提供將版本 1 帳號升級為裝置授權，以及這部 Mac 能否加入已升級的帳號。Osaurus 目前不提供。已升級的帳號保持升級狀態。"
           }
         }
       }
