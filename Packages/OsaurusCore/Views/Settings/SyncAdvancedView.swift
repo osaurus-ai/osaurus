@@ -28,6 +28,7 @@ struct SyncAdvancedView: View {
     @State private var restoreText = ""
     @State private var isRestoring = false
     @State private var isSigningOut = false
+    @State private var isMoving = false
     @State private var actionError: String?
 
     var body: some View {
@@ -49,6 +50,9 @@ struct SyncAdvancedView: View {
             recoverySection
             supportSection
             signOutSection
+        }
+        .sheet(isPresented: $isMoving) {
+            SyncMoveSheet(account: account, status: model) { isMoving = false }
         }
         .onAppear {
             model.start()
@@ -484,7 +488,18 @@ struct SyncAdvancedView: View {
             }
             .disabled(!model.isOpen || isSigningOut || account.isLeaving || cannotKeepChats)
             // Nothing erases this Mac's chats on version 2.
-            if !account.isVersion2 {
+            if account.isVersion2 {
+                SettingsDestructiveRow(
+                    title: "Move to a New Account",
+                    description: "For when somebody else may have your recovery phrase, or your account can't be put right. This Mac leaves with its chats.",
+                    actionTitle: "Move…",
+                    severity: .warning,
+                    anchorId: "settings.sync.moveAccount"
+                ) {
+                    isMoving = true
+                }
+                .disabled(!model.isOpen || account.isLeaving)
+            } else {
                 SettingsDestructiveRow(
                     title: "Sign Out and Remove Chats",
                     description: SyncWayBack.removeChatsDescription(removed: model.revoked),

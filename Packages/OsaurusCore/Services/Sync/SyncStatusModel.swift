@@ -865,4 +865,11 @@ final class SyncStatusModel: ObservableObject {
         revoked = false
         refresh()
     }
+
+    func moveToNewAccount(withoutMain: Bool) async throws {
+        cancelPairing()
+        try await SyncService.shared.moveToNewAccount(withoutMain: withoutMain)
+        revoked = false
+        refresh()
+    }
 }

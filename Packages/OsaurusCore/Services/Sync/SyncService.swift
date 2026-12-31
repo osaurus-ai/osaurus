@@ -353,6 +353,13 @@ final class SyncService: @unchecked Sendable {
         try await replaceIdentity { try await $0.startOver() }
     }
 
+    /// Moves this Mac out of its version 2 account, whatever state that is in, to a new identity in no
+    /// account, keeping its chats. The core refuses it with `mainDeviceCantLeave` where the account may be left
+    /// without its main device, until `withoutMain` says that the user agreed. Opens a fresh core afterwards.
+    func moveToNewAccount(withoutMain: Bool) async throws {
+        try await replaceIdentity { try await $0.moveToNewAccount(withoutMain: withoutMain) }
+    }
+
     private func replaceIdentity(_ leave: @escaping @Sendable (SyncCore) async throws -> Void) async throws {
         try await Task.detached(priority: .userInitiated) { [self] in
             try openLock.withLock { try replaceIdentityLocked(leave) }

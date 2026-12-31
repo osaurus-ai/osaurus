@@ -435,6 +435,27 @@ the device out of, normally none. The Devices page then names them (`SyncChatsNo
 A Mac cut off between 1 and 3 shows **This Mac Hasn't Finished Leaving**, with the button that does 3.
 **Sign Out and Remove Chats** isn't shown on version 2.
 
+### Moving to a new account
+
+**Move to a New Account…** (this Mac's own ⋯ menu, and Developer Tools → Sync) is for a phrase somebody else may
+have, or an account that can't be put right. It works in any state of a version 2 account. `SyncMoveSheet` says what
+happens to this Mac's chats, the other devices and the phrase, and that this Mac can only join an account where the
+build doesn't offer account version 2. Then:
+
+1. The owner check, and `moveToNewAccount(withoutMain: false)`.
+2. On `mainDeviceCantLeave` nothing has changed. The sheet says what the others lose without their main device, and only
+   **Move Anyway** passes `true`.
+3. This Mac opens as a new device in no account, with its chats and a new phrase to write down. The old account isn't
+   told. `leftAccounts()` lists it from then on.
+4. The Devices page says **This Mac Is in No Account**, with **Start New Account…** where version 2 is offered
+   (`upgradeAccount` with this Mac alone) and **Add This Mac…** (`SyncVersion2.Card.newAccount`).
+
+Once this Mac has left a version 2 account, every account it starts gets a random root, also with an Osaurus wallet
+(`SyncVersion2.rootEntropy(for:masterKey:)`): the wallet derives the same root each time, so the new account would
+have the old one's phrase. The wallet link is cleared, and the phrase step says that only the new words restore it.
+
+While a recovery phrase would unlock chats on this Mac, the sheet asks for that first: the core refuses the move.
+
 ### This Mac removed
 
 When another device removes this Mac, the core delivers `selfRevoked`, stops syncing and keeps
@@ -950,6 +971,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncHostPathsTests` | No Mac path in any synced byte for shared files, `/screenshot` captures, share and image tool results and generated image links; this Mac reads its turns back with their paths and re-saves without writing; artifacts still open without the local record; an old turn's paths leave its current copy on the next save; streams hold back partial paths. |
 | `SyncRemoveDeviceTests` | Remove Device by account version, the admin's added-devices list, and a removed device keeping its chats. |
 | `SyncLeaveAccountTests` | Over loopback: leaving a version 2 account with another device in reach and with none, the main device refused while it has others, and naming the chats a removal couldn't reach. |
+| `SyncMoveAccountTests` | Over loopback: the main device moving only when asked twice, the chats it keeps, a new account whose phrase differs with the same wallet, and joining another account after a move. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
 | `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code, every device joining as a member, a Mac that isn't the main device turned down, this Mac reopening after an admin removed it. |
 

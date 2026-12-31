@@ -409167,6 +409167,74 @@
         }
       }
     },
+    "Add it to an account that another of your devices has. This version of Osaurus can't start a new account." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge ihn zu einem Account hinzu, den ein anderes deiner Geräte hat. Diese Version von Osaurus kann keinen neuen Account anlegen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기가 사용하는 계정에 추가하세요. 이 버전의 Osaurus에서는 새 계정을 시작할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавьте его в аккаунт другого вашего устройства. Эта версия Osaurus не может создать новый аккаунт."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "将它添加到你另一台设备所在的账户。此版本的 Osaurus 无法创建新账户。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "將它新增到你另一部裝置所在的帳號。此版本的 Osaurus 無法建立新帳號。"
+          }
+        }
+      }
+    },
+    "Add This Mac…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diesen Mac hinzufügen…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac 추가…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавить этот Mac…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添加这台 Mac…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新增這部 Mac…"
+          }
+        }
+      }
+    },
     "Adding This Mac Didn't Finish" : {
       "localizations" : {
         "de" : {
@@ -409399,6 +409467,40 @@
         }
       }
     },
+    "Enter Your Recovery Phrase First" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib zuerst deine Wiederherstellungsphrase ein"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "먼저 복구 문구를 입력하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сначала введите фразу восстановления"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请先输入恢复短语"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請先輸入復原短語"
+          }
+        }
+      }
+    },
     "Field and focus outlines stay readable whatever you pick" : {
       "localizations" : {
         "de" : {
@@ -409423,6 +409525,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "无论选择什么，字段和焦点轮廓都保持清晰可辨"
+          }
+        }
+      }
+    },
+    "For when somebody else may have your recovery phrase, or your account can't be put right. This Mac leaves with its chats." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn jemand anderes deine Wiederherstellungsphrase haben könnte oder sich dein Account nicht reparieren lässt. Dieser Mac nimmt seine Chats mit."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 사람이 복구 문구를 알고 있을 수 있거나 계정을 바로잡을 수 없을 때 사용하세요. 이 Mac은 채팅을 가지고 나갑니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "На случай, если ваша фраза восстановления могла попасть к другому человеку или аккаунт нельзя исправить. Этот Mac уходит вместе со своими чатами."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "适用于他人可能拥有你的恢复短语，或账户无法修复的情况。这台 Mac 会带着聊天离开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "適用於他人可能擁有你的復原短語，或帳號無法修復的情況。這部 Mac 會帶著聊天離開。"
           }
         }
       }
@@ -409829,6 +409965,40 @@
         }
       }
     },
+    "It goes on listing this Mac until someone removes it there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er führt diesen Mac weiter auf, bis ihn dort jemand entfernt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "누군가 그곳에서 제거할 때까지 이 Mac이 계속 목록에 표시됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "В нём этот Mac останется в списке, пока кто-нибудь его там не удалит."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在有人将其移除之前，旧账户仍会列出这台 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在有人將其移除之前，舊帳號仍會列出這部 Mac。"
+          }
+        }
+      }
+    },
     "It syncs your chats. Devices are added and removed on your account's main device." : {
       "localizations" : {
         "de" : {
@@ -410135,6 +410305,210 @@
         }
       }
     },
+    "Move Anyway" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Trotzdem umziehen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "그래도 이동"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Всё равно перейти"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仍要迁移"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仍要遷移"
+          }
+        }
+      }
+    },
+    "Move each one you still have in the same way. One of them starts the new account and the others join it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ziehe mit jedem, das du noch hast, genauso um. Eines legt den neuen Account an, die anderen treten bei."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 가지고 있는 기기를 각각 같은 방법으로 이동하세요. 그중 하나가 새 계정을 시작하고 나머지가 참여합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенесите так же каждое, которое у вас ещё есть. Одно создаёт новый аккаунт, остальные к нему присоединяются."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请以同样方式迁移你仍持有的每台设备。其中一台创建新账户，其他设备加入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請以同樣方式遷移你仍持有的每部裝置。其中一部建立新帳號，其他裝置加入。"
+          }
+        }
+      }
+    },
+    "Move to a New Account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In einen neuen Account umziehen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 계정으로 이동"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перейти в новый аккаунт"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "迁移到新账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "遷移到新帳號"
+          }
+        }
+      }
+    },
+    "Move to a New Account…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In einen neuen Account umziehen…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 계정으로 이동…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перейти в новый аккаунт…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "迁移到新账户…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "遷移到新帳號…"
+          }
+        }
+      }
+    },
+    "move to a new sync account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "in einen neuen Sync-Account umzuziehen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 동기화 계정으로 이동"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "перейти в новый аккаунт синхронизации"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "迁移到新的同步账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "遷移到新的同步帳號"
+          }
+        }
+      }
+    },
+    "Only the main device adds and removes devices. If this Mac moves, the devices that stay behind can't do either." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur das Hauptgerät fügt Geräte hinzu und entfernt sie. Wenn dieser Mac umzieht, können die zurückbleibenden Geräte beides nicht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "주 기기만 기기를 추가하고 제거합니다. 이 Mac이 이동하면 남은 기기는 둘 다 할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Только главное устройство добавляет и удаляет устройства. Если этот Mac уйдёт, оставшиеся устройства не смогут делать ни того, ни другого."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "只有主设备可以添加和移除设备。如果这台 Mac 迁移，留下的设备将无法进行这两项操作。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "只有主裝置可以新增和移除裝置。如果這部 Mac 遷移，留下的裝置將無法進行這兩項操作。"
+          }
+        }
+      }
+    },
     "Outline Color" : {
       "localizations" : {
         "de" : {
@@ -410299,6 +410673,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "可读性"
+          }
+        }
+      }
+    },
+    "Some chats on this Mac wait for a recovery phrase, and moving would lock them. Enter it on the Devices page, then move." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einige Chats auf diesem Mac warten auf eine Wiederherstellungsphrase und würden durch den Umzug gesperrt. Gib sie auf der Seite „Geräte“ ein und ziehe dann um."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac의 일부 채팅이 복구 문구를 기다리고 있으며, 이동하면 잠깁니다. 기기 페이지에서 문구를 입력한 다음 이동하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Некоторые чаты на этом Mac ждут фразу восстановления, и переход заблокировал бы их. Введите её на странице «Устройства», затем переходите."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 上的部分聊天正在等待恢复短语，迁移会将其锁定。请先在“设备”页面输入短语，再迁移。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 上的部分聊天正在等待復原短語，遷移會將其鎖定。請先在「裝置」頁面輸入短語，再遷移。"
           }
         }
       }
@@ -410473,6 +410881,210 @@
         }
       }
     },
+    "Start a new account on this Mac, or add this Mac to one that another of your devices has. A new account has its own recovery phrase, never the old account's." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lege auf diesem Mac einen neuen Account an oder füge ihn zu einem hinzu, den ein anderes deiner Geräte hat. Ein neuer Account hat seine eigene Wiederherstellungsphrase, nie die des alten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac에서 새 계정을 시작하거나, 다른 기기가 사용하는 계정에 이 Mac을 추가하세요. 새 계정에는 이전 계정과 다른 자체 복구 문구가 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создайте новый аккаунт на этом Mac или добавьте его в аккаунт другого вашего устройства. У нового аккаунта своя фраза восстановления, не такая, как у старого."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在这台 Mac 上创建新账户，或将它添加到你另一台设备所在的账户。新账户有自己的恢复短语，绝不会沿用旧账户的。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在這部 Mac 上建立新帳號，或將它新增到你另一部裝置所在的帳號。新帳號有自己的復原短語，絕不會沿用舊帳號的。"
+          }
+        }
+      }
+    },
+    "Start a new account on this Mac?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auf diesem Mac einen neuen Account anlegen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac에서 새 계정을 시작하시겠습니까?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создать новый аккаунт на этом Mac?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要在这台 Mac 上创建新账户吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要在這部 Mac 上建立新帳號嗎？"
+          }
+        }
+      }
+    },
+    "Start New Account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neuen Account anlegen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 계정 시작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создать аккаунт"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "创建新账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "建立新帳號"
+          }
+        }
+      }
+    },
+    "Start New Account…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neuen Account anlegen…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 계정 시작…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создать аккаунт…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "创建新账户…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "建立新帳號…"
+          }
+        }
+      }
+    },
+    "The old account isn't told" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der alte Account erfährt nichts davon"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 계정에는 알리지 않습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Старый аккаунт об этом не узнает"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "旧账户不会收到通知"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "舊帳號不會收到通知"
+          }
+        }
+      }
+    },
+    "The ones that synced can only be read, until you move them into the new account one by one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Synchronisierte Chats können nur gelesen werden, bis du sie einzeln in den neuen Account verschiebst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화된 채팅은 새 계정으로 하나씩 옮기기 전까지 읽을 수만 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Синхронизированные чаты можно только читать, пока вы не перенесёте их по одному в новый аккаунт."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已同步的聊天只能阅读，直到你将它们逐个移入新账户。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已同步的聊天只能閱讀，直到你將它們逐個移入新帳號。"
+          }
+        }
+      }
+    },
     "The Removed Device Is Still in Some Chats" : {
       "localizations" : {
         "de" : {
@@ -410609,6 +411221,40 @@
         }
       }
     },
+    "This Mac becomes its main device, the only one that adds and removes devices. You get a new recovery phrase to write down. The account is on version 2, which is in beta, so your other devices need an Osaurus that supports it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac wird das Hauptgerät, das als einziges Geräte hinzufügt und entfernt. Du erhältst eine neue Wiederherstellungsphrase zum Aufschreiben. Der Account nutzt Version 2 (Beta), daher brauchen deine anderen Geräte ein Osaurus, das sie unterstützt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 기기를 추가하고 제거하는 유일한 주 기기가 됩니다. 적어 둘 새 복구 문구가 생깁니다. 이 계정은 베타 단계인 버전 2이므로 다른 기기에도 이를 지원하는 Osaurus가 필요합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac станет главным устройством: только оно добавляет и удаляет устройства. Вы получите новую фразу восстановления, которую нужно записать. Аккаунт использует версию 2 (бета), поэтому на других устройствах нужен Osaurus с её поддержкой."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 将成为主设备，只有它能添加和移除设备。你会获得新的恢复短语，请写下来。该账户使用版本 2（测试版），因此其他设备需要支持它的 Osaurus。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 將成為主裝置，只有它能新增和移除裝置。你會獲得新的復原短語，請寫下來。該帳號使用版本 2（測試版），因此其他裝置需要支援它的 Osaurus。"
+          }
+        }
+      }
+    },
     "This Mac can't add devices" : {
       "localizations" : {
         "de" : {
@@ -410643,6 +411289,74 @@
         }
       }
     },
+    "This Mac Can't Start the New Account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac kann den neuen Account nicht anlegen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac에서는 새 계정을 시작할 수 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac не может создать новый аккаунт"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 无法创建新账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 無法建立新帳號"
+          }
+        }
+      }
+    },
+    "This Mac Didn't Move" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac ist nicht umgezogen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 이동하지 않았습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac не перешёл"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 未迁移"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 未遷移"
+          }
+        }
+      }
+    },
     "This Mac Hasn't Finished Leaving" : {
       "localizations" : {
         "de" : {
@@ -410673,6 +411387,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "這部 Mac 尚未完成退出"
+          }
+        }
+      }
+    },
+    "This Mac Is in No Account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac ist in keinem Account"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 어떤 계정에도 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac не состоит в аккаунте"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 不在任何账户中"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 不在任何帳號中"
           }
         }
       }
@@ -410881,6 +411629,40 @@
         }
       }
     },
+    "This Mac May Be the Old Account's Main Device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac ist möglicherweise das Hauptgerät des alten Accounts"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 이전 계정의 주 기기일 수 있습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Возможно, этот Mac — главное устройство старого аккаунта"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 可能是旧账户的主设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 可能是舊帳號的主裝置"
+          }
+        }
+      }
+    },
     "This Mac stops syncing and keeps its chats. The ones that synced can be read but not continued. Your other devices keep theirs. This Mac gets its own recovery phrase to write down. To sync again, add it from your account's main device." : {
       "localizations" : {
         "de" : {
@@ -411085,6 +411867,40 @@
         }
       }
     },
+    "This version of Osaurus can only join one. Another of your devices has to start it first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Version von Osaurus kann nur einem beitreten. Ein anderes deiner Geräte muss ihn zuerst anlegen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 버전의 Osaurus는 참여만 할 수 있습니다. 다른 기기에서 먼저 시작해야 합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Эта версия Osaurus может только присоединиться. Сначала его должно создать другое ваше устройство."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此版本的 Osaurus 只能加入账户。需要先由你的另一台设备创建。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此版本的 Osaurus 只能加入帳號。需要先由你的另一部裝置建立。"
+          }
+        }
+      }
+    },
     "Work summaries, tool calls, thoughts and file changes in a chat while the pointer is over them" : {
       "localizations" : {
         "de" : {
@@ -411137,6 +411953,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "色调"
+          }
+        }
+      }
+    },
+    "Whoever has the old one can't use it in the new account. This can't be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wer die alte hat, kann sie im neuen Account nicht verwenden. Das kann nicht rückgängig gemacht werden."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 문구를 가진 사람은 새 계정에서 사용할 수 없습니다. 이 작업은 취소할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Тот, у кого есть старая фраза, не сможет использовать её в новом аккаунте. Это нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "持有旧短语的人无法在新账户中使用它。此操作无法撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "持有舊短語的人無法在新帳號中使用它。此操作無法復原。"
           }
         }
       }
@@ -411301,6 +412151,142 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "你的帳號來自較早的測試版"
+          }
+        }
+      }
+    },
+    "You get a new recovery phrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Du erhältst eine neue Wiederherstellungsphrase"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 복구 문구를 받습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вы получите новую фразу восстановления"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你会获得新的恢复短语"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你會獲得新的復原短語"
+          }
+        }
+      }
+    },
+    "Your account is on version 2. Only these 24 words restore it: the phrase of an account you left doesn't, and neither does your Osaurus recovery phrase. This Mac keeps the new phrase only until you say you saved it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dein Account nutzt Version 2. Nur diese 24 Wörter stellen ihn wieder her, weder die Phrase eines verlassenen Accounts noch deine Osaurus-Wiederherstellungsphrase. Dieser Mac behält die neue Phrase nur, bis du bestätigst, dass du sie gesichert hast."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정이 버전 2입니다. 이 24개 단어로만 복원할 수 있으며, 나간 계정의 문구나 Osaurus 복구 문구로는 복원할 수 없습니다. 이 Mac은 저장했다고 확인할 때까지만 새 문구를 보관합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваш аккаунт использует версию 2. Его восстановят только эти 24 слова: ни фраза аккаунта, из которого вы вышли, ни фраза восстановления Osaurus не подойдут. Этот Mac хранит новую фразу, только пока вы не подтвердите, что сохранили её."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的账户使用版本 2。只有这 24 个单词可以恢复它：你已退出账户的短语和你的 Osaurus 恢复短语都不行。在你确认已保存之前，这台 Mac 会保留新短语。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的帳號使用版本 2。只有這 24 個單字可以復原它：你已退出帳號的短語和你的 Osaurus 復原短語都不行。在你確認已儲存之前，這部 Mac 會保留新短語。"
+          }
+        }
+      }
+    },
+    "Your chats stay on this Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats bleiben auf diesem Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅은 이 Mac에 남습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты останутся на этом Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天保留在这台 Mac 上"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天保留在這部 Mac 上"
+          }
+        }
+      }
+    },
+    "Your other devices stay behind" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine anderen Geräte bleiben zurück"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기는 그대로 남습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Другие ваши устройства останутся"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的其他设备会留下"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的其他裝置會留下"
           }
         }
       }

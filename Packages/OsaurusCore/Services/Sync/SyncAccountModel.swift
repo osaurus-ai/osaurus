@@ -5,7 +5,7 @@
 //  Account version 2 on the Devices page: the account's version and this
 //  Mac's role, the upgrade and its new phrase, Add a Device by grant
 //  (`SyncAddDevice`), devices waiting for approval and held-back root
-//  resets, and leaving after this Mac was removed. `SyncStatusModel` keeps the
+//  resets, leaving, and moving to a new account. `SyncStatusModel` keeps the
 //  rest (devices, connections, version 1 pairing).
 //
 
@@ -42,6 +42,10 @@ final class SyncAccountModel: ObservableObject {
     @Published private(set) var isLeaving = false
     /// This Mac left while none of its other devices could hear it: they list it until one does.
     @Published private(set) var leftUnheard = false
+    /// The version 2 accounts this Mac left with its chats, as the core lists them.
+    @Published private(set) var leftAccounts: [LeftAccount] = []
+    /// This Mac is in an account of its own, with no other device.
+    @Published private(set) var isAlone = false
     /// The chats a removed device is still in, by name, after a removal that couldn't take it out of them.
     @Published private(set) var chatsNotReached: [String] = []
     /// This Mac's own recovery phrase after it left an account, until the user wrote it down.
@@ -82,6 +86,8 @@ final class SyncAccountModel: ObservableObject {
         var removed = false
         var blockers: [UpgradeBlocker] = []
         var holdsPhrase = false
+        var left: [LeftAccount] = []
+        var alone = false
     }
 
     var isOffered: Bool { SyncVersion2.isOffered(SyncConfigurationStore.load()) }
@@ -109,7 +115,8 @@ final class SyncAccountModel: ObservableObject {
         return SyncVersion2.card(
             offered: isOffered, isOpen: status.isOpen, revoked: status.revoked, needsReset: needsReset,
             accountVersion: accountVersion, blockers: blockers,
-            holdsUnsavedPhrase: holdsUnsavedPhrase, revealed: revealedPhrase)
+            holdsUnsavedPhrase: holdsUnsavedPhrase, revealed: revealedPhrase,
+            leftAccount: !leftAccounts.isEmpty, isAlone: isAlone)
     }
 
     func refresh() {
@@ -120,6 +127,8 @@ final class SyncAccountModel: ObservableObject {
             isRemoved = false
             blockers = []
             holdsUnsavedPhrase = false
+            leftAccounts = []
+            isAlone = false
             return
         }
         let offered = isOffered
@@ -132,6 +141,8 @@ final class SyncAccountModel: ObservableObject {
             let removed = snapshot.removed && !self.isLeaving
             if self.isRemoved != removed { self.isRemoved = removed }
             self.blockers = snapshot.blockers
+            if self.leftAccounts != snapshot.left { self.leftAccounts = snapshot.left }
+            if self.isAlone != snapshot.alone { self.isAlone = snapshot.alone }
             self.holdsUnsavedPhrase = snapshot.holdsPhrase
             if !snapshot.holdsPhrase { self.revealedPhrase = [] }
         }
@@ -142,6 +153,8 @@ final class SyncAccountModel: ObservableObject {
         var snapshot = Snapshot()
         snapshot.version = (try? core.accountVersion()) ?? 1
         snapshot.status = try? core.accountStatus()
+        snapshot.left = (try? core.leftAccounts()) ?? []
+        snapshot.alone = (try? core.devices())?.contains { !$0.isSelf && !$0.revoked } == false
         if snapshot.version >= 2 {
             let me = (try? core.devices())?.first(where: \.isSelf)
             snapshot.role = me?.role
@@ -209,13 +222,11 @@ final class SyncAccountModel: ObservableObject {
         Task {
             defer { isUpgrading = false }
             do {
-                var masterKey = try await Self.readWalletMasterKey()
-                defer { masterKey?.zeroOut() }
-                if masterKey == nil {
+                var (entropy, source) = try await SyncVersion2.rootEntropy(for: core, masterKey: Self.readWalletMasterKey)
+                defer { entropy.zeroOut() }
+                if source == .random {
                     guard await CredentialReveal.confirmOwner(reason: L("upgrade your Osaurus sync account")) else { return }
                 }
-                var (entropy, source) = try SyncVersion2.rootEntropy(masterKey: masterKey)
-                defer { entropy.zeroOut() }
                 let root = entropy
                 let words = try await Task.detached(priority: .userInitiated) { () throws -> [String] in
                     // A device left out is cut off, so every one goes in.
@@ -232,6 +243,8 @@ final class SyncAccountModel: ObservableObject {
                 revealedPhrase = words
                 holdsUnsavedPhrase = !words.isEmpty
                 accountVersion = 2
+                // The phrase from before the new account opens nothing now.
+                dismissPhraseAfterLeaving()
                 SyncStatusModel.shared.refresh()
                 refresh()
             } catch {
@@ -320,6 +333,14 @@ final class SyncAccountModel: ObservableObject {
             }
             return true
         }.value
+    }
+
+    /// Moves this Mac out of its version 2 account to a new identity in no account, keeping its chats: those
+    /// that synced stay read-only until they're moved into a new account. The old account isn't told and goes
+    /// on listing this Mac. Throws `mainDeviceCantLeave`, with nothing changed, where the user has to agree to
+    /// leave the account without its main device: ask, then call it again with `withoutMain`.
+    func moveToNewAccount(withoutMain: Bool) async throws {
+        try await leave { try await SyncStatusModel.shared.moveToNewAccount(withoutMain: withoutMain) }
     }
 
     /// Leaves the account this Mac was removed from and keeps its chats, read-only except some

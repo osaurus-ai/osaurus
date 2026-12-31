@@ -1015,6 +1015,13 @@ public enum SettingsSearchIndex {
             title: "Sign Out and Remove Chats",
             keywords: ["reset sync", "delete synced chats", "remove sync data"]
         ),
+        .init(
+            id: "settings.sync.moveAccount",
+            tab: .syncAdvanced,
+            section: "Sign Out",
+            title: "Move to a New Account",
+            keywords: ["new sync account", "leaked recovery phrase", "stolen device", "start over"]
+        ),
 
         // MARK: Access (sidebar Sharing ▸ "Access"; ManagementTab.access)
         .init(
