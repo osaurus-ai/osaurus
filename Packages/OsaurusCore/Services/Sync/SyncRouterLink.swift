@@ -184,8 +184,8 @@ final class SyncRouterLink {
     // MARK: Rules
 
     /// What to link: version 2, an Osaurus ID on this Mac, and this Mac an
-    /// admin still in its account. Lists the devices still in it (none
-    /// pending), this Mac first if they must be cut to `maxDevices`.
+    /// admin still in its account. Lists the devices still in it, this Mac
+    /// first if they must be cut to `maxDevices`.
     nonisolated static func target(
         accountVersion: UInt32,
         root: String?,
@@ -193,8 +193,8 @@ final class SyncRouterLink {
         identityExists: Bool
     ) -> Target? {
         guard accountVersion >= 2, identityExists, let root, !root.isEmpty else { return nil }
-        guard let me = devices.first(where: \.isSelf), !me.revoked, !me.pending, me.role == .admin else { return nil }
-        let others = devices.filter { !$0.isSelf && !$0.revoked && !$0.pending }.map(\.id).sorted()
+        guard let me = devices.first(where: \.isSelf), !me.revoked, me.role == .admin else { return nil }
+        let others = devices.filter { !$0.isSelf && !$0.revoked }.map(\.id).sorted()
         let listed = Array(([me.id] + others.filter { $0 != me.id }).prefix(maxDevices))
         return Target(root: root, devices: Array(Set(listed)).sorted())
     }

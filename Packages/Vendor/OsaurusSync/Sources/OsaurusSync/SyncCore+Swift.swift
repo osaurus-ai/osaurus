@@ -18,6 +18,14 @@ public enum SyncErrorCode {
     public static let keyStore: UInt32 = 113
     public static let corrupt: UInt32 = 114
     public static let newerDatabase: UInt32 = 115
+    public static let noAccountLog: UInt32 = 116
+    public static let mainDeviceCantLeave: UInt32 = 117
+    public static let optionsChanged: UInt32 = 118
+    public static let deviceBehind: UInt32 = 119
+    public static let startOverFromPhrase: UInt32 = 120
+    public static let version2Off: UInt32 = 121
+    public static let updateNeedsSpace: UInt32 = 122
+    public static let updateFailed: UInt32 = 123
     public static let internalError: UInt32 = 199
 }
 
@@ -29,7 +37,11 @@ extension SyncError {
              let .AlreadyOpen(code, _), let .DeviceRevoked(code, _), let .NoKey(code, _),
              let .Network(code, _), let .IncompatibleVersion(code, _), let .Pairing(code, _),
              let .Closed(code, _), let .KeyStore(code, _), let .Internal(code, _),
-             let .Corrupt(code, _), let .NewerDatabase(code, _):
+             let .Corrupt(code, _), let .NewerDatabase(code, _), let .NoAccountLog(code, _),
+             let .MainDeviceCantLeave(code, _), let .OptionsChanged(code, _),
+             let .DeviceBehind(code, _), let .StartOverFromPhrase(code, _),
+             let .Version2Off(code, _), let .UpdateNeedsSpace(code, _, _, _),
+             let .UpdateFailed(code, _, _, _, _):
             return code
         }
     }
@@ -51,7 +63,11 @@ extension SyncCore {
     /// Opens the core with the bindings' API version filled in.
     ///
     /// `history` nil picks the platform default: the last 90 days on iOS with older ranges on
-    /// demand, everything on macOS. `maxAppDataBytes` nil keeps the 64 KiB default.
+    /// demand, everything on macOS. `maxAppDataBytes` nil keeps the 64 KiB default. `allowVersion2` lets this device
+    /// make, move to or join an account on version 2; leave it off in a build that doesn't offer version 2.
+    ///
+    /// Opening may update the data's format first (`updateNeeded`), which takes a while on a large history: call it off
+    /// the main thread. `build` names the app's build, and `updateProgress` is told how far the update is.
     public static func open(
         dataDirectory: URL,
         deviceName: String,
@@ -59,7 +75,13 @@ extension SyncCore {
         history: HistoryMode? = nil,
         network: NetworkConfig = defaultNetworkConfig(),
         maxAppDataBytes: UInt32? = nil,
-        keyStore: KeyStore = KeychainKeyStore()
+        allowVersion2: Bool = false,
+        build: String = "",
+        retryUpdate: Bool = false,
+        updateWithoutBackup: Bool = false,
+        failUpdateForTest: Bool = false,
+        keyStore: KeyStore = KeychainKeyStore(),
+        updateProgress: (@Sendable (UpdateStage, UInt64, UInt64) -> Void)? = nil
     ) throws -> SyncCore {
         let config = CoreConfig(
             dataDir: dataDirectory.path,
@@ -68,9 +90,14 @@ extension SyncCore {
             history: history,
             network: network,
             maxAppDataBytes: maxAppDataBytes,
-            apiVersion: OsaurusSync.apiVersion()
+            apiVersion: OsaurusSync.apiVersion(),
+            allowVersion2: allowVersion2,
+            build: build,
+            retryUpdate: retryUpdate,
+            updateWithoutBackup: updateWithoutBackup,
+            failUpdateForTest: failUpdateForTest
         )
-        return try SyncCore.open(config: config, keyStore: keyStore)
+        return try SyncCore.openWithProgress(config: config, keyStore: keyStore, progress: updateProgress.map(ClosureUpdateProgress.init))
     }
 
     /// Subscribes with a closure. Keep the returned subscription alive.
@@ -180,4 +207,16 @@ final class ClosureCoreListener: CoreListener, @unchecked Sendable {
     let f: @Sendable (CoreEvent) -> Void
     init(_ f: @escaping @Sendable (CoreEvent) -> Void) { self.f = f }
     func onEvent(event: CoreEvent) { f(event) }
+}
+
+private final class ClosureUpdateProgress: UpdateProgress {
+    private let report: @Sendable (UpdateStage, UInt64, UInt64) -> Void
+
+    init(_ report: @escaping @Sendable (UpdateStage, UInt64, UInt64) -> Void) {
+        self.report = report
+    }
+
+    func onProgress(stage: UpdateStage, done: UInt64, total: UInt64) {
+        report(stage, done, total)
+    }
 }

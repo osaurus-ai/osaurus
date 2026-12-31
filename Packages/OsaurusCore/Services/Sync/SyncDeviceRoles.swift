@@ -25,7 +25,7 @@ enum SyncRequester: Equatable, Sendable {
     static func of(device: String?, devices: [Device], isVersion2: Bool) -> SyncRequester? {
         guard let device else { return isVersion2 ? .member : .unroled }
         let id = device.lowercased()
-        guard let found = devices.first(where: { $0.id.lowercased() == id && !$0.revoked && !$0.pending })
+        guard let found = devices.first(where: { $0.id.lowercased() == id && !$0.revoked })
         else { return nil }
         switch found.role {
         case .admin: return .admin
