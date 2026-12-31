@@ -1339,6 +1339,14 @@ public func FfiConverterTypeSubscription_lower(_ value: Subscription) -> UInt64 
 public protocol SyncCoreProtocol: AnyObject, Sendable {
     
     /**
+     * What the account log says: whether there is one, the main device, the members, where this
+     * device stands, a conflict and its lists, removals the list in effect hadn't seen, and that
+     * list. Read it when the app opens and on `CoreEvent::AccountStatusChanged` and
+     * `CoreEvent::AccountConflictChanged`. Use its `admin`, not `Device::role`, for the main device.
+     */
+    func accountStatus() throws  -> AccountStatus
+    
+    /**
      * 1, or 2 once the account uses device grants. Picks the Remove Device dialog (2) or the
      * revoke-and-rotate one (1).
      */
@@ -1366,8 +1374,8 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     
     /**
      * Admits a device of this user that is known but not yet in every scope (for example
-     * one recovered from the phrase). On a version 2 account, lets in a device waiting out the
-     * recovery delay (`pending_devices`), from an admin device. Returns the scopes it was added to.
+     * one recovered from the phrase). Returns the scopes it was added to. On a version 2 account it
+     * fails with `PermissionDenied`: a device is added there by pairing with the main device.
      */
     func approveDevice(device: String) throws  -> [String]
     
@@ -1411,6 +1419,14 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func changeRole(scope: String, principal: String, role: MemberRole) throws 
     
     /**
+     * The devices that can stay when this one becomes the account's main device. Show all of them: whoever isn't
+     * ticked is out of the account. Tick `suggested` when the main device is only replaced; after a loss or a theft
+     * tick this device alone. A device that left, or that an earlier recovery left out, gets `DeviceRevoked`, and an account
+     * without a log `NoAccountLog`.
+     */
+    func checkpointOptions() throws  -> CheckpointOptions
+    
+    /**
      * Stops networking, flushes and releases the data directory. Further calls fail with `Closed`.
      */
     func close() async throws 
@@ -1429,11 +1445,6 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
      */
     func confirmPhraseSaved() throws 
     
-    /**
-     * The user confirmed on this device that a held-back root reset is theirs: it is published now.
-     */
-    func confirmRootReset(hash: String) throws 
-    
     func conversation(scope: String) throws  -> Conversation?
     
     func conversations() throws  -> [Conversation]
@@ -1442,6 +1453,14 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
      * Conversations matching `filter`, in list order (pinned, then manual order, then recent).
      */
     func conversationsFiltered(filter: ConversationFilter) throws  -> [Conversation]
+    
+    /**
+     * The conversations another device brought after `make_main_device` that need the recovery phrase once more: a device that was left out
+     * then has been in there, or one that stayed isn't. This device takes the lost one out at once where it can, but only the phrase holds against
+     * someone who has it and signs with an earlier date. Empty on any device but the main one, and nearly always there too. Ask at the
+     * start and after a conversation came in.
+     */
+    func conversationsToFinish() throws  -> [String]
     
     func createConversation(title: String, replication: Replication) throws  -> String
     
@@ -1463,7 +1482,15 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
      */
     func deleteLocalConversation(scope: String) throws 
     
+    /**
+     * Fails with `InvalidInput` where two conversations have a message with this id: use `delete_message_in`.
+     */
     func deleteMessage(id: String) throws 
+    
+    /**
+     * Deletes the message with this id in one conversation.
+     */
+    func deleteMessageIn(scope: String, id: String) throws 
     
     /**
      * Diagnostics: `device`'s standing in `scope` in words (certificates, membership, revocation,
@@ -1485,11 +1512,29 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func diagnostics()  -> Diagnostics
     
     /**
+     * The user has seen the alert for the checkpoint `id` (`AccountCheckpoint::seen`), on this device only. Fails with `OptionsChanged` if there is
+     * a newer one: show that.
+     */
+    func dismissCheckpoint(id: String) throws 
+    
+    /**
      * Stops the databases waiting now from raising `RecoveryAvailable`, for when the user says
      * they have no phrase for them. Nothing is deleted: they keep waiting, and every phrase
      * entered later is still tried on them. One set aside later counts again.
      */
     func dismissLockedDatabases() throws 
+    
+    /**
+     * Takes a device off `MoveStatus.old_devices`: the person says it is no matter. Nothing is sent, and the
+     * account it was in isn't told.
+     */
+    func dismissOldDevice(device: String) throws 
+    
+    /**
+     * Takes the removal `id` off `AccountStatus::unseen_removals`, on this device only and for good. The device stays in the account; to remove
+     * it, call `remove_devices`. Fails with `InvalidInput` if it isn't listed, or if 1,024 were dismissed on this device.
+     */
+    func dismissUnseenRemoval(id: String) throws 
     
     func editMessage(id: String, content: String) throws 
     
@@ -1507,6 +1552,13 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func fetchAttachment(scope: String, hash: String) async throws  -> String
     
     /**
+     * Does for each of `conversations_to_finish` what `make_main_device` did for the others, by the devices the account has now. A phrase
+     * that isn't this account's fails with `InvalidInput`, any device but the main one after a recovery with `PermissionDenied`. The phrase
+     * isn't kept. Returns the conversations left as they were, as `make_main_device` does.
+     */
+    func finishConversations(phrase: String) throws  -> [String]
+    
+    /**
      * Imports a conversation from the app's own store, keeping its timestamps in the HLC.
      * Each call creates a new conversation; record the returned id to avoid importing twice.
      */
@@ -1520,8 +1572,20 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func isOnline()  -> Bool
     
     /**
+     * Ends a conflict (`AccountStatus::in_conflict`) with the recovery phrase: the list `branch`, one of `branches`, is the account's
+     * from now on, with its own main device. Show who that is before: the list of a stolen device can be kept too. Every device
+     * that is on another list alone is out. `conflict` is the status's, as the person was shown it. When the lists have changed
+     * since, nothing is written and it fails with `OptionsChanged`: show them again. A phrase that isn't this account's fails with
+     * `InvalidInput`, a list without `can_keep` with `PermissionDenied`. The phrase isn't kept.
+     *
+     * Returns the conversations left as they were, as `make_main_device` does.
+     */
+    func keepList(phrase: String, conflict: String, branch: String) throws  -> [String]
+    
+    /**
      * This device leaving the account before it signs out: it revokes itself everywhere, so the user's other
-     * devices stop listing it. Then `sync_now`, wait while `leave_pending` is above 0 (a peer storing the
+     * devices stop listing it, and on version 2 it then leaves the account log too. The main device of a version
+     * 2 account with other devices fails with `MainDeviceCantLeave`, and nothing is written. Then `sync_now`, wait while `leave_pending` is above 0 (a peer storing the
      * revokes brings it down), and sign out; give up after a few seconds when no peer is reachable. Returns how
      * many conversations it left.
      */
@@ -1536,9 +1600,16 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func leaveConversation(scope: String) throws 
     
     /**
-     * How many of `leave_account`'s revokes no peer has stored yet.
+     * How many of `leave_account`'s revokes no peer has stored yet, and on version 2 one more until another
+     * device of the account has this one's leave.
      */
     func leavePending() throws  -> UInt32
+    
+    /**
+     * The version 2 accounts this device left keeping its conversations, oldest first, with the devices
+     * that were in each then. It is a note for the person; nothing keeps it up to date.
+     */
+    func leftAccounts() throws  -> [LeftAccount]
     
     /**
      * The live state every device currently holds in a conversation, this device's
@@ -1559,6 +1630,21 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
      */
     func lockedDatabases() throws  -> [LockedDatabase]
     
+    /**
+     * Makes this device the account's main one with the recovery phrase; `keep` are the ticked devices of the options with
+     * the id `options`. When something changed since they were shown, nothing is written and it fails with
+     * `OptionsChanged`: show them again. A phrase that isn't this account's fails with `InvalidInput`. The phrase isn't kept.
+     *
+     * `people_out` are those the person said go, each one of a conversation's `can_go`. Whom they let in themselves goes with them.
+     * One this account can't take out, like the conversation's owner, fails with `PermissionDenied`, and nothing is written then.
+     *
+     * `rejoin` are the conversations the person goes back into, each with `can_rejoin`. The same if someone would still be in one.
+     *
+     * Returns the conversations left as they were, dropped devices and all: someone else would have lost their place there, or it failed
+     * and is tried again later. Expect none. Also those where someone of `people_out` is still in, since this account can't remove them any more.
+     */
+    func makeMainDevice(phrase: String, options: String, keep: [String], peopleOut: [PersonOut], rejoin: [String]) throws  -> [String]
+    
     func markRead(scope: String, hlc: UInt64) throws 
     
     func message(id: String) throws  -> Message?
@@ -1567,6 +1653,41 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
      * One page of messages, oldest first. Pass `next_cursor` as `before` to page back.
      */
     func messages(scope: String, before: PageCursor?, limit: UInt32) throws  -> MessagePage
+    
+    /**
+     * Moves a conversation kept from an account this device left (`Conversation.from_left_account`) into
+     * the version 2 account it is in now, as a new conversation this person wrote: what others wrote is
+     * there under a label (`Message.carried`). The old copy is deleted in the same step. `Blocked`
+     * says what the person has to decide or wait for, and leaves the old copy as it was.
+     *
+     * The main device starts the conversation for one that synced; another device asks it where that one goes, and
+     * adds what it holds. It can take long for a big conversation, and other calls
+     * wait for it: don't call it on the main thread.
+     */
+    func moveChat(scope: String, options: MoveOptions) throws  -> MoveOutcome
+    
+    /**
+     * The conversations kept from accounts this device left that are still to move, each with what it waits for,
+     * and the person's devices that may still be there. Ask again on `CoreEvent::MoveStatusChanged`.
+     */
+    func moveStatus() throws  -> MoveStatus
+    
+    /**
+     * Moves this device out of its version 2 account to a new identity in none, keeping its
+     * conversations, whatever state it is in: in the account or removed from it, the main device
+     * too, in a conflict, or with an account log that is damaged. Call it only when the person asks.
+     *
+     * The account is told nothing and goes on listing the device under its old key, unless
+     * `leave_account` was called before: that leave is still delivered. The main device of an account
+     * with other devices, or one whose log can't say whether it is, fails with `MainDeviceCantLeave`
+     * and changes nothing unless `without_main`: ask the person first, since the others then have no
+     * main device.
+     *
+     * Like `sign_out(true)`, it closes the core; open a new one to continue. Conversations that
+     * synced stay as read-only archives (`Conversation.read_only`), and `left_accounts` says which
+     * devices were in the account.
+     */
+    func moveToNewAccount(withoutMain: Bool) async throws 
     
     /**
      * On the new device: devices on the local network with a pairing offer open for typing.
@@ -1593,13 +1714,13 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func pairWithHost(device: String, code: String) async throws 
     
     /**
-     * On the new device: joins using a scanned payload (`osaurus-pair:3:` joins a version 2
+     * On the new device: joins using a scanned payload (`osaurus-pair:4:` joins a version 2
      * account), or `osaurus-pair:2:<device>:<code>` built from a typed code. The new device
      * gets `CoreEvent::PairingConfirmation` (on version 1, the host too); completion arrives as
      * `CoreEvent::Paired` or `PairingFailed`. A payload from a host older than 0.1.0-beta.6
      * (`osaurus-pair:1:`) fails with `invalidInput`: that host can't show the number, so the
-     * other device has to be updated first. So does an `osaurus-pair:3:` payload on a device
-     * already on version 2.
+     * other device has to be updated first. So does an `osaurus-pair:4:` payload on a device
+     * already on version 2; with `CoreConfig.allow_version_2` off it fails with `Version2Off`.
      */
     func pairWithOffer(payload: String) async throws 
     
@@ -1615,21 +1736,11 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func pairingOffer(ttlMs: UInt64) throws  -> PairingOffer
     
     /**
-     * Devices of this account waiting out the recovery delay here.
-     */
-    func pendingDevices() throws  -> [PendingDevice]
-    
-    /**
      * Writes no peer has stored yet, across every scope. An entry leaves the outbox once any one
      * peer stores it, so this reaches zero once a connected device has everything; a device that
      * is never online doesn't hold it up. For an app going to the background: sent yet, or not.
      */
     func pendingOutboxTotal() throws  -> UInt32
-    
-    /**
-     * Root resets waiting devices presented, held back here.
-     */
-    func pendingRootResets() throws  -> [PendingRootReset]
     
     /**
      * Makes a device-local conversation synced: this user's other devices get it, with its
@@ -1679,22 +1790,14 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func readAttachment(scope: String, hash: String) async throws  -> Data
     
     /**
-     * Joins the version 2 account whose recovery phrase this is, as a new device. The app knows
-     * the account is on version 2 when the phrase is the one its wallet derives (the root). The
-     * account's other devices hold this one back for 72 hours (`DevicePending` there) unless an
-     * admin device approves it; with no other device it is in at once. This device keeps neither
-     * the phrase nor any key derived from it.
-     */
-    func recoverAccount(phrase: String) throws 
-    
-    /**
      * Replaces this device's user identity with the one derived from the phrase. Existing
      * local conversations are kept and shared with the recovered identity, and history sealed
      * to that identity's recovery key (including a restored database's) becomes readable.
      *
-     * For an account on version 2 that this device knows (its database, restored or not), this
-     * joins it as `recover_account` does. A device that knows nothing of the account can't tell
-     * the two apart: use `recover_account` there.
+     * The phrase of an account on version 2 brings no device into it: that takes one of the account's devices. If this device has that
+     * account's history, from a backup or in a database set aside, this fails with `StartOverFromPhrase`: call `start_over_from_phrase` with
+     * the same phrase. A device that knows nothing of the account can't tell its phrase from a version 1 one, so an app that can
+     * tell that the phrase is its wallet's root has the person pair instead.
      */
     func recoverFromPhrase(phrase: String) throws 
     
@@ -1724,16 +1827,20 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func remove(scope: String, principal: String) throws 
     
     /**
-     * Removes `devices` from this version 2 account in one action, from an admin device: each
+     * Removes `devices` from this version 2 account in one action, from the account's main device: each
      * is revoked in every synced conversation and the conversations' keys rotate once. The
      * recovery phrase, the account and the wallet link don't change. A device a removed admin
-     * added and that isn't listed stays, re-granted by this device. Each removed device wipes
-     * itself when it next connects; `Device::wipe` shows when one confirmed it. Fails with
-     * `InvalidInput` on version 1 (use `revoke_and_rotate`), for this device, for a device not
-     * of this account, and when this device was added through a listed device (remove that
-     * one from another admin device).
+     * added and that isn't listed stays, re-granted by this device. A removed device stops
+     * syncing when it hears of it; what it already holds stays on it. Fails with
+     * `InvalidInput` on version 1 (use `revoke_and_rotate`), for this device and for a device not
+     * of this account; with `PermissionDenied` when this isn't the main device; and with
+     * `NoAccountLog` or `Corrupt` when this device can't read the account's device list. It then
+     * changes nothing.
+     *
+     * Returns the conversations where this device has no say any more, because a removed one took it from it: the removed ones are out of the
+     * account and still in there. Expect none. If there are some, name them, and offer `make_main_device` on this device: that puts them right.
      */
-    func removeDevices(devices: [String]) throws 
+    func removeDevices(devices: [String]) throws  -> [String]
     
     func removeReaction(id: String, reaction: String) throws 
     
@@ -1746,7 +1853,8 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     
     /**
      * Signs this device out: stops networking, deletes the data directory and this core's key
-     * store entries. Conversations stay on other devices and with other members; to stop
+     * store entries, archives kept from an account this device left included. Conversations
+     * stay on other devices and with other members; to stop
      * this device being admitted again, revoke it from another device. Further calls fail
      * with `Closed`; open a new core to start over.
      */
@@ -1763,6 +1871,13 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func resume() async throws 
     
     /**
+     * Syncs a kept conversation again under its id, for one that is live in this same account (`MoveState::CanResume`).
+     * Only when the person says so. Until the account gives this device its keys it can only be read. What this device
+     * wrote there and no other device got is sent to no one: see `unsent`.
+     */
+    func resumeChat(scope: String) throws 
+    
+    /**
      * Revokes `devices` (a stolen one, say) and replaces the user identity, so the old secret
      * they hold no longer admits anyone. This user's other devices take on the new identity
      * when they next connect to one that has it. The recovery phrase changes too. Version 1
@@ -1771,7 +1886,7 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func revokeAndRotate(devices: [String]) throws  -> IdentityRotation
     
     /**
-     * Revokes a lost or wiped device. A revoked device keeps the user secret, so for a stolen
+     * Revokes a lost or reset device. A revoked device keeps the user secret, so for a stolen
      * device use `revoke_and_rotate`. Best effort: a scope where this device may not revoke it (it
      * acts there only for another user, and this device isn't an Owner) is skipped with a warning,
      * and the device is still recorded as removed here and never dialed. On version 2 it is
@@ -1780,14 +1895,8 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func revokeDevice(device: String) throws 
     
     /**
-     * Revokes `devices` with the account root, from the phrase, on every device of the account:
-     * no admin can refuse it. This device must be in the account and not among them.
-     */
-    func rootReset(phrase: String, devices: [String]) throws 
-    
-    /**
-     * Changes the recovery phrase of a version 2 account, from an admin device. Show the new one
-     * (`recovery_phrase`), then call `confirm_phrase_saved`. The old phrase stops working.
+     * Not available yet: always fails, with `PermissionDenied` on version 2 and `InvalidInput` on
+     * version 1, and changes nothing. Don't offer it.
      */
     func rotateRoot(oldPhrase: String) throws  -> IdentityRotation
     
@@ -1879,13 +1988,51 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func setSortOrder(scope: String, order: Double) throws 
     
     /**
+     * The person's answer about `unsent`: written again as new messages, which everyone in the conversation gets, or
+     * dropped for good.
+     */
+    func settleUnsent(scope: String, send: Bool) throws 
+    
+    /**
      * Signs this device out of the user identity. With `keep_conversations` false this is
      * `reset`. With true, the identity is replaced, this user's other devices are revoked
      * here, and the conversations this user owned stay on this device as device-local ones;
      * conversations others shared are removed. Either way the core closes; open a new one to
      * continue (with a new identity, ready to pair).
+     *
+     * On a device that is out of its version 2 account, true keeps the conversations and sends nothing: after
+     * it was removed (`CoreEvent::SelfRevoked`), or after `leave_account` once `leave_pending` is 0. The new core has a
+     * new device key and a new recovery phrase, which the app shows to be written down, and
+     * belongs to no account. Its device-local conversations can be read and written; while
+     * one still lists the old account, syncing or sharing it fails with `PermissionDenied`.
+     * Synced conversations stay as read-only archives (`Conversation.read_only`). A removed
+     * version 1 device gets `DeviceRevoked`, and a version 2 device still in its account
+     * `InvalidInput`. Refused, nothing changes and the core stays open.
      */
     func signOut(keepConversations: Bool) async throws 
+    
+    /**
+     * Moves this device to a new identity in no account, keeping its conversations; nothing is sent
+     * to anyone. For when `account_status` says `needs_reset`, or `pairing_unfinished` and pairing
+     * again keeps failing. Call it only when the person asks: nothing does it by itself. In any
+     * other state it fails with `InvalidInput` and changes nothing.
+     *
+     * Like `sign_out(true)`, it closes the core; open a new one to continue. That one has a new
+     * device key and a new recovery phrase, belongs to no account, and is ready to pair or to be
+     * upgraded. After `needs_reset`, conversations that synced stay as read-only archives
+     * (`Conversation.read_only`). After an unfinished pairing, this device's own stay writable,
+     * and those others shared with it become archives.
+     */
+    func startOver() async throws 
+    
+    /**
+     * Opens the history of the version 2 account whose recovery phrase this is, from a backup restored here or a database set aside
+     * (`recovery_available`), and does what `start_over` does: this device gets a new identity in no account and keeps the conversations, the synced ones
+     * read-only. That goes for a version 1 account it is in now as well: it leaves it, and what wasn't sent there stays unsent. It doesn't join the
+     * phrase's account, and no one hears of it. The phrase isn't kept. If this device has no history of that
+     * account, or is in one on version 2, it fails with `InvalidInput`, changes nothing, and the core stays open.
+     */
+    func startOverFromPhrase(phrase: String) async throws 
     
     func storageUsage() throws  -> StorageUsage
     
@@ -1922,12 +2069,19 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func syncStatus(scope: String) throws  -> SyncStatus
     
     /**
+     * The messages and edits of a resumed conversation that the account never got or refused, oldest first.
+     */
+    func unsent(scope: String) throws  -> [Unsent]
+    
+    /**
      * Moves this account to version 2. `root_entropy` is 32 bytes the app derives from the wallet
      * master key with HKDF, info `osaurus-sync/root/v2`; never from the version 1 user secret.
      * Its phrase becomes the recovery phrase: show it (`recovery_phrase`), then call
-     * `confirm_phrase_saved`. Fails, naming them, while `upgrade_blockers` lists devices.
+     * `confirm_phrase_saved`. `devices` are the ticked `upgrade_candidates`; the rest are cut
+     * off. Fails, naming them, while `upgrade_blockers` lists a ticked device, and with `Version2Off` unless
+     * `CoreConfig.allow_version_2` is on.
      */
-    func upgradeAccount(rootEntropy: Data) throws  -> IdentityRotation
+    func upgradeAccount(rootEntropy: Data, devices: [String]) throws  -> IdentityRotation
     
     /**
      * This user's devices that keep `upgrade_account` from running, because they haven't
@@ -1935,6 +2089,12 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
      * before suggesting they remove one.
      */
     func upgradeBlockers() throws  -> [UpgradeBlocker]
+    
+    /**
+     * The devices `upgrade_account` may list, Macs and PCs first. Let the user untick any; a
+     * device left out is cut off at the upgrade, so say so before they confirm.
+     */
+    func upgradeCandidates() throws  -> [UpgradeCandidate]
     
     func userKey() throws  -> String
     
@@ -2011,6 +2171,20 @@ public static func `open`(config: CoreConfig, keyStore: KeyStore)throws  -> Sync
 
     
     /**
+     * What the account log says: whether there is one, the main device, the members, where this
+     * device stands, a conflict and its lists, removals the list in effect hadn't seen, and that
+     * list. Read it when the app opens and on `CoreEvent::AccountStatusChanged` and
+     * `CoreEvent::AccountConflictChanged`. Use its `admin`, not `Device::role`, for the main device.
+     */
+open func accountStatus()throws  -> AccountStatus  {
+    return try  FfiConverterTypeAccountStatus_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_account_status(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
      * 1, or 2 once the account uses device grants. Picks the Remove Device dialog (2) or the
      * revoke-and-rotate one (1).
      */
@@ -2078,8 +2252,8 @@ open func apiVersion() -> UInt32  {
     
     /**
      * Admits a device of this user that is known but not yet in every scope (for example
-     * one recovered from the phrase). On a version 2 account, lets in a device waiting out the
-     * recovery delay (`pending_devices`), from an admin device. Returns the scopes it was added to.
+     * one recovered from the phrase). Returns the scopes it was added to. On a version 2 account it
+     * fails with `PermissionDenied`: a device is added there by pairing with the main device.
      */
 open func approveDevice(device: String)throws  -> [String]  {
     return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -2168,6 +2342,20 @@ open func changeRole(scope: String, principal: String, role: MemberRole)throws  
 }
     
     /**
+     * The devices that can stay when this one becomes the account's main device. Show all of them: whoever isn't
+     * ticked is out of the account. Tick `suggested` when the main device is only replaced; after a loss or a theft
+     * tick this device alone. A device that left, or that an earlier recovery left out, gets `DeviceRevoked`, and an account
+     * without a log `NoAccountLog`.
+     */
+open func checkpointOptions()throws  -> CheckpointOptions  {
+    return try  FfiConverterTypeCheckpointOptions_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_checkpoint_options(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
      * Stops networking, flushes and releases the data directory. Further calls fail with `Closed`.
      */
 open func close()async throws   {
@@ -2212,17 +2400,6 @@ open func confirmPhraseSaved()throws   {try rustCallWithError(FfiConverterTypeSy
 }
 }
     
-    /**
-     * The user confirmed on this device that a held-back root reset is theirs: it is published now.
-     */
-open func confirmRootReset(hash: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
-    uniffi_osaurus_sync_ffi_fn_method_synccore_confirm_root_reset(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(hash),$0
-    )
-}
-}
-    
 open func conversation(scope: String)throws  -> Conversation?  {
     return try  FfiConverterOptionTypeConversation.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_conversation(
@@ -2248,6 +2425,20 @@ open func conversationsFiltered(filter: ConversationFilter)throws  -> [Conversat
     uniffi_osaurus_sync_ffi_fn_method_synccore_conversations_filtered(
             self.uniffiCloneHandle(),
         FfiConverterTypeConversationFilter_lower(filter),$0
+    )
+})
+}
+    
+    /**
+     * The conversations another device brought after `make_main_device` that need the recovery phrase once more: a device that was left out
+     * then has been in there, or one that stayed isn't. This device takes the lost one out at once where it can, but only the phrase holds against
+     * someone who has it and signs with an earlier date. Empty on any device but the main one, and nearly always there too. Ask at the
+     * start and after a conversation came in.
+     */
+open func conversationsToFinish()throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_conversations_to_finish(
+            self.uniffiCloneHandle(),$0
     )
 })
 }
@@ -2312,9 +2503,24 @@ open func deleteLocalConversation(scope: String)throws   {try rustCallWithError(
 }
 }
     
+    /**
+     * Fails with `InvalidInput` where two conversations have a message with this id: use `delete_message_in`.
+     */
 open func deleteMessage(id: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_delete_message(
             self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),$0
+    )
+}
+}
+    
+    /**
+     * Deletes the message with this id in one conversation.
+     */
+open func deleteMessageIn(scope: String, id: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_delete_message_in(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(scope),
         FfiConverterString.lower(id),$0
     )
 }
@@ -2373,6 +2579,18 @@ open func diagnostics() -> Diagnostics  {
 }
     
     /**
+     * The user has seen the alert for the checkpoint `id` (`AccountCheckpoint::seen`), on this device only. Fails with `OptionsChanged` if there is
+     * a newer one: show that.
+     */
+open func dismissCheckpoint(id: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_dismiss_checkpoint(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),$0
+    )
+}
+}
+    
+    /**
      * Stops the databases waiting now from raising `RecoveryAvailable`, for when the user says
      * they have no phrase for them. Nothing is deleted: they keep waiting, and every phrase
      * entered later is still tried on them. One set aside later counts again.
@@ -2380,6 +2598,30 @@ open func diagnostics() -> Diagnostics  {
 open func dismissLockedDatabases()throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_dismiss_locked_databases(
             self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+    /**
+     * Takes a device off `MoveStatus.old_devices`: the person says it is no matter. Nothing is sent, and the
+     * account it was in isn't told.
+     */
+open func dismissOldDevice(device: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_dismiss_old_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(device),$0
+    )
+}
+}
+    
+    /**
+     * Takes the removal `id` off `AccountStatus::unseen_removals`, on this device only and for good. The device stays in the account; to remove
+     * it, call `remove_devices`. Fails with `InvalidInput` if it isn't listed, or if 1,024 were dismissed on this device.
+     */
+open func dismissUnseenRemoval(id: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_dismiss_unseen_removal(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),$0
     )
 }
 }
@@ -2437,6 +2679,20 @@ open func fetchAttachment(scope: String, hash: String)async throws  -> String  {
 }
     
     /**
+     * Does for each of `conversations_to_finish` what `make_main_device` did for the others, by the devices the account has now. A phrase
+     * that isn't this account's fails with `InvalidInput`, any device but the main one after a recovery with `PermissionDenied`. The phrase
+     * isn't kept. Returns the conversations left as they were, as `make_main_device` does.
+     */
+open func finishConversations(phrase: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_finish_conversations(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(phrase),$0
+    )
+})
+}
+    
+    /**
      * Imports a conversation from the app's own store, keeping its timestamps in the HLC.
      * Each call creates a new conversation; record the returned id to avoid importing twice.
      */
@@ -2472,8 +2728,29 @@ open func isOnline() -> Bool  {
 }
     
     /**
+     * Ends a conflict (`AccountStatus::in_conflict`) with the recovery phrase: the list `branch`, one of `branches`, is the account's
+     * from now on, with its own main device. Show who that is before: the list of a stolen device can be kept too. Every device
+     * that is on another list alone is out. `conflict` is the status's, as the person was shown it. When the lists have changed
+     * since, nothing is written and it fails with `OptionsChanged`: show them again. A phrase that isn't this account's fails with
+     * `InvalidInput`, a list without `can_keep` with `PermissionDenied`. The phrase isn't kept.
+     *
+     * Returns the conversations left as they were, as `make_main_device` does.
+     */
+open func keepList(phrase: String, conflict: String, branch: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_keep_list(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(phrase),
+        FfiConverterString.lower(conflict),
+        FfiConverterString.lower(branch),$0
+    )
+})
+}
+    
+    /**
      * This device leaving the account before it signs out: it revokes itself everywhere, so the user's other
-     * devices stop listing it. Then `sync_now`, wait while `leave_pending` is above 0 (a peer storing the
+     * devices stop listing it, and on version 2 it then leaves the account log too. The main device of a version
+     * 2 account with other devices fails with `MainDeviceCantLeave`, and nothing is written. Then `sync_now`, wait while `leave_pending` is above 0 (a peer storing the
      * revokes brings it down), and sign out; give up after a few seconds when no peer is reachable. Returns how
      * many conversations it left.
      */
@@ -2500,11 +2777,24 @@ open func leaveConversation(scope: String)throws   {try rustCallWithError(FfiCon
 }
     
     /**
-     * How many of `leave_account`'s revokes no peer has stored yet.
+     * How many of `leave_account`'s revokes no peer has stored yet, and on version 2 one more until another
+     * device of the account has this one's leave.
      */
 open func leavePending()throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_leave_pending(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The version 2 accounts this device left keeping its conversations, oldest first, with the devices
+     * that were in each then. It is a note for the person; nothing keeps it up to date.
+     */
+open func leftAccounts()throws  -> [LeftAccount]  {
+    return try  FfiConverterSequenceTypeLeftAccount.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_left_accounts(
             self.uniffiCloneHandle(),$0
     )
 })
@@ -2548,6 +2838,32 @@ open func lockedDatabases()throws  -> [LockedDatabase]  {
 })
 }
     
+    /**
+     * Makes this device the account's main one with the recovery phrase; `keep` are the ticked devices of the options with
+     * the id `options`. When something changed since they were shown, nothing is written and it fails with
+     * `OptionsChanged`: show them again. A phrase that isn't this account's fails with `InvalidInput`. The phrase isn't kept.
+     *
+     * `people_out` are those the person said go, each one of a conversation's `can_go`. Whom they let in themselves goes with them.
+     * One this account can't take out, like the conversation's owner, fails with `PermissionDenied`, and nothing is written then.
+     *
+     * `rejoin` are the conversations the person goes back into, each with `can_rejoin`. The same if someone would still be in one.
+     *
+     * Returns the conversations left as they were, dropped devices and all: someone else would have lost their place there, or it failed
+     * and is tried again later. Expect none. Also those where someone of `people_out` is still in, since this account can't remove them any more.
+     */
+open func makeMainDevice(phrase: String, options: String, keep: [String], peopleOut: [PersonOut], rejoin: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_make_main_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(phrase),
+        FfiConverterString.lower(options),
+        FfiConverterSequenceString.lower(keep),
+        FfiConverterSequenceTypePersonOut.lower(peopleOut),
+        FfiConverterSequenceString.lower(rejoin),$0
+    )
+})
+}
+    
 open func markRead(scope: String, hlc: UInt64)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_mark_read(
             self.uniffiCloneHandle(),
@@ -2578,6 +2894,70 @@ open func messages(scope: String, before: PageCursor?, limit: UInt32)throws  -> 
         FfiConverterUInt32.lower(limit),$0
     )
 })
+}
+    
+    /**
+     * Moves a conversation kept from an account this device left (`Conversation.from_left_account`) into
+     * the version 2 account it is in now, as a new conversation this person wrote: what others wrote is
+     * there under a label (`Message.carried`). The old copy is deleted in the same step. `Blocked`
+     * says what the person has to decide or wait for, and leaves the old copy as it was.
+     *
+     * The main device starts the conversation for one that synced; another device asks it where that one goes, and
+     * adds what it holds. It can take long for a big conversation, and other calls
+     * wait for it: don't call it on the main thread.
+     */
+open func moveChat(scope: String, options: MoveOptions)throws  -> MoveOutcome  {
+    return try  FfiConverterTypeMoveOutcome_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_move_chat(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(scope),
+        FfiConverterTypeMoveOptions_lower(options),$0
+    )
+})
+}
+    
+    /**
+     * The conversations kept from accounts this device left that are still to move, each with what it waits for,
+     * and the person's devices that may still be there. Ask again on `CoreEvent::MoveStatusChanged`.
+     */
+open func moveStatus()throws  -> MoveStatus  {
+    return try  FfiConverterTypeMoveStatus_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_move_status(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Moves this device out of its version 2 account to a new identity in none, keeping its
+     * conversations, whatever state it is in: in the account or removed from it, the main device
+     * too, in a conflict, or with an account log that is damaged. Call it only when the person asks.
+     *
+     * The account is told nothing and goes on listing the device under its old key, unless
+     * `leave_account` was called before: that leave is still delivered. The main device of an account
+     * with other devices, or one whose log can't say whether it is, fails with `MainDeviceCantLeave`
+     * and changes nothing unless `without_main`: ask the person first, since the others then have no
+     * main device.
+     *
+     * Like `sign_out(true)`, it closes the core; open a new one to continue. Conversations that
+     * synced stay as read-only archives (`Conversation.read_only`), and `left_accounts` says which
+     * devices were in the account.
+     */
+open func moveToNewAccount(withoutMain: Bool)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_osaurus_sync_ffi_fn_method_synccore_move_to_new_account(
+                    self.uniffiCloneHandle(),
+                    FfiConverterBool.lower(withoutMain)
+                )
+            },
+            pollFunc: ffi_osaurus_sync_ffi_rust_future_poll_void,
+            completeFunc: ffi_osaurus_sync_ffi_rust_future_complete_void,
+            freeFunc: ffi_osaurus_sync_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeSyncError_lift
+        )
 }
     
     /**
@@ -2635,13 +3015,13 @@ open func pairWithHost(device: String, code: String)async throws   {
 }
     
     /**
-     * On the new device: joins using a scanned payload (`osaurus-pair:3:` joins a version 2
+     * On the new device: joins using a scanned payload (`osaurus-pair:4:` joins a version 2
      * account), or `osaurus-pair:2:<device>:<code>` built from a typed code. The new device
      * gets `CoreEvent::PairingConfirmation` (on version 1, the host too); completion arrives as
      * `CoreEvent::Paired` or `PairingFailed`. A payload from a host older than 0.1.0-beta.6
      * (`osaurus-pair:1:`) fails with `invalidInput`: that host can't show the number, so the
-     * other device has to be updated first. So does an `osaurus-pair:3:` payload on a device
-     * already on version 2.
+     * other device has to be updated first. So does an `osaurus-pair:4:` payload on a device
+     * already on version 2; with `CoreConfig.allow_version_2` off it fails with `Version2Off`.
      */
 open func pairWithOffer(payload: String)async throws   {
     return
@@ -2679,17 +3059,6 @@ open func pairingOffer(ttlMs: UInt64)throws  -> PairingOffer  {
 }
     
     /**
-     * Devices of this account waiting out the recovery delay here.
-     */
-open func pendingDevices()throws  -> [PendingDevice]  {
-    return try  FfiConverterSequenceTypePendingDevice.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
-    uniffi_osaurus_sync_ffi_fn_method_synccore_pending_devices(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-    /**
      * Writes no peer has stored yet, across every scope. An entry leaves the outbox once any one
      * peer stores it, so this reaches zero once a connected device has everything; a device that
      * is never online doesn't hold it up. For an app going to the background: sent yet, or not.
@@ -2697,17 +3066,6 @@ open func pendingDevices()throws  -> [PendingDevice]  {
 open func pendingOutboxTotal()throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_pending_outbox_total(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-    /**
-     * Root resets waiting devices presented, held back here.
-     */
-open func pendingRootResets()throws  -> [PendingRootReset]  {
-    return try  FfiConverterSequenceTypePendingRootReset.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
-    uniffi_osaurus_sync_ffi_fn_method_synccore_pending_root_resets(
             self.uniffiCloneHandle(),$0
     )
 })
@@ -2819,28 +3177,14 @@ open func readAttachment(scope: String, hash: String)async throws  -> Data  {
 }
     
     /**
-     * Joins the version 2 account whose recovery phrase this is, as a new device. The app knows
-     * the account is on version 2 when the phrase is the one its wallet derives (the root). The
-     * account's other devices hold this one back for 72 hours (`DevicePending` there) unless an
-     * admin device approves it; with no other device it is in at once. This device keeps neither
-     * the phrase nor any key derived from it.
-     */
-open func recoverAccount(phrase: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
-    uniffi_osaurus_sync_ffi_fn_method_synccore_recover_account(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(phrase),$0
-    )
-}
-}
-    
-    /**
      * Replaces this device's user identity with the one derived from the phrase. Existing
      * local conversations are kept and shared with the recovered identity, and history sealed
      * to that identity's recovery key (including a restored database's) becomes readable.
      *
-     * For an account on version 2 that this device knows (its database, restored or not), this
-     * joins it as `recover_account` does. A device that knows nothing of the account can't tell
-     * the two apart: use `recover_account` there.
+     * The phrase of an account on version 2 brings no device into it: that takes one of the account's devices. If this device has that
+     * account's history, from a backup or in a database set aside, this fails with `StartOverFromPhrase`: call `start_over_from_phrase` with
+     * the same phrase. A device that knows nothing of the account can't tell its phrase from a version 1 one, so an app that can
+     * tell that the phrase is its wallet's root has the person pair instead.
      */
 open func recoverFromPhrase(phrase: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_recover_from_phrase(
@@ -2907,21 +3251,26 @@ open func remove(scope: String, principal: String)throws   {try rustCallWithErro
 }
     
     /**
-     * Removes `devices` from this version 2 account in one action, from an admin device: each
+     * Removes `devices` from this version 2 account in one action, from the account's main device: each
      * is revoked in every synced conversation and the conversations' keys rotate once. The
      * recovery phrase, the account and the wallet link don't change. A device a removed admin
-     * added and that isn't listed stays, re-granted by this device. Each removed device wipes
-     * itself when it next connects; `Device::wipe` shows when one confirmed it. Fails with
-     * `InvalidInput` on version 1 (use `revoke_and_rotate`), for this device, for a device not
-     * of this account, and when this device was added through a listed device (remove that
-     * one from another admin device).
+     * added and that isn't listed stays, re-granted by this device. A removed device stops
+     * syncing when it hears of it; what it already holds stays on it. Fails with
+     * `InvalidInput` on version 1 (use `revoke_and_rotate`), for this device and for a device not
+     * of this account; with `PermissionDenied` when this isn't the main device; and with
+     * `NoAccountLog` or `Corrupt` when this device can't read the account's device list. It then
+     * changes nothing.
+     *
+     * Returns the conversations where this device has no say any more, because a removed one took it from it: the removed ones are out of the
+     * account and still in there. Expect none. If there are some, name them, and offer `make_main_device` on this device: that puts them right.
      */
-open func removeDevices(devices: [String])throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+open func removeDevices(devices: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_remove_devices(
             self.uniffiCloneHandle(),
         FfiConverterSequenceString.lower(devices),$0
     )
-}
+})
 }
     
 open func removeReaction(id: String, reaction: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -2957,7 +3306,8 @@ open func requestHistory(scope: String, beforeHlc: UInt64, days: UInt32)throws  
     
     /**
      * Signs this device out: stops networking, deletes the data directory and this core's key
-     * store entries. Conversations stay on other devices and with other members; to stop
+     * store entries, archives kept from an account this device left included. Conversations
+     * stay on other devices and with other members; to stop
      * this device being admitted again, revoke it from another device. Further calls fail
      * with `Closed`; open a new core to start over.
      */
@@ -3019,6 +3369,19 @@ open func resume()async throws   {
 }
     
     /**
+     * Syncs a kept conversation again under its id, for one that is live in this same account (`MoveState::CanResume`).
+     * Only when the person says so. Until the account gives this device its keys it can only be read. What this device
+     * wrote there and no other device got is sent to no one: see `unsent`.
+     */
+open func resumeChat(scope: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_resume_chat(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(scope),$0
+    )
+}
+}
+    
+    /**
      * Revokes `devices` (a stolen one, say) and replaces the user identity, so the old secret
      * they hold no longer admits anyone. This user's other devices take on the new identity
      * when they next connect to one that has it. The recovery phrase changes too. Version 1
@@ -3034,7 +3397,7 @@ open func revokeAndRotate(devices: [String])throws  -> IdentityRotation  {
 }
     
     /**
-     * Revokes a lost or wiped device. A revoked device keeps the user secret, so for a stolen
+     * Revokes a lost or reset device. A revoked device keeps the user secret, so for a stolen
      * device use `revoke_and_rotate`. Best effort: a scope where this device may not revoke it (it
      * acts there only for another user, and this device isn't an Owner) is skipped with a warning,
      * and the device is still recorded as removed here and never dialed. On version 2 it is
@@ -3049,21 +3412,8 @@ open func revokeDevice(device: String)throws   {try rustCallWithError(FfiConvert
 }
     
     /**
-     * Revokes `devices` with the account root, from the phrase, on every device of the account:
-     * no admin can refuse it. This device must be in the account and not among them.
-     */
-open func rootReset(phrase: String, devices: [String])throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
-    uniffi_osaurus_sync_ffi_fn_method_synccore_root_reset(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(phrase),
-        FfiConverterSequenceString.lower(devices),$0
-    )
-}
-}
-    
-    /**
-     * Changes the recovery phrase of a version 2 account, from an admin device. Show the new one
-     * (`recovery_phrase`), then call `confirm_phrase_saved`. The old phrase stops working.
+     * Not available yet: always fails, with `PermissionDenied` on version 2 and `InvalidInput` on
+     * version 1, and changes nothing. Don't offer it.
      */
 open func rotateRoot(oldPhrase: String)throws  -> IdentityRotation  {
     return try  FfiConverterTypeIdentityRotation_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -3281,11 +3631,33 @@ open func setSortOrder(scope: String, order: Double)throws   {try rustCallWithEr
 }
     
     /**
+     * The person's answer about `unsent`: written again as new messages, which everyone in the conversation gets, or
+     * dropped for good.
+     */
+open func settleUnsent(scope: String, send: Bool)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_settle_unsent(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(scope),
+        FfiConverterBool.lower(send),$0
+    )
+}
+}
+    
+    /**
      * Signs this device out of the user identity. With `keep_conversations` false this is
      * `reset`. With true, the identity is replaced, this user's other devices are revoked
      * here, and the conversations this user owned stay on this device as device-local ones;
      * conversations others shared are removed. Either way the core closes; open a new one to
      * continue (with a new identity, ready to pair).
+     *
+     * On a device that is out of its version 2 account, true keeps the conversations and sends nothing: after
+     * it was removed (`CoreEvent::SelfRevoked`), or after `leave_account` once `leave_pending` is 0. The new core has a
+     * new device key and a new recovery phrase, which the app shows to be written down, and
+     * belongs to no account. Its device-local conversations can be read and written; while
+     * one still lists the old account, syncing or sharing it fails with `PermissionDenied`.
+     * Synced conversations stay as read-only archives (`Conversation.read_only`). A removed
+     * version 1 device gets `DeviceRevoked`, and a version 2 device still in its account
+     * `InvalidInput`. Refused, nothing changes and the core stays open.
      */
 open func signOut(keepConversations: Bool)async throws   {
     return
@@ -3294,6 +3666,59 @@ open func signOut(keepConversations: Bool)async throws   {
                 uniffi_osaurus_sync_ffi_fn_method_synccore_sign_out(
                     self.uniffiCloneHandle(),
                     FfiConverterBool.lower(keepConversations)
+                )
+            },
+            pollFunc: ffi_osaurus_sync_ffi_rust_future_poll_void,
+            completeFunc: ffi_osaurus_sync_ffi_rust_future_complete_void,
+            freeFunc: ffi_osaurus_sync_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeSyncError_lift
+        )
+}
+    
+    /**
+     * Moves this device to a new identity in no account, keeping its conversations; nothing is sent
+     * to anyone. For when `account_status` says `needs_reset`, or `pairing_unfinished` and pairing
+     * again keeps failing. Call it only when the person asks: nothing does it by itself. In any
+     * other state it fails with `InvalidInput` and changes nothing.
+     *
+     * Like `sign_out(true)`, it closes the core; open a new one to continue. That one has a new
+     * device key and a new recovery phrase, belongs to no account, and is ready to pair or to be
+     * upgraded. After `needs_reset`, conversations that synced stay as read-only archives
+     * (`Conversation.read_only`). After an unfinished pairing, this device's own stay writable,
+     * and those others shared with it become archives.
+     */
+open func startOver()async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_osaurus_sync_ffi_fn_method_synccore_start_over(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_osaurus_sync_ffi_rust_future_poll_void,
+            completeFunc: ffi_osaurus_sync_ffi_rust_future_complete_void,
+            freeFunc: ffi_osaurus_sync_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeSyncError_lift
+        )
+}
+    
+    /**
+     * Opens the history of the version 2 account whose recovery phrase this is, from a backup restored here or a database set aside
+     * (`recovery_available`), and does what `start_over` does: this device gets a new identity in no account and keeps the conversations, the synced ones
+     * read-only. That goes for a version 1 account it is in now as well: it leaves it, and what wasn't sent there stays unsent. It doesn't join the
+     * phrase's account, and no one hears of it. The phrase isn't kept. If this device has no history of that
+     * account, or is in one on version 2, it fails with `InvalidInput`, changes nothing, and the core stays open.
+     */
+open func startOverFromPhrase(phrase: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_osaurus_sync_ffi_fn_method_synccore_start_over_from_phrase(
+                    self.uniffiCloneHandle(),
+                    FfiConverterString.lower(phrase)
                 )
             },
             pollFunc: ffi_osaurus_sync_ffi_rust_future_poll_void,
@@ -3393,16 +3818,31 @@ open func syncStatus(scope: String)throws  -> SyncStatus  {
 }
     
     /**
+     * The messages and edits of a resumed conversation that the account never got or refused, oldest first.
+     */
+open func unsent(scope: String)throws  -> [Unsent]  {
+    return try  FfiConverterSequenceTypeUnsent.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_unsent(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(scope),$0
+    )
+})
+}
+    
+    /**
      * Moves this account to version 2. `root_entropy` is 32 bytes the app derives from the wallet
      * master key with HKDF, info `osaurus-sync/root/v2`; never from the version 1 user secret.
      * Its phrase becomes the recovery phrase: show it (`recovery_phrase`), then call
-     * `confirm_phrase_saved`. Fails, naming them, while `upgrade_blockers` lists devices.
+     * `confirm_phrase_saved`. `devices` are the ticked `upgrade_candidates`; the rest are cut
+     * off. Fails, naming them, while `upgrade_blockers` lists a ticked device, and with `Version2Off` unless
+     * `CoreConfig.allow_version_2` is on.
      */
-open func upgradeAccount(rootEntropy: Data)throws  -> IdentityRotation  {
+open func upgradeAccount(rootEntropy: Data, devices: [String])throws  -> IdentityRotation  {
     return try  FfiConverterTypeIdentityRotation_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_upgrade_account(
             self.uniffiCloneHandle(),
-        FfiConverterData.lower(rootEntropy),$0
+        FfiConverterData.lower(rootEntropy),
+        FfiConverterSequenceString.lower(devices),$0
     )
 })
 }
@@ -3415,6 +3855,18 @@ open func upgradeAccount(rootEntropy: Data)throws  -> IdentityRotation  {
 open func upgradeBlockers()throws  -> [UpgradeBlocker]  {
     return try  FfiConverterSequenceTypeUpgradeBlocker.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_upgrade_blockers(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The devices `upgrade_account` may list, Macs and PCs first. Let the user untick any; a
+     * device left out is cut off at the upgrade, so say so before they confirm.
+     */
+open func upgradeCandidates()throws  -> [UpgradeCandidate]  {
+    return try  FfiConverterSequenceTypeUpgradeCandidate.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_upgrade_candidates(
             self.uniffiCloneHandle(),$0
     )
 })
@@ -3488,6 +3940,555 @@ public func FfiConverterTypeSyncCore_lower(_ value: SyncCore) -> UInt64 {
 }
 
 
+
+
+public struct AccountBehind: Equatable, Hashable {
+    public var sinceMs: UInt64
+    /**
+     * No device has brought what is missing for seven days. Offer `move_to_new_account`, which keeps the conversations. No event says that
+     * the seven days are over.
+     */
+    public var nowhere: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sinceMs: UInt64, 
+        /**
+         * No device has brought what is missing for seven days. Offer `move_to_new_account`, which keeps the conversations. No event says that
+         * the seven days are over.
+         */nowhere: Bool) {
+        self.sinceMs = sinceMs
+        self.nowhere = nowhere
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountBehind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountBehind: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountBehind {
+        return
+            try AccountBehind(
+                sinceMs: FfiConverterUInt64.read(from: &buf), 
+                nowhere: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountBehind, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.sinceMs, into: &buf)
+        FfiConverterBool.write(value.nowhere, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountBehind_lift(_ buf: RustBuffer) throws -> AccountBehind {
+    return try FfiConverterTypeAccountBehind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountBehind_lower(_ value: AccountBehind) -> RustBuffer {
+    return FfiConverterTypeAccountBehind.lower(value)
+}
+
+
+/**
+ * One of the lists of an account in conflict.
+ */
+public struct AccountBranch: Equatable, Hashable {
+    public var id: String
+    public var root: String
+    /**
+     * The device that wrote it.
+     */
+    public var writer: String?
+    /**
+     * `None`, as `devices` is, if there are too many lists to work out.
+     */
+    public var admin: String?
+    public var devices: [String]?
+    /**
+     * Whether this device can end the conflict with this list (`keep_list`): it is in the list, and the conflict can end.
+     */
+    public var canKeep: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, root: String, 
+        /**
+         * The device that wrote it.
+         */writer: String?, 
+        /**
+         * `None`, as `devices` is, if there are too many lists to work out.
+         */admin: String?, devices: [String]?, 
+        /**
+         * Whether this device can end the conflict with this list (`keep_list`): it is in the list, and the conflict can end.
+         */canKeep: Bool) {
+        self.id = id
+        self.root = root
+        self.writer = writer
+        self.admin = admin
+        self.devices = devices
+        self.canKeep = canKeep
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountBranch: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountBranch: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountBranch {
+        return
+            try AccountBranch(
+                id: FfiConverterString.read(from: &buf), 
+                root: FfiConverterString.read(from: &buf), 
+                writer: FfiConverterOptionString.read(from: &buf), 
+                admin: FfiConverterOptionString.read(from: &buf), 
+                devices: FfiConverterOptionSequenceString.read(from: &buf), 
+                canKeep: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountBranch, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.root, into: &buf)
+        FfiConverterOptionString.write(value.writer, into: &buf)
+        FfiConverterOptionString.write(value.admin, into: &buf)
+        FfiConverterOptionSequenceString.write(value.devices, into: &buf)
+        FfiConverterBool.write(value.canKeep, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountBranch_lift(_ buf: RustBuffer) throws -> AccountBranch {
+    return try FfiConverterTypeAccountBranch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountBranch_lower(_ value: AccountBranch) -> RustBuffer {
+    return FfiConverterTypeAccountBranch.lower(value)
+}
+
+
+/**
+ * The list in effect.
+ */
+public struct AccountCheckpoint: Equatable, Hashable {
+    public var id: String
+    /**
+     * The account's first list. Any other was written with the recovery phrase.
+     */
+    public var first: Bool
+    /**
+     * While false, alert the user on every start: someone made `writer` the main device, with the recovery phrase. It is true for the first list,
+     * for one this device wrote or joined under, and after `dismiss_checkpoint`.
+     */
+    public var seen: Bool
+    public var root: String
+    /**
+     * The device that wrote it.
+     */
+    public var writer: String?
+    /**
+     * When this device first saw it.
+     */
+    public var firstSeenMs: UInt64
+    /**
+     * Devices active until it, that it leaves out.
+     */
+    public var dropped: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, 
+        /**
+         * The account's first list. Any other was written with the recovery phrase.
+         */first: Bool, 
+        /**
+         * While false, alert the user on every start: someone made `writer` the main device, with the recovery phrase. It is true for the first list,
+         * for one this device wrote or joined under, and after `dismiss_checkpoint`.
+         */seen: Bool, root: String, 
+        /**
+         * The device that wrote it.
+         */writer: String?, 
+        /**
+         * When this device first saw it.
+         */firstSeenMs: UInt64, 
+        /**
+         * Devices active until it, that it leaves out.
+         */dropped: [String]) {
+        self.id = id
+        self.first = first
+        self.seen = seen
+        self.root = root
+        self.writer = writer
+        self.firstSeenMs = firstSeenMs
+        self.dropped = dropped
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountCheckpoint: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountCheckpoint: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountCheckpoint {
+        return
+            try AccountCheckpoint(
+                id: FfiConverterString.read(from: &buf), 
+                first: FfiConverterBool.read(from: &buf), 
+                seen: FfiConverterBool.read(from: &buf), 
+                root: FfiConverterString.read(from: &buf), 
+                writer: FfiConverterOptionString.read(from: &buf), 
+                firstSeenMs: FfiConverterUInt64.read(from: &buf), 
+                dropped: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountCheckpoint, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterBool.write(value.first, into: &buf)
+        FfiConverterBool.write(value.seen, into: &buf)
+        FfiConverterString.write(value.root, into: &buf)
+        FfiConverterOptionString.write(value.writer, into: &buf)
+        FfiConverterUInt64.write(value.firstSeenMs, into: &buf)
+        FfiConverterSequenceString.write(value.dropped, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountCheckpoint_lift(_ buf: RustBuffer) throws -> AccountCheckpoint {
+    return try FfiConverterTypeAccountCheckpoint.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountCheckpoint_lower(_ value: AccountCheckpoint) -> RustBuffer {
+    return FfiConverterTypeAccountCheckpoint.lower(value)
+}
+
+
+public struct AccountMember: Equatable, Hashable {
+    public var device: String
+    /**
+     * `None` until the device's label arrives; `devices` may know it.
+     */
+    public var name: String?
+    public var platform: String?
+    public var standing: AccountStanding
+    /**
+     * The account's main device.
+     */
+    public var isAdmin: Bool
+    public var isSelf: Bool
+    /**
+     * The device that added it. `None` if only a list by the recovery phrase did.
+     */
+    public var addedBy: String?
+    /**
+     * When this device first saw that.
+     */
+    public var addedMs: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: String, 
+        /**
+         * `None` until the device's label arrives; `devices` may know it.
+         */name: String?, platform: String?, standing: AccountStanding, 
+        /**
+         * The account's main device.
+         */isAdmin: Bool, isSelf: Bool, 
+        /**
+         * The device that added it. `None` if only a list by the recovery phrase did.
+         */addedBy: String?, 
+        /**
+         * When this device first saw that.
+         */addedMs: UInt64?) {
+        self.device = device
+        self.name = name
+        self.platform = platform
+        self.standing = standing
+        self.isAdmin = isAdmin
+        self.isSelf = isSelf
+        self.addedBy = addedBy
+        self.addedMs = addedMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountMember: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountMember: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountMember {
+        return
+            try AccountMember(
+                device: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                platform: FfiConverterOptionString.read(from: &buf), 
+                standing: FfiConverterTypeAccountStanding.read(from: &buf), 
+                isAdmin: FfiConverterBool.read(from: &buf), 
+                isSelf: FfiConverterBool.read(from: &buf), 
+                addedBy: FfiConverterOptionString.read(from: &buf), 
+                addedMs: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountMember, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.platform, into: &buf)
+        FfiConverterTypeAccountStanding.write(value.standing, into: &buf)
+        FfiConverterBool.write(value.isAdmin, into: &buf)
+        FfiConverterBool.write(value.isSelf, into: &buf)
+        FfiConverterOptionString.write(value.addedBy, into: &buf)
+        FfiConverterOptionUInt64.write(value.addedMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountMember_lift(_ buf: RustBuffer) throws -> AccountMember {
+    return try FfiConverterTypeAccountMember.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountMember_lower(_ value: AccountMember) -> RustBuffer {
+    return FfiConverterTypeAccountMember.lower(value)
+}
+
+
+/**
+ * What the account log says about the account and this device (`account_status`).
+ */
+public struct AccountStatus: Equatable, Hashable {
+    public var log: LogAvailability
+    /**
+     * A version 2 account with no account log, from an earlier beta or joined by the recovery
+     * phrase alone. Nothing syncs, every conversation stays readable, and `start_over` is the way
+     * on, once the person asks for it.
+     */
+    public var needsReset: Bool
+    /**
+     * A pairing on this new device didn't finish. Pairing with the same device again usually
+     * finishes it; if it keeps failing, `start_over`.
+     */
+    public var pairingUnfinished: Bool
+    /**
+     * This device's.
+     */
+    public var standing: AccountStanding
+    /**
+     * The main device. `None` in conflict and without a log.
+     */
+    public var admin: String?
+    /**
+     * Every device of the list in effect and since, removed and left ones included. In conflict,
+     * those on every list.
+     */
+    public var members: [AccountMember]
+    public var inConflict: Bool
+    /**
+     * Empty unless in conflict.
+     */
+    public var branches: [AccountBranch]
+    /**
+     * Whether keeping one of the lists ends the conflict, on some device in it. If not, only a new account is left.
+     */
+    public var conflictCanEnd: Bool
+    /**
+     * Which lists these are, for `keep_list`. `None` unless in conflict.
+     */
+    public var conflict: String?
+    public var unseenRemovals: [UnseenRemoval]
+    public var unseenAdmissions: [UnseenAdmission]
+    /**
+     * Empty on any device but the main one.
+     */
+    public var unlisted: [UnlistedDevice]
+    /**
+     * `None` in conflict and without a log.
+     */
+    public var checkpoint: AccountCheckpoint?
+    /**
+     * This device goes on from older data, as after a backup was restored. It syncs, and every call that changes the account's
+     * devices fails with `DeviceBehind` until another device has brought what is missing. `None` otherwise.
+     */
+    public var behind: AccountBehind?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(log: LogAvailability, 
+        /**
+         * A version 2 account with no account log, from an earlier beta or joined by the recovery
+         * phrase alone. Nothing syncs, every conversation stays readable, and `start_over` is the way
+         * on, once the person asks for it.
+         */needsReset: Bool, 
+        /**
+         * A pairing on this new device didn't finish. Pairing with the same device again usually
+         * finishes it; if it keeps failing, `start_over`.
+         */pairingUnfinished: Bool, 
+        /**
+         * This device's.
+         */standing: AccountStanding, 
+        /**
+         * The main device. `None` in conflict and without a log.
+         */admin: String?, 
+        /**
+         * Every device of the list in effect and since, removed and left ones included. In conflict,
+         * those on every list.
+         */members: [AccountMember], inConflict: Bool, 
+        /**
+         * Empty unless in conflict.
+         */branches: [AccountBranch], 
+        /**
+         * Whether keeping one of the lists ends the conflict, on some device in it. If not, only a new account is left.
+         */conflictCanEnd: Bool, 
+        /**
+         * Which lists these are, for `keep_list`. `None` unless in conflict.
+         */conflict: String?, unseenRemovals: [UnseenRemoval], unseenAdmissions: [UnseenAdmission], 
+        /**
+         * Empty on any device but the main one.
+         */unlisted: [UnlistedDevice], 
+        /**
+         * `None` in conflict and without a log.
+         */checkpoint: AccountCheckpoint?, 
+        /**
+         * This device goes on from older data, as after a backup was restored. It syncs, and every call that changes the account's
+         * devices fails with `DeviceBehind` until another device has brought what is missing. `None` otherwise.
+         */behind: AccountBehind?) {
+        self.log = log
+        self.needsReset = needsReset
+        self.pairingUnfinished = pairingUnfinished
+        self.standing = standing
+        self.admin = admin
+        self.members = members
+        self.inConflict = inConflict
+        self.branches = branches
+        self.conflictCanEnd = conflictCanEnd
+        self.conflict = conflict
+        self.unseenRemovals = unseenRemovals
+        self.unseenAdmissions = unseenAdmissions
+        self.unlisted = unlisted
+        self.checkpoint = checkpoint
+        self.behind = behind
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountStatus: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountStatus {
+        return
+            try AccountStatus(
+                log: FfiConverterTypeLogAvailability.read(from: &buf), 
+                needsReset: FfiConverterBool.read(from: &buf), 
+                pairingUnfinished: FfiConverterBool.read(from: &buf), 
+                standing: FfiConverterTypeAccountStanding.read(from: &buf), 
+                admin: FfiConverterOptionString.read(from: &buf), 
+                members: FfiConverterSequenceTypeAccountMember.read(from: &buf), 
+                inConflict: FfiConverterBool.read(from: &buf), 
+                branches: FfiConverterSequenceTypeAccountBranch.read(from: &buf), 
+                conflictCanEnd: FfiConverterBool.read(from: &buf), 
+                conflict: FfiConverterOptionString.read(from: &buf), 
+                unseenRemovals: FfiConverterSequenceTypeUnseenRemoval.read(from: &buf), 
+                unseenAdmissions: FfiConverterSequenceTypeUnseenAdmission.read(from: &buf), 
+                unlisted: FfiConverterSequenceTypeUnlistedDevice.read(from: &buf), 
+                checkpoint: FfiConverterOptionTypeAccountCheckpoint.read(from: &buf), 
+                behind: FfiConverterOptionTypeAccountBehind.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountStatus, into buf: inout [UInt8]) {
+        FfiConverterTypeLogAvailability.write(value.log, into: &buf)
+        FfiConverterBool.write(value.needsReset, into: &buf)
+        FfiConverterBool.write(value.pairingUnfinished, into: &buf)
+        FfiConverterTypeAccountStanding.write(value.standing, into: &buf)
+        FfiConverterOptionString.write(value.admin, into: &buf)
+        FfiConverterSequenceTypeAccountMember.write(value.members, into: &buf)
+        FfiConverterBool.write(value.inConflict, into: &buf)
+        FfiConverterSequenceTypeAccountBranch.write(value.branches, into: &buf)
+        FfiConverterBool.write(value.conflictCanEnd, into: &buf)
+        FfiConverterOptionString.write(value.conflict, into: &buf)
+        FfiConverterSequenceTypeUnseenRemoval.write(value.unseenRemovals, into: &buf)
+        FfiConverterSequenceTypeUnseenAdmission.write(value.unseenAdmissions, into: &buf)
+        FfiConverterSequenceTypeUnlistedDevice.write(value.unlisted, into: &buf)
+        FfiConverterOptionTypeAccountCheckpoint.write(value.checkpoint, into: &buf)
+        FfiConverterOptionTypeAccountBehind.write(value.behind, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountStatus_lift(_ buf: RustBuffer) throws -> AccountStatus {
+    return try FfiConverterTypeAccountStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountStatus_lower(_ value: AccountStatus) -> RustBuffer {
+    return FfiConverterTypeAccountStatus.lower(value)
+}
 
 
 /**
@@ -4043,6 +5044,588 @@ public func FfiConverterTypeBlob_lower(_ value: Blob) -> RustBuffer {
 }
 
 
+/**
+ * What a moved message says of where it comes from: its author's word, never verified, so show it as a label.
+ * Empty on another person's message.
+ */
+public struct Carried: Equatable, Hashable {
+    /**
+     * Who wrote it, unless the message's author did.
+     */
+    public var by: CarriedBy?
+    /**
+     * The device that edited it last in the old account, if that wasn't the one that moved it.
+     */
+    public var editedOn: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Who wrote it, unless the message's author did.
+         */by: CarriedBy?, 
+        /**
+         * The device that edited it last in the old account, if that wasn't the one that moved it.
+         */editedOn: String?) {
+        self.by = by
+        self.editedOn = editedOn
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Carried: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCarried: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Carried {
+        return
+            try Carried(
+                by: FfiConverterOptionTypeCarriedBy.read(from: &buf), 
+                editedOn: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Carried, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeCarriedBy.write(value.by, into: &buf)
+        FfiConverterOptionString.write(value.editedOn, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCarried_lift(_ buf: RustBuffer) throws -> Carried {
+    return try FfiConverterTypeCarried.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCarried_lower(_ value: Carried) -> RustBuffer {
+    return FfiConverterTypeCarried.lower(value)
+}
+
+
+public struct CarriedBy: Equatable, Hashable {
+    /**
+     * Empty if no name is known.
+     */
+    public var name: String
+    public var isAgent: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Empty if no name is known.
+         */name: String, isAgent: Bool) {
+        self.name = name
+        self.isAgent = isAgent
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CarriedBy: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCarriedBy: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CarriedBy {
+        return
+            try CarriedBy(
+                name: FfiConverterString.read(from: &buf), 
+                isAgent: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CarriedBy, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.isAgent, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCarriedBy_lift(_ buf: RustBuffer) throws -> CarriedBy {
+    return try FfiConverterTypeCarriedBy.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCarriedBy_lower(_ value: CarriedBy) -> RustBuffer {
+    return FfiConverterTypeCarriedBy.lower(value)
+}
+
+
+public struct ChatToMove: Equatable, Hashable {
+    public var scope: String
+    public var title: String
+    public var state: MoveState
+    /**
+     * Who else is in the conversation it goes to and will read it, as `Message.author`. Show them before the
+     * person moves it, and pass them as `MoveOptions.shown_to`.
+     */
+    public var readers: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(scope: String, title: String, state: MoveState, 
+        /**
+         * Who else is in the conversation it goes to and will read it, as `Message.author`. Show them before the
+         * person moves it, and pass them as `MoveOptions.shown_to`.
+         */readers: [String]) {
+        self.scope = scope
+        self.title = title
+        self.state = state
+        self.readers = readers
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatToMove: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatToMove: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatToMove {
+        return
+            try ChatToMove(
+                scope: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                state: FfiConverterTypeMoveState.read(from: &buf), 
+                readers: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatToMove, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.scope, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterTypeMoveState.write(value.state, into: &buf)
+        FfiConverterSequenceString.write(value.readers, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatToMove_lift(_ buf: RustBuffer) throws -> ChatToMove {
+    return try FfiConverterTypeChatToMove.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatToMove_lower(_ value: ChatToMove) -> RustBuffer {
+    return FfiConverterTypeChatToMove.lower(value)
+}
+
+
+/**
+ * Something a device of the account did that still stands.
+ */
+public struct CheckpointChange: Equatable, Hashable {
+    public var device: String
+    /**
+     * The principal it did it to.
+     */
+    public var principal: String
+    public var what: DeviceDid
+    /**
+     * This device had it by then. `None` if this one has written nothing there since.
+     */
+    public var hadByMs: UInt64?
+    /**
+     * Not known to be more than 30 days old. Say so, as with a device.
+     */
+    public var recent: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: String, 
+        /**
+         * The principal it did it to.
+         */principal: String, what: DeviceDid, 
+        /**
+         * This device had it by then. `None` if this one has written nothing there since.
+         */hadByMs: UInt64?, 
+        /**
+         * Not known to be more than 30 days old. Say so, as with a device.
+         */recent: Bool) {
+        self.device = device
+        self.principal = principal
+        self.what = what
+        self.hadByMs = hadByMs
+        self.recent = recent
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CheckpointChange: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCheckpointChange: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CheckpointChange {
+        return
+            try CheckpointChange(
+                device: FfiConverterString.read(from: &buf), 
+                principal: FfiConverterString.read(from: &buf), 
+                what: FfiConverterTypeDeviceDid.read(from: &buf), 
+                hadByMs: FfiConverterOptionUInt64.read(from: &buf), 
+                recent: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CheckpointChange, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.principal, into: &buf)
+        FfiConverterTypeDeviceDid.write(value.what, into: &buf)
+        FfiConverterOptionUInt64.write(value.hadByMs, into: &buf)
+        FfiConverterBool.write(value.recent, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCheckpointChange_lift(_ buf: RustBuffer) throws -> CheckpointChange {
+    return try FfiConverterTypeCheckpointChange.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCheckpointChange_lower(_ value: CheckpointChange) -> RustBuffer {
+    return FfiConverterTypeCheckpointChange.lower(value)
+}
+
+
+/**
+ * What the account's other devices did in one conversation.
+ */
+public struct CheckpointConversation: Equatable, Hashable {
+    public var scope: String
+    /**
+     * Devices of the account that someone else here calls theirs, "Mallory, on your lost Mac". Such a device stays in as that person's
+     * until they are out.
+     */
+    public var alsoAs: [DeviceClaim]
+    public var changes: [CheckpointChange]
+    /**
+     * Whom the person may take out with the recovery (`people_out` of `make_main_device`). Tick nobody for them.
+     */
+    public var canGo: [String]
+    /**
+     * One of the devices took this account out, and nobody else is in it but some of `can_go`. The person may go back in (`rejoin`). Into one
+     * that others are in they have to be invited again.
+     */
+    public var canRejoin: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(scope: String, 
+        /**
+         * Devices of the account that someone else here calls theirs, "Mallory, on your lost Mac". Such a device stays in as that person's
+         * until they are out.
+         */alsoAs: [DeviceClaim], changes: [CheckpointChange], 
+        /**
+         * Whom the person may take out with the recovery (`people_out` of `make_main_device`). Tick nobody for them.
+         */canGo: [String], 
+        /**
+         * One of the devices took this account out, and nobody else is in it but some of `can_go`. The person may go back in (`rejoin`). Into one
+         * that others are in they have to be invited again.
+         */canRejoin: Bool) {
+        self.scope = scope
+        self.alsoAs = alsoAs
+        self.changes = changes
+        self.canGo = canGo
+        self.canRejoin = canRejoin
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CheckpointConversation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCheckpointConversation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CheckpointConversation {
+        return
+            try CheckpointConversation(
+                scope: FfiConverterString.read(from: &buf), 
+                alsoAs: FfiConverterSequenceTypeDeviceClaim.read(from: &buf), 
+                changes: FfiConverterSequenceTypeCheckpointChange.read(from: &buf), 
+                canGo: FfiConverterSequenceString.read(from: &buf), 
+                canRejoin: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CheckpointConversation, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.scope, into: &buf)
+        FfiConverterSequenceTypeDeviceClaim.write(value.alsoAs, into: &buf)
+        FfiConverterSequenceTypeCheckpointChange.write(value.changes, into: &buf)
+        FfiConverterSequenceString.write(value.canGo, into: &buf)
+        FfiConverterBool.write(value.canRejoin, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCheckpointConversation_lift(_ buf: RustBuffer) throws -> CheckpointConversation {
+    return try FfiConverterTypeCheckpointConversation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCheckpointConversation_lower(_ value: CheckpointConversation) -> RustBuffer {
+    return FfiConverterTypeCheckpointConversation.lower(value)
+}
+
+
+/**
+ * A device that can stay when this one becomes the main device (`checkpoint_options`).
+ */
+public struct CheckpointDevice: Equatable, Hashable {
+    public var device: String
+    /**
+     * `None` if this device never got its label.
+     */
+    public var name: String?
+    public var platform: String?
+    /**
+     * Always stays, and becomes the main device. Show it ticked and don't let the person untick it.
+     */
+    public var isSelf: Bool
+    public var isAdmin: Bool
+    public var addedBy: String?
+    /**
+     * When this device first held that.
+     */
+    public var addedMs: UInt64?
+    /**
+     * Added in the last 30 days. Say so: whoever stole a main device can have added devices of their own.
+     */
+    public var recent: Bool
+    /**
+     * Now. One that was removed is offered only where this device was removed as well.
+     */
+    public var standing: AccountStanding
+    public var removedBy: String?
+    /**
+     * Whether to tick it when the main device is only replaced, not lost or stolen.
+     */
+    public var suggested: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: String, 
+        /**
+         * `None` if this device never got its label.
+         */name: String?, platform: String?, 
+        /**
+         * Always stays, and becomes the main device. Show it ticked and don't let the person untick it.
+         */isSelf: Bool, isAdmin: Bool, addedBy: String?, 
+        /**
+         * When this device first held that.
+         */addedMs: UInt64?, 
+        /**
+         * Added in the last 30 days. Say so: whoever stole a main device can have added devices of their own.
+         */recent: Bool, 
+        /**
+         * Now. One that was removed is offered only where this device was removed as well.
+         */standing: AccountStanding, removedBy: String?, 
+        /**
+         * Whether to tick it when the main device is only replaced, not lost or stolen.
+         */suggested: Bool) {
+        self.device = device
+        self.name = name
+        self.platform = platform
+        self.isSelf = isSelf
+        self.isAdmin = isAdmin
+        self.addedBy = addedBy
+        self.addedMs = addedMs
+        self.recent = recent
+        self.standing = standing
+        self.removedBy = removedBy
+        self.suggested = suggested
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CheckpointDevice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCheckpointDevice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CheckpointDevice {
+        return
+            try CheckpointDevice(
+                device: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                platform: FfiConverterOptionString.read(from: &buf), 
+                isSelf: FfiConverterBool.read(from: &buf), 
+                isAdmin: FfiConverterBool.read(from: &buf), 
+                addedBy: FfiConverterOptionString.read(from: &buf), 
+                addedMs: FfiConverterOptionUInt64.read(from: &buf), 
+                recent: FfiConverterBool.read(from: &buf), 
+                standing: FfiConverterTypeAccountStanding.read(from: &buf), 
+                removedBy: FfiConverterOptionString.read(from: &buf), 
+                suggested: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CheckpointDevice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.platform, into: &buf)
+        FfiConverterBool.write(value.isSelf, into: &buf)
+        FfiConverterBool.write(value.isAdmin, into: &buf)
+        FfiConverterOptionString.write(value.addedBy, into: &buf)
+        FfiConverterOptionUInt64.write(value.addedMs, into: &buf)
+        FfiConverterBool.write(value.recent, into: &buf)
+        FfiConverterTypeAccountStanding.write(value.standing, into: &buf)
+        FfiConverterOptionString.write(value.removedBy, into: &buf)
+        FfiConverterBool.write(value.suggested, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCheckpointDevice_lift(_ buf: RustBuffer) throws -> CheckpointDevice {
+    return try FfiConverterTypeCheckpointDevice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCheckpointDevice_lower(_ value: CheckpointDevice) -> RustBuffer {
+    return FfiConverterTypeCheckpointDevice.lower(value)
+}
+
+
+/**
+ * What the person confirms before this device becomes the main one.
+ */
+public struct CheckpointOptions: Equatable, Hashable {
+    /**
+     * Give it back to `make_main_device`.
+     */
+    public var id: String
+    public var devices: [CheckpointDevice]
+    /**
+     * Where the account's other devices did something that stays also when they are left out. Show what the devices that aren't ticked
+     * did, and `also_as` first.
+     */
+    public var conversations: [CheckpointConversation]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Give it back to `make_main_device`.
+         */id: String, devices: [CheckpointDevice], 
+        /**
+         * Where the account's other devices did something that stays also when they are left out. Show what the devices that aren't ticked
+         * did, and `also_as` first.
+         */conversations: [CheckpointConversation]) {
+        self.id = id
+        self.devices = devices
+        self.conversations = conversations
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CheckpointOptions: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCheckpointOptions: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CheckpointOptions {
+        return
+            try CheckpointOptions(
+                id: FfiConverterString.read(from: &buf), 
+                devices: FfiConverterSequenceTypeCheckpointDevice.read(from: &buf), 
+                conversations: FfiConverterSequenceTypeCheckpointConversation.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CheckpointOptions, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterSequenceTypeCheckpointDevice.write(value.devices, into: &buf)
+        FfiConverterSequenceTypeCheckpointConversation.write(value.conversations, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCheckpointOptions_lift(_ buf: RustBuffer) throws -> CheckpointOptions {
+    return try FfiConverterTypeCheckpointOptions.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCheckpointOptions_lower(_ value: CheckpointOptions) -> RustBuffer {
+    return FfiConverterTypeCheckpointOptions.lower(value)
+}
+
+
 public struct Conversation: Equatable, Hashable {
     public var scope: String
     public var kind: ScopeKind
@@ -4063,13 +5646,43 @@ public struct Conversation: Equatable, Hashable {
     public var messageCount: UInt32
     public var tags: [Tag]
     public var appData: [AppDataEntry]
+    /**
+     * An archive kept when this device left an account it was removed from
+     * (`sign_out(true)` after `SelfRevoked`). It can be read and deleted
+     * (`delete_local_conversation`); writes fail with `PermissionDenied`, and it can never be
+     * synced, shared or brought into an account. Its `my_role` is `None`.
+     */
+    public var readOnly: Bool
+    /**
+     * Kept when this device left an account it was removed from, and never synced, shared or
+     * brought into an account: true for every archive (`read_only`), and for a device-local
+     * conversation the old account still owns (held), which can be read and written here.
+     * `promote_to_synced` and `create_invite` fail with `PermissionDenied` and
+     * `bring_local_chats_into_account` skips it. A conversation made before the device joined
+     * that account turns false at the next open once the old account is out of it.
+     */
+    public var fromLeftAccount: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(scope: String, kind: ScopeKind, title: String, pinned: Bool, sortOrder: Double?, archived: Bool, lastActivityHlc: UInt64, lastPreview: String?, unread: UInt32, myRole: MemberRole?, members: [Member], replication: Replication, 
         /**
          * When the conversation was created: the original time for an imported one.
-         */createdMs: UInt64, messageCount: UInt32, tags: [Tag], appData: [AppDataEntry]) {
+         */createdMs: UInt64, messageCount: UInt32, tags: [Tag], appData: [AppDataEntry], 
+        /**
+         * An archive kept when this device left an account it was removed from
+         * (`sign_out(true)` after `SelfRevoked`). It can be read and deleted
+         * (`delete_local_conversation`); writes fail with `PermissionDenied`, and it can never be
+         * synced, shared or brought into an account. Its `my_role` is `None`.
+         */readOnly: Bool, 
+        /**
+         * Kept when this device left an account it was removed from, and never synced, shared or
+         * brought into an account: true for every archive (`read_only`), and for a device-local
+         * conversation the old account still owns (held), which can be read and written here.
+         * `promote_to_synced` and `create_invite` fail with `PermissionDenied` and
+         * `bring_local_chats_into_account` skips it. A conversation made before the device joined
+         * that account turns false at the next open once the old account is out of it.
+         */fromLeftAccount: Bool) {
         self.scope = scope
         self.kind = kind
         self.title = title
@@ -4086,6 +5699,8 @@ public struct Conversation: Equatable, Hashable {
         self.messageCount = messageCount
         self.tags = tags
         self.appData = appData
+        self.readOnly = readOnly
+        self.fromLeftAccount = fromLeftAccount
     }
 
     
@@ -4119,7 +5734,9 @@ public struct FfiConverterTypeConversation: FfiConverterRustBuffer {
                 createdMs: FfiConverterUInt64.read(from: &buf), 
                 messageCount: FfiConverterUInt32.read(from: &buf), 
                 tags: FfiConverterSequenceTypeTag.read(from: &buf), 
-                appData: FfiConverterSequenceTypeAppDataEntry.read(from: &buf)
+                appData: FfiConverterSequenceTypeAppDataEntry.read(from: &buf), 
+                readOnly: FfiConverterBool.read(from: &buf), 
+                fromLeftAccount: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -4140,6 +5757,8 @@ public struct FfiConverterTypeConversation: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.messageCount, into: &buf)
         FfiConverterSequenceTypeTag.write(value.tags, into: &buf)
         FfiConverterSequenceTypeAppDataEntry.write(value.appData, into: &buf)
+        FfiConverterBool.write(value.readOnly, into: &buf)
+        FfiConverterBool.write(value.fromLeftAccount, into: &buf)
     }
 }
 
@@ -4282,6 +5901,12 @@ public struct CoreConfig: Equatable, Hashable {
      * The API version the bindings were generated for. Must equal `api_version()`.
      */
     public var apiVersion: UInt32
+    /**
+     * Lets this device upgrade its account to version 2 or join one that is. Leave it off until the app ships version 2: `upgrade_account` and
+     * pairing into such an account then fail with `Version2Off`, and no other device can upgrade the account while this one is in it.
+     * An account that is on version 2 already goes on working with it off.
+     */
+    public var allowVersion2: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4295,7 +5920,12 @@ public struct CoreConfig: Equatable, Hashable {
          */maxAppDataBytes: UInt32?, 
         /**
          * The API version the bindings were generated for. Must equal `api_version()`.
-         */apiVersion: UInt32) {
+         */apiVersion: UInt32, 
+        /**
+         * Lets this device upgrade its account to version 2 or join one that is. Leave it off until the app ships version 2: `upgrade_account` and
+         * pairing into such an account then fail with `Version2Off`, and no other device can upgrade the account while this one is in it.
+         * An account that is on version 2 already goes on working with it off.
+         */allowVersion2: Bool = false) {
         self.dataDir = dataDir
         self.deviceName = deviceName
         self.platform = platform
@@ -4303,6 +5933,7 @@ public struct CoreConfig: Equatable, Hashable {
         self.network = network
         self.maxAppDataBytes = maxAppDataBytes
         self.apiVersion = apiVersion
+        self.allowVersion2 = allowVersion2
     }
 
     
@@ -4327,7 +5958,8 @@ public struct FfiConverterTypeCoreConfig: FfiConverterRustBuffer {
                 history: FfiConverterOptionTypeHistoryMode.read(from: &buf), 
                 network: FfiConverterTypeNetworkConfig.read(from: &buf), 
                 maxAppDataBytes: FfiConverterOptionUInt32.read(from: &buf), 
-                apiVersion: FfiConverterUInt32.read(from: &buf)
+                apiVersion: FfiConverterUInt32.read(from: &buf), 
+                allowVersion2: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -4339,6 +5971,7 @@ public struct FfiConverterTypeCoreConfig: FfiConverterRustBuffer {
         FfiConverterTypeNetworkConfig.write(value.network, into: &buf)
         FfiConverterOptionUInt32.write(value.maxAppDataBytes, into: &buf)
         FfiConverterUInt32.write(value.apiVersion, into: &buf)
+        FfiConverterBool.write(value.allowVersion2, into: &buf)
     }
 }
 
@@ -4373,12 +6006,6 @@ public struct Device: Equatable, Hashable {
     public var role: DeviceRole?
     public var addedBy: String?
     public var addedMs: UInt64?
-    public var wipe: WipeStatus
-    /**
-     * Waiting for an admin's approval or the recovery delay (`pending_devices`). Approve it
-     * with `approve_device`, or turn it away with `remove_devices`.
-     */
-    public var pending: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4386,11 +6013,7 @@ public struct Device: Equatable, Hashable {
         /**
          * On version 2, from the device's grant: its role, the admin device that added it (`None`
          * when the root did, as at the upgrade) and when. `None` on version 1.
-         */role: DeviceRole?, addedBy: String?, addedMs: UInt64?, wipe: WipeStatus, 
-        /**
-         * Waiting for an admin's approval or the recovery delay (`pending_devices`). Approve it
-         * with `approve_device`, or turn it away with `remove_devices`.
-         */pending: Bool) {
+         */role: DeviceRole?, addedBy: String?, addedMs: UInt64?) {
         self.id = id
         self.user = user
         self.name = name
@@ -4401,8 +6024,6 @@ public struct Device: Equatable, Hashable {
         self.role = role
         self.addedBy = addedBy
         self.addedMs = addedMs
-        self.wipe = wipe
-        self.pending = pending
     }
 
     
@@ -4430,9 +6051,7 @@ public struct FfiConverterTypeDevice: FfiConverterRustBuffer {
                 isSelf: FfiConverterBool.read(from: &buf), 
                 role: FfiConverterOptionTypeDeviceRole.read(from: &buf), 
                 addedBy: FfiConverterOptionString.read(from: &buf), 
-                addedMs: FfiConverterOptionUInt64.read(from: &buf), 
-                wipe: FfiConverterTypeWipeStatus.read(from: &buf), 
-                pending: FfiConverterBool.read(from: &buf)
+                addedMs: FfiConverterOptionUInt64.read(from: &buf)
         )
     }
 
@@ -4447,8 +6066,6 @@ public struct FfiConverterTypeDevice: FfiConverterRustBuffer {
         FfiConverterOptionTypeDeviceRole.write(value.role, into: &buf)
         FfiConverterOptionString.write(value.addedBy, into: &buf)
         FfiConverterOptionUInt64.write(value.addedMs, into: &buf)
-        FfiConverterTypeWipeStatus.write(value.wipe, into: &buf)
-        FfiConverterBool.write(value.pending, into: &buf)
     }
 }
 
@@ -4465,6 +6082,66 @@ public func FfiConverterTypeDevice_lift(_ buf: RustBuffer) throws -> Device {
 #endif
 public func FfiConverterTypeDevice_lower(_ value: Device) -> RustBuffer {
     return FfiConverterTypeDevice.lower(value)
+}
+
+
+public struct DeviceClaim: Equatable, Hashable {
+    public var device: String
+    /**
+     * The principal who calls it theirs.
+     */
+    public var principal: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: String, 
+        /**
+         * The principal who calls it theirs.
+         */principal: String) {
+        self.device = device
+        self.principal = principal
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceClaim: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceClaim: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceClaim {
+        return
+            try DeviceClaim(
+                device: FfiConverterString.read(from: &buf), 
+                principal: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceClaim, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.principal, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceClaim_lift(_ buf: RustBuffer) throws -> DeviceClaim {
+    return try FfiConverterTypeDeviceClaim.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceClaim_lower(_ value: DeviceClaim) -> RustBuffer {
+    return FfiConverterTypeDeviceClaim.lower(value)
 }
 
 
@@ -4692,6 +6369,139 @@ public func FfiConverterTypeIdentityRotation_lower(_ value: IdentityRotation) ->
 
 
 /**
+ * An account this device left keeping its conversations (`left_accounts`).
+ */
+public struct LeftAccount: Equatable, Hashable {
+    /**
+     * The key this device had there, which the account may still list.
+     */
+    public var device: String
+    /**
+     * The other devices that were in it.
+     */
+    public var others: [LeftDevice]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The key this device had there, which the account may still list.
+         */device: String, 
+        /**
+         * The other devices that were in it.
+         */others: [LeftDevice]) {
+        self.device = device
+        self.others = others
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeftAccount: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeftAccount: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeftAccount {
+        return
+            try LeftAccount(
+                device: FfiConverterString.read(from: &buf), 
+                others: FfiConverterSequenceTypeLeftDevice.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeftAccount, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterSequenceTypeLeftDevice.write(value.others, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeftAccount_lift(_ buf: RustBuffer) throws -> LeftAccount {
+    return try FfiConverterTypeLeftAccount.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeftAccount_lower(_ value: LeftAccount) -> RustBuffer {
+    return FfiConverterTypeLeftAccount.lower(value)
+}
+
+
+public struct LeftDevice: Equatable, Hashable {
+    public var device: String
+    /**
+     * None if this device never heard it.
+     */
+    public var name: String?
+    public var platform: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: String, 
+        /**
+         * None if this device never heard it.
+         */name: String?, platform: String) {
+        self.device = device
+        self.name = name
+        self.platform = platform
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LeftDevice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLeftDevice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LeftDevice {
+        return
+            try LeftDevice(
+                device: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                platform: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LeftDevice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterString.write(value.platform, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeftDevice_lift(_ buf: RustBuffer) throws -> LeftDevice {
+    return try FfiConverterTypeLeftDevice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLeftDevice_lower(_ value: LeftDevice) -> RustBuffer {
+    return FfiConverterTypeLeftDevice.lower(value)
+}
+
+
+/**
  * A conversation from the app's own store, for `import_legacy_conversation`.
  */
 public struct LegacyConversation: Equatable, Hashable {
@@ -4912,7 +6722,7 @@ public func FfiConverterTypeLiveState_lower(_ value: LiveState) -> RustBuffer {
 /**
  * A database set aside on this device because the key store didn't hold its key (a backup
  * restored without it, or a key store that lost it). It is kept, never deleted, until its
- * recovery phrase unlocks it (`recover_from_phrase`) or the user resets the device.
+ * recovery phrase unlocks it (`recover_from_phrase`, `start_over_from_phrase`) or the user resets the device.
  */
 public struct LockedDatabase: Equatable, Hashable {
     /**
@@ -5138,6 +6948,66 @@ public func FfiConverterTypeMember_lower(_ value: Member) -> RustBuffer {
 }
 
 
+public struct MemberName: Equatable, Hashable {
+    /**
+     * `u:<hex>` or `a:<hex>`, as `Message.author`.
+     */
+    public var member: String
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `u:<hex>` or `a:<hex>`, as `Message.author`.
+         */member: String, name: String) {
+        self.member = member
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MemberName: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMemberName: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MemberName {
+        return
+            try MemberName(
+                member: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MemberName, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.member, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMemberName_lift(_ buf: RustBuffer) throws -> MemberName {
+    return try FfiConverterTypeMemberName.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMemberName_lower(_ value: MemberName) -> RustBuffer {
+    return FfiConverterTypeMemberName.lower(value)
+}
+
+
 public struct Message: Equatable, Hashable {
     public var id: String
     public var scope: String
@@ -5159,6 +7029,10 @@ public struct Message: Equatable, Hashable {
     public var toolCallId: String?
     public var toolName: String?
     public var edited: Bool
+    /**
+     * Set on a message moved here from an account its author left (`move_chat`).
+     */
+    public var carried: Carried?
     public var delivery: Delivery
     public var reactions: [Reaction]
     public var appData: [AppData]
@@ -5171,7 +7045,10 @@ public struct Message: Equatable, Hashable {
          */timestampMs: UInt64, authorDevice: String, 
         /**
          * `u:<hex>` for a user, `a:<hex>` for an agent.
-         */author: String, isAgent: Bool, role: MessageRole, content: String, blobs: [Blob], replyTo: String?, toolCallId: String?, toolName: String?, edited: Bool, delivery: Delivery, reactions: [Reaction], appData: [AppData]) {
+         */author: String, isAgent: Bool, role: MessageRole, content: String, blobs: [Blob], replyTo: String?, toolCallId: String?, toolName: String?, edited: Bool, 
+        /**
+         * Set on a message moved here from an account its author left (`move_chat`).
+         */carried: Carried?, delivery: Delivery, reactions: [Reaction], appData: [AppData]) {
         self.id = id
         self.scope = scope
         self.hlc = hlc
@@ -5186,6 +7063,7 @@ public struct Message: Equatable, Hashable {
         self.toolCallId = toolCallId
         self.toolName = toolName
         self.edited = edited
+        self.carried = carried
         self.delivery = delivery
         self.reactions = reactions
         self.appData = appData
@@ -5221,6 +7099,7 @@ public struct FfiConverterTypeMessage: FfiConverterRustBuffer {
                 toolCallId: FfiConverterOptionString.read(from: &buf), 
                 toolName: FfiConverterOptionString.read(from: &buf), 
                 edited: FfiConverterBool.read(from: &buf), 
+                carried: FfiConverterOptionTypeCarried.read(from: &buf), 
                 delivery: FfiConverterTypeDelivery.read(from: &buf), 
                 reactions: FfiConverterSequenceTypeReaction.read(from: &buf), 
                 appData: FfiConverterSequenceTypeAppData.read(from: &buf)
@@ -5242,6 +7121,7 @@ public struct FfiConverterTypeMessage: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.toolCallId, into: &buf)
         FfiConverterOptionString.write(value.toolName, into: &buf)
         FfiConverterBool.write(value.edited, into: &buf)
+        FfiConverterOptionTypeCarried.write(value.carried, into: &buf)
         FfiConverterTypeDelivery.write(value.delivery, into: &buf)
         FfiConverterSequenceTypeReaction.write(value.reactions, into: &buf)
         FfiConverterSequenceTypeAppData.write(value.appData, into: &buf)
@@ -5427,6 +7307,190 @@ public func FfiConverterTypeModelShareConfig_lift(_ buf: RustBuffer) throws -> M
 #endif
 public func FfiConverterTypeModelShareConfig_lower(_ value: ModelShareConfig) -> RustBuffer {
     return FfiConverterTypeModelShareConfig.lower(value)
+}
+
+
+/**
+ * What the person decided about a move that was `Blocked` (`move_chat`).
+ */
+public struct MoveOptions: Equatable, Hashable {
+    /**
+     * Move although files or messages are missing here. Unreadable messages are lost with the old copy.
+     */
+    public var withoutMissing: Bool
+    /**
+     * Where app data differs from what another device moved, keep what is there and drop this device's.
+     */
+    public var keepTheirs: Bool
+    /**
+     * The conversation it was moved to was deleted since, or never gets here: move this copy into a new one.
+     */
+    public var startAgain: Bool
+    /**
+     * Move it although it could be resumed (`resume_chat`), or was and the person doesn't want to wait for it.
+     */
+    public var insteadOfResuming: Bool
+    /**
+     * The names the app shows for the others in the conversation, for the labels. Whoever isn't here goes by
+     * the name of the device they wrote on.
+     */
+    public var names: [MemberName]
+    /**
+     * The others in the conversation it goes to that the person was shown (`ChatToMove.readers`, or `readers` of
+     * `Blocked`). With anyone else in it nothing is moved.
+     */
+    public var shownTo: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Move although files or messages are missing here. Unreadable messages are lost with the old copy.
+         */withoutMissing: Bool, 
+        /**
+         * Where app data differs from what another device moved, keep what is there and drop this device's.
+         */keepTheirs: Bool, 
+        /**
+         * The conversation it was moved to was deleted since, or never gets here: move this copy into a new one.
+         */startAgain: Bool, 
+        /**
+         * Move it although it could be resumed (`resume_chat`), or was and the person doesn't want to wait for it.
+         */insteadOfResuming: Bool, 
+        /**
+         * The names the app shows for the others in the conversation, for the labels. Whoever isn't here goes by
+         * the name of the device they wrote on.
+         */names: [MemberName], 
+        /**
+         * The others in the conversation it goes to that the person was shown (`ChatToMove.readers`, or `readers` of
+         * `Blocked`). With anyone else in it nothing is moved.
+         */shownTo: [String]) {
+        self.withoutMissing = withoutMissing
+        self.keepTheirs = keepTheirs
+        self.startAgain = startAgain
+        self.insteadOfResuming = insteadOfResuming
+        self.names = names
+        self.shownTo = shownTo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MoveOptions: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMoveOptions: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MoveOptions {
+        return
+            try MoveOptions(
+                withoutMissing: FfiConverterBool.read(from: &buf), 
+                keepTheirs: FfiConverterBool.read(from: &buf), 
+                startAgain: FfiConverterBool.read(from: &buf), 
+                insteadOfResuming: FfiConverterBool.read(from: &buf), 
+                names: FfiConverterSequenceTypeMemberName.read(from: &buf), 
+                shownTo: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MoveOptions, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.withoutMissing, into: &buf)
+        FfiConverterBool.write(value.keepTheirs, into: &buf)
+        FfiConverterBool.write(value.startAgain, into: &buf)
+        FfiConverterBool.write(value.insteadOfResuming, into: &buf)
+        FfiConverterSequenceTypeMemberName.write(value.names, into: &buf)
+        FfiConverterSequenceString.write(value.shownTo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMoveOptions_lift(_ buf: RustBuffer) throws -> MoveOptions {
+    return try FfiConverterTypeMoveOptions.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMoveOptions_lower(_ value: MoveOptions) -> RustBuffer {
+    return FfiConverterTypeMoveOptions.lower(value)
+}
+
+
+/**
+ * What is still to move after leaving an account (`move_status`).
+ */
+public struct MoveStatus: Equatable, Hashable {
+    /**
+     * The conversations kept from accounts this device left.
+     */
+    public var chats: [ChatToMove]
+    /**
+     * The person's devices that may still be in an account this one left. A hint: it goes by what the devices of
+     * this account say they were.
+     */
+    public var oldDevices: [LeftDevice]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The conversations kept from accounts this device left.
+         */chats: [ChatToMove], 
+        /**
+         * The person's devices that may still be in an account this one left. A hint: it goes by what the devices of
+         * this account say they were.
+         */oldDevices: [LeftDevice]) {
+        self.chats = chats
+        self.oldDevices = oldDevices
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MoveStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMoveStatus: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MoveStatus {
+        return
+            try MoveStatus(
+                chats: FfiConverterSequenceTypeChatToMove.read(from: &buf), 
+                oldDevices: FfiConverterSequenceTypeLeftDevice.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MoveStatus, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeChatToMove.write(value.chats, into: &buf)
+        FfiConverterSequenceTypeLeftDevice.write(value.oldDevices, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMoveStatus_lift(_ buf: RustBuffer) throws -> MoveStatus {
+    return try FfiConverterTypeMoveStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMoveStatus_lower(_ value: MoveStatus) -> RustBuffer {
+    return FfiConverterTypeMoveStatus.lower(value)
 }
 
 
@@ -5992,7 +8056,7 @@ public func FfiConverterTypePageCursor_lower(_ value: PageCursor) -> RustBuffer 
 public struct PairingOffer: Equatable, Hashable {
     /**
      * Encode as a QR code. Contains the code: `osaurus-pair:2:<device>:<code>`, or
-     * `osaurus-pair:3:` on a version 2 account.
+     * `osaurus-pair:4:` on a version 2 account.
      */
     public var payload: String
     /**
@@ -6012,7 +8076,7 @@ public struct PairingOffer: Equatable, Hashable {
     public init(
         /**
          * Encode as a QR code. Contains the code: `osaurus-pair:2:<device>:<code>`, or
-         * `osaurus-pair:3:` on a version 2 account.
+         * `osaurus-pair:4:` on a version 2 account.
          */payload: String, 
         /**
          * The code in `payload`. Without `typed_code`, shown for typing on the new device: an app
@@ -6226,34 +8290,23 @@ public func FfiConverterTypePeerState_lower(_ value: PeerState) -> RustBuffer {
 
 
 /**
- * A device of this account waiting out the recovery delay on this device (`DevicePending`).
- * An admin device can let it in now (`approve_device`) or revoke it.
+ * Someone who goes with the recovery.
  */
-public struct PendingDevice: Equatable, Hashable {
-    public var device: String
-    public var name: String
-    public var platform: Platform
-    public var role: DeviceRole
+public struct PersonOut: Equatable, Hashable {
+    public var scope: String
     /**
-     * It recovered from the phrase. Any grant from the root waits the same way.
+     * One of the conversation's `can_go`.
      */
-    public var recovery: Bool
-    public var firstSeenMs: UInt64
-    public var untilMs: UInt64
+    public var principal: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(device: String, name: String, platform: Platform, role: DeviceRole, 
+    public init(scope: String, 
         /**
-         * It recovered from the phrase. Any grant from the root waits the same way.
-         */recovery: Bool, firstSeenMs: UInt64, untilMs: UInt64) {
-        self.device = device
-        self.name = name
-        self.platform = platform
-        self.role = role
-        self.recovery = recovery
-        self.firstSeenMs = firstSeenMs
-        self.untilMs = untilMs
+         * One of the conversation's `can_go`.
+         */principal: String) {
+        self.scope = scope
+        self.principal = principal
     }
 
     
@@ -6262,34 +8315,24 @@ public struct PendingDevice: Equatable, Hashable {
 }
 
 #if compiler(>=6)
-extension PendingDevice: Sendable {}
+extension PersonOut: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypePendingDevice: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PendingDevice {
+public struct FfiConverterTypePersonOut: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PersonOut {
         return
-            try PendingDevice(
-                device: FfiConverterString.read(from: &buf), 
-                name: FfiConverterString.read(from: &buf), 
-                platform: FfiConverterTypePlatform.read(from: &buf), 
-                role: FfiConverterTypeDeviceRole.read(from: &buf), 
-                recovery: FfiConverterBool.read(from: &buf), 
-                firstSeenMs: FfiConverterUInt64.read(from: &buf), 
-                untilMs: FfiConverterUInt64.read(from: &buf)
+            try PersonOut(
+                scope: FfiConverterString.read(from: &buf), 
+                principal: FfiConverterString.read(from: &buf)
         )
     }
 
-    public static func write(_ value: PendingDevice, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.device, into: &buf)
-        FfiConverterString.write(value.name, into: &buf)
-        FfiConverterTypePlatform.write(value.platform, into: &buf)
-        FfiConverterTypeDeviceRole.write(value.role, into: &buf)
-        FfiConverterBool.write(value.recovery, into: &buf)
-        FfiConverterUInt64.write(value.firstSeenMs, into: &buf)
-        FfiConverterUInt64.write(value.untilMs, into: &buf)
+    public static func write(_ value: PersonOut, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.scope, into: &buf)
+        FfiConverterString.write(value.principal, into: &buf)
     }
 }
 
@@ -6297,91 +8340,15 @@ public struct FfiConverterTypePendingDevice: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePendingDevice_lift(_ buf: RustBuffer) throws -> PendingDevice {
-    return try FfiConverterTypePendingDevice.lift(buf)
+public func FfiConverterTypePersonOut_lift(_ buf: RustBuffer) throws -> PersonOut {
+    return try FfiConverterTypePersonOut.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypePendingDevice_lower(_ value: PendingDevice) -> RustBuffer {
-    return FfiConverterTypePendingDevice.lower(value)
-}
-
-
-/**
- * A root reset a waiting device presented, held back on this device until `until_ms` or
- * `confirm_root_reset` (`RootResetPending`).
- */
-public struct PendingRootReset: Equatable, Hashable {
-    public var hash: String
-    /**
-     * The devices it would revoke.
-     */
-    public var revoke: [String]
-    public var presentedBy: String
-    public var firstSeenMs: UInt64
-    public var untilMs: UInt64
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(hash: String, 
-        /**
-         * The devices it would revoke.
-         */revoke: [String], presentedBy: String, firstSeenMs: UInt64, untilMs: UInt64) {
-        self.hash = hash
-        self.revoke = revoke
-        self.presentedBy = presentedBy
-        self.firstSeenMs = firstSeenMs
-        self.untilMs = untilMs
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PendingRootReset: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePendingRootReset: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PendingRootReset {
-        return
-            try PendingRootReset(
-                hash: FfiConverterString.read(from: &buf), 
-                revoke: FfiConverterSequenceString.read(from: &buf), 
-                presentedBy: FfiConverterString.read(from: &buf), 
-                firstSeenMs: FfiConverterUInt64.read(from: &buf), 
-                untilMs: FfiConverterUInt64.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PendingRootReset, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.hash, into: &buf)
-        FfiConverterSequenceString.write(value.revoke, into: &buf)
-        FfiConverterString.write(value.presentedBy, into: &buf)
-        FfiConverterUInt64.write(value.firstSeenMs, into: &buf)
-        FfiConverterUInt64.write(value.untilMs, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePendingRootReset_lift(_ buf: RustBuffer) throws -> PendingRootReset {
-    return try FfiConverterTypePendingRootReset.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePendingRootReset_lower(_ value: PendingRootReset) -> RustBuffer {
-    return FfiConverterTypePendingRootReset.lower(value)
+public func FfiConverterTypePersonOut_lower(_ value: PersonOut) -> RustBuffer {
+    return FfiConverterTypePersonOut.lower(value)
 }
 
 
@@ -7312,6 +9279,322 @@ public func FfiConverterTypeTag_lower(_ value: Tag) -> RustBuffer {
 
 
 /**
+ * A device that isn't in the account, but that one of the account's devices (`added_by`) let into conversations as if it were. The main
+ * device doesn't take it out by itself, since that one is still trusted. Name both and ask; `remove_devices` takes it out, there and in
+ * every conversation it turns up in later. If the person knows it, this device may not have heard yet that `added_by` is the main one now.
+ */
+public struct UnlistedDevice: Equatable, Hashable {
+    public var device: String
+    /**
+     * As `added_by` called it.
+     */
+    public var name: String
+    public var platform: String
+    public var addedBy: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: String, 
+        /**
+         * As `added_by` called it.
+         */name: String, platform: String, addedBy: String) {
+        self.device = device
+        self.name = name
+        self.platform = platform
+        self.addedBy = addedBy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UnlistedDevice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnlistedDevice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnlistedDevice {
+        return
+            try UnlistedDevice(
+                device: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                platform: FfiConverterString.read(from: &buf), 
+                addedBy: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UnlistedDevice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.platform, into: &buf)
+        FfiConverterString.write(value.addedBy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnlistedDevice_lift(_ buf: RustBuffer) throws -> UnlistedDevice {
+    return try FfiConverterTypeUnlistedDevice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnlistedDevice_lower(_ value: UnlistedDevice) -> RustBuffer {
+    return FfiConverterTypeUnlistedDevice.lower(value)
+}
+
+
+/**
+ * An admission the list in effect hadn't seen, of a device it doesn't have: added while the list
+ * was written elsewhere, so it is out though no one removed it. Whoever used to be the main
+ * device can write one for a device of its own at any time, so say who added it, and don't offer
+ * to add it back in one tap: it pairs again.
+ */
+public struct UnseenAdmission: Equatable, Hashable {
+    public var id: String
+    public var device: String
+    /**
+     * From the label the device signed; `None` if none arrived.
+     */
+    public var name: String?
+    public var author: String
+    public var authorActive: Bool
+    /**
+     * The author is the main device now.
+     */
+    public var authorAdmin: Bool
+    public var firstSeenMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, device: String, 
+        /**
+         * From the label the device signed; `None` if none arrived.
+         */name: String?, author: String, authorActive: Bool, 
+        /**
+         * The author is the main device now.
+         */authorAdmin: Bool, firstSeenMs: UInt64) {
+        self.id = id
+        self.device = device
+        self.name = name
+        self.author = author
+        self.authorActive = authorActive
+        self.authorAdmin = authorAdmin
+        self.firstSeenMs = firstSeenMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UnseenAdmission: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnseenAdmission: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnseenAdmission {
+        return
+            try UnseenAdmission(
+                id: FfiConverterString.read(from: &buf), 
+                device: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                author: FfiConverterString.read(from: &buf), 
+                authorActive: FfiConverterBool.read(from: &buf), 
+                authorAdmin: FfiConverterBool.read(from: &buf), 
+                firstSeenMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UnseenAdmission, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterString.write(value.author, into: &buf)
+        FfiConverterBool.write(value.authorActive, into: &buf)
+        FfiConverterBool.write(value.authorAdmin, into: &buf)
+        FfiConverterUInt64.write(value.firstSeenMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnseenAdmission_lift(_ buf: RustBuffer) throws -> UnseenAdmission {
+    return try FfiConverterTypeUnseenAdmission.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnseenAdmission_lower(_ value: UnseenAdmission) -> RustBuffer {
+    return FfiConverterTypeUnseenAdmission.lower(value)
+}
+
+
+/**
+ * A removal the list in effect hadn't seen, of a device still in the account. Offer to remove it
+ * again only when `author_admin`; otherwise show a notice.
+ */
+public struct UnseenRemoval: Equatable, Hashable {
+    public var id: String
+    public var device: String
+    public var author: String
+    public var authorActive: Bool
+    /**
+     * The author is the main device now.
+     */
+    public var authorAdmin: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, device: String, author: String, authorActive: Bool, 
+        /**
+         * The author is the main device now.
+         */authorAdmin: Bool) {
+        self.id = id
+        self.device = device
+        self.author = author
+        self.authorActive = authorActive
+        self.authorAdmin = authorAdmin
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UnseenRemoval: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnseenRemoval: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnseenRemoval {
+        return
+            try UnseenRemoval(
+                id: FfiConverterString.read(from: &buf), 
+                device: FfiConverterString.read(from: &buf), 
+                author: FfiConverterString.read(from: &buf), 
+                authorActive: FfiConverterBool.read(from: &buf), 
+                authorAdmin: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UnseenRemoval, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.author, into: &buf)
+        FfiConverterBool.write(value.authorActive, into: &buf)
+        FfiConverterBool.write(value.authorAdmin, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnseenRemoval_lift(_ buf: RustBuffer) throws -> UnseenRemoval {
+    return try FfiConverterTypeUnseenRemoval.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnseenRemoval_lower(_ value: UnseenRemoval) -> RustBuffer {
+    return FfiConverterTypeUnseenRemoval.lower(value)
+}
+
+
+/**
+ * Something this device wrote in a resumed conversation that no one else has (`unsent`).
+ */
+public struct Unsent: Equatable, Hashable {
+    public var id: String
+    public var atMs: UInt64
+    public var what: UnsentKind
+    /**
+     * The message it is about, if it isn't one itself. The conversation's own app data has an id that no message has.
+     */
+    public var target: String?
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, atMs: UInt64, what: UnsentKind, 
+        /**
+         * The message it is about, if it isn't one itself. The conversation's own app data has an id that no message has.
+         */target: String?, text: String) {
+        self.id = id
+        self.atMs = atMs
+        self.what = what
+        self.target = target
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Unsent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnsent: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Unsent {
+        return
+            try Unsent(
+                id: FfiConverterString.read(from: &buf), 
+                atMs: FfiConverterUInt64.read(from: &buf), 
+                what: FfiConverterTypeUnsentKind.read(from: &buf), 
+                target: FfiConverterOptionString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Unsent, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterUInt64.write(value.atMs, into: &buf)
+        FfiConverterTypeUnsentKind.write(value.what, into: &buf)
+        FfiConverterOptionString.write(value.target, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnsent_lift(_ buf: RustBuffer) throws -> Unsent {
+    return try FfiConverterTypeUnsent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnsent_lower(_ value: Unsent) -> RustBuffer {
+    return FfiConverterTypeUnsent.lower(value)
+}
+
+
+/**
  * A device that keeps `upgrade_account` from running: it hasn't connected with a build that
  * understands version 2 accounts. Update it and let it connect, or remove it.
  */
@@ -7375,6 +9658,184 @@ public func FfiConverterTypeUpgradeBlocker_lift(_ buf: RustBuffer) throws -> Upg
 public func FfiConverterTypeUpgradeBlocker_lower(_ value: UpgradeBlocker) -> RustBuffer {
     return FfiConverterTypeUpgradeBlocker.lower(value)
 }
+
+
+/**
+ * One of this user's other devices that `upgrade_account` may list. A device left out is cut
+ * off at the upgrade. `blocking`: listing it makes the upgrade refuse until it connects with
+ * this version (`upgrade_blockers`).
+ */
+public struct UpgradeCandidate: Equatable, Hashable {
+    public var device: String
+    public var name: String
+    public var platform: String
+    public var lastSeenMs: UInt64?
+    public var blocking: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: String, name: String, platform: String, lastSeenMs: UInt64?, blocking: Bool) {
+        self.device = device
+        self.name = name
+        self.platform = platform
+        self.lastSeenMs = lastSeenMs
+        self.blocking = blocking
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UpgradeCandidate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUpgradeCandidate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UpgradeCandidate {
+        return
+            try UpgradeCandidate(
+                device: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                platform: FfiConverterString.read(from: &buf), 
+                lastSeenMs: FfiConverterOptionUInt64.read(from: &buf), 
+                blocking: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UpgradeCandidate, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.platform, into: &buf)
+        FfiConverterOptionUInt64.write(value.lastSeenMs, into: &buf)
+        FfiConverterBool.write(value.blocking, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUpgradeCandidate_lift(_ buf: RustBuffer) throws -> UpgradeCandidate {
+    return try FfiConverterTypeUpgradeCandidate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUpgradeCandidate_lower(_ value: UpgradeCandidate) -> RustBuffer {
+    return FfiConverterTypeUpgradeCandidate.lower(value)
+}
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Where a device stands in the account log.
+ */
+
+public enum AccountStanding: Equatable, Hashable {
+    
+    case active
+    case removed
+    case left
+    /**
+     * The list in effect leaves it out.
+     */
+    case notListed
+    /**
+     * In conflict: on some lists but not on all, or too many lists to tell.
+     */
+    case someBranches
+    /**
+     * There is no log to say.
+     */
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AccountStanding: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountStanding: FfiConverterRustBuffer {
+    typealias SwiftType = AccountStanding
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountStanding {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .active
+        
+        case 2: return .removed
+        
+        case 3: return .left
+        
+        case 4: return .notListed
+        
+        case 5: return .someBranches
+        
+        case 6: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccountStanding, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .active:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .removed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .left:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .notListed:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .someBranches:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountStanding_lift(_ buf: RustBuffer) throws -> AccountStanding {
+    return try FfiConverterTypeAccountStanding.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountStanding_lower(_ value: AccountStanding) -> RustBuffer {
+    return FfiConverterTypeAccountStanding.lower(value)
+}
+
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
@@ -7762,16 +10223,12 @@ public enum CoreEvent: Equatable, Hashable {
     
     case devicesChanged
     /**
-     * This device was revoked; sync has stopped.
+     * This device was revoked; sync has stopped. It keeps what it holds but can't write, pair
+     * or recover, device-local conversations included. The way out is the user's choice:
+     * `sign_out(true)` on a version 2 account leaves it keeping the conversations (see
+     * `sign_out`), and `reset` erases everything.
      */
     case selfRevoked
-    /**
-     * Removed from its version 2 account, this device wiped itself: only its device-local
-     * conversations remain, under a new device key and local identity. Delete what the app
-     * keeps for the account (push grants, cached images, notifications), then close this core
-     * and open it again so the network runs under the new key.
-     */
-    case wiped
     /**
      * Pairing or recovery replaced the user identity; reload everything.
      */
@@ -7782,16 +10239,19 @@ public enum CoreEvent: Equatable, Hashable {
      */
     case recoveryAvailable
     /**
-     * A device of this account is waiting out the recovery delay here until `until_ms`. Tell the
-     * user; an admin device can let it in (`approve_device`) or revoke it.
+     * What the account log makes of the account changed: read `account_status` again.
      */
-    case devicePending(device: String, name: String, platform: Platform, recovery: Bool, untilMs: UInt64
-    )
+    case accountStatusChanged
     /**
-     * A waiting device presented a root reset revoking `revoke`. It is published here at
-     * `until_ms` unless the user confirms it sooner (`confirm_root_reset`) or answers it.
+     * What is still to move after leaving an account changed, or what one of those conversations waits for. Read
+     * `move_status`; one that is `Ready` now can go on.
      */
-    case rootResetPending(hash: String, revoke: [String], presentedBy: String, untilMs: UInt64
+    case moveStatusChanged
+    /**
+     * The account log entered or left conflict: its root's chain has more than one tip. Read
+     * `account_status` for the tips.
+     */
+    case accountConflictChanged(inConflict: Bool
     )
     case paired(device: String
     )
@@ -7870,16 +10330,15 @@ public struct FfiConverterTypeCoreEvent: FfiConverterRustBuffer {
         
         case 2: return .selfRevoked
         
-        case 3: return .wiped
+        case 3: return .identityChanged
         
-        case 4: return .identityChanged
+        case 4: return .recoveryAvailable
         
-        case 5: return .recoveryAvailable
+        case 5: return .accountStatusChanged
         
-        case 6: return .devicePending(device: try FfiConverterString.read(from: &buf), name: try FfiConverterString.read(from: &buf), platform: try FfiConverterTypePlatform.read(from: &buf), recovery: try FfiConverterBool.read(from: &buf), untilMs: try FfiConverterUInt64.read(from: &buf)
-        )
+        case 6: return .moveStatusChanged
         
-        case 7: return .rootResetPending(hash: try FfiConverterString.read(from: &buf), revoke: try FfiConverterSequenceString.read(from: &buf), presentedBy: try FfiConverterString.read(from: &buf), untilMs: try FfiConverterUInt64.read(from: &buf)
+        case 7: return .accountConflictChanged(inConflict: try FfiConverterBool.read(from: &buf)
         )
         
         case 8: return .paired(device: try FfiConverterString.read(from: &buf)
@@ -7931,33 +10390,25 @@ public struct FfiConverterTypeCoreEvent: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         
         
-        case .wiped:
+        case .identityChanged:
             writeInt(&buf, Int32(3))
         
         
-        case .identityChanged:
+        case .recoveryAvailable:
             writeInt(&buf, Int32(4))
         
         
-        case .recoveryAvailable:
+        case .accountStatusChanged:
             writeInt(&buf, Int32(5))
         
         
-        case let .devicePending(device,name,platform,recovery,untilMs):
+        case .moveStatusChanged:
             writeInt(&buf, Int32(6))
-            FfiConverterString.write(device, into: &buf)
-            FfiConverterString.write(name, into: &buf)
-            FfiConverterTypePlatform.write(platform, into: &buf)
-            FfiConverterBool.write(recovery, into: &buf)
-            FfiConverterUInt64.write(untilMs, into: &buf)
-            
         
-        case let .rootResetPending(hash,revoke,presentedBy,untilMs):
+        
+        case let .accountConflictChanged(inConflict):
             writeInt(&buf, Int32(7))
-            FfiConverterString.write(hash, into: &buf)
-            FfiConverterSequenceString.write(revoke, into: &buf)
-            FfiConverterString.write(presentedBy, into: &buf)
-            FfiConverterUInt64.write(untilMs, into: &buf)
+            FfiConverterBool.write(inConflict, into: &buf)
             
         
         case let .paired(device):
@@ -8132,6 +10583,106 @@ public func FfiConverterTypeDelivery_lower(_ value: Delivery) -> RustBuffer {
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum DeviceDid: Equatable, Hashable {
+    
+    case letIn(role: MemberRole
+    )
+    case changedRole(role: MemberRole
+    )
+    case removed
+    /**
+     * Took this account out of the conversation.
+     */
+    case left
+    /**
+     * It runs this agent, which no longer answers once the device is out.
+     */
+    case hostsAgent
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DeviceDid: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceDid: FfiConverterRustBuffer {
+    typealias SwiftType = DeviceDid
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceDid {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .letIn(role: try FfiConverterTypeMemberRole.read(from: &buf)
+        )
+        
+        case 2: return .changedRole(role: try FfiConverterTypeMemberRole.read(from: &buf)
+        )
+        
+        case 3: return .removed
+        
+        case 4: return .left
+        
+        case 5: return .hostsAgent
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DeviceDid, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .letIn(role):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeMemberRole.write(role, into: &buf)
+            
+        
+        case let .changedRole(role):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeMemberRole.write(role, into: &buf)
+            
+        
+        case .removed:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .left:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .hostsAgent:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceDid_lift(_ buf: RustBuffer) throws -> DeviceDid {
+    return try FfiConverterTypeDeviceDid.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceDid_lower(_ value: DeviceDid) -> RustBuffer {
+    return FfiConverterTypeDeviceDid.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * What a device of a version 2 account may do: an admin can also add devices.
  */
@@ -8267,6 +10818,99 @@ public func FfiConverterTypeHistoryMode_lift(_ buf: RustBuffer) throws -> Histor
 #endif
 public func FfiConverterTypeHistoryMode_lower(_ value: HistoryMode) -> RustBuffer {
     return FfiConverterTypeHistoryMode.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Whether this device has an account log to go by.
+ */
+
+public enum LogAvailability: Equatable, Hashable {
+    
+    /**
+     * None: an account on version 1, or on version 2 from before the log (`needs_reset`).
+     */
+    case missing
+    /**
+     * There is one and it couldn't be loaded.
+     */
+    case failed
+    /**
+     * Loaded, but part of what is stored isn't accepted, so it may be out of date.
+     */
+    case incomplete
+    case loaded
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension LogAvailability: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLogAvailability: FfiConverterRustBuffer {
+    typealias SwiftType = LogAvailability
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LogAvailability {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .missing
+        
+        case 2: return .failed
+        
+        case 3: return .incomplete
+        
+        case 4: return .loaded
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LogAvailability, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .missing:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .incomplete:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .loaded:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLogAvailability_lift(_ buf: RustBuffer) throws -> LogAvailability {
+    return try FfiConverterTypeLogAvailability.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLogAvailability_lower(_ value: LogAvailability) -> RustBuffer {
+    return FfiConverterTypeLogAvailability.lower(value)
 }
 
 
@@ -8660,6 +11304,257 @@ public func FfiConverterTypeModelShareError_lift(_ buf: RustBuffer) throws -> Mo
 public func FfiConverterTypeModelShareError_lower(_ value: ModelShareError) -> RustBuffer {
     return FfiConverterTypeModelShareError.lower(value)
 }
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum MoveOutcome: Equatable, Hashable {
+    
+    /**
+     * Moved into the conversation `scope`. The old copy is gone.
+     */
+    case moved(scope: String
+    )
+    /**
+     * The old copy is as it was. Each reason set needs an answer.
+     */
+    case blocked(
+        /**
+         * The account's main device has to say where this one goes. It is asked as soon as it is in reach; try
+         * again on `CoreEvent::MoveStatusChanged`.
+         */needsMainDevice: Bool, 
+        /**
+         * The conversation it goes to hasn't fully reached this device yet. Try again when it has.
+         */arriving: Bool, 
+        /**
+         * Another device moved it, and the person deleted that conversation since. Go on with `start_again`, or
+         * delete this copy too.
+         */deleted: Bool, 
+        /**
+         * It is live in this same account (`resume_chat`).
+         */canResume: Bool, 
+        /**
+         * Files that aren't on this device. Go on without them with `without_missing`.
+         */files: UInt32, 
+        /**
+         * Messages this device holds and can't read. Go on without them with `without_missing`.
+         */unreadable: UInt32, 
+        /**
+         * Messages and settings whose app data differs from what another device moved. Go on with `keep_theirs`.
+         */differing: UInt32, 
+        /**
+         * The others in the conversation it goes to, if one of them isn't in `shown_to`: they will read it. Show
+         * them, and go on with these as `shown_to`.
+         */readers: [String], 
+        /**
+         * Anything else, for the log. Trying again can help.
+         */refused: String?
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MoveOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMoveOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = MoveOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MoveOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .moved(scope: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .blocked(needsMainDevice: try FfiConverterBool.read(from: &buf), arriving: try FfiConverterBool.read(from: &buf), deleted: try FfiConverterBool.read(from: &buf), canResume: try FfiConverterBool.read(from: &buf), files: try FfiConverterUInt32.read(from: &buf), unreadable: try FfiConverterUInt32.read(from: &buf), differing: try FfiConverterUInt32.read(from: &buf), readers: try FfiConverterSequenceString.read(from: &buf), refused: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MoveOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .moved(scope):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(scope, into: &buf)
+            
+        
+        case let .blocked(needsMainDevice,arriving,deleted,canResume,files,unreadable,differing,readers,refused):
+            writeInt(&buf, Int32(2))
+            FfiConverterBool.write(needsMainDevice, into: &buf)
+            FfiConverterBool.write(arriving, into: &buf)
+            FfiConverterBool.write(deleted, into: &buf)
+            FfiConverterBool.write(canResume, into: &buf)
+            FfiConverterUInt32.write(files, into: &buf)
+            FfiConverterUInt32.write(unreadable, into: &buf)
+            FfiConverterUInt32.write(differing, into: &buf)
+            FfiConverterSequenceString.write(readers, into: &buf)
+            FfiConverterOptionString.write(refused, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMoveOutcome_lift(_ buf: RustBuffer) throws -> MoveOutcome {
+    return try FfiConverterTypeMoveOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMoveOutcome_lower(_ value: MoveOutcome) -> RustBuffer {
+    return FfiConverterTypeMoveOutcome.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum MoveState: Equatable, Hashable {
+    
+    /**
+     * `move_chat` can run. `into` is the conversation another device's copy went to, None for a new one.
+     */
+    case ready(into: String?
+    )
+    /**
+     * The account's main device has to say where it goes. Once the person asked to move it, it is asked when it
+     * is in reach.
+     */
+    case needsMainDevice
+    /**
+     * The conversation it goes to hasn't fully reached this device yet.
+     */
+    case arriving
+    /**
+     * Another device moved it, and the person deleted that conversation since.
+     */
+    case deleted
+    /**
+     * It is live in this same account: `resume_chat`. `MoveOptions.instead_of_resuming` moves it all the same.
+     */
+    case canResume
+    /**
+     * The person resumed it. `read_only`: it can only be read until the account gives this device its keys. `unsent`:
+     * how much of what this device wrote the account never got or refused (`unsent`, `settle_unsent`). `member_changes`: how
+     * many changes to who is in it this device made that no one got. They are never sent and don't count here. `settle_unsent` ends the notice.
+     */
+    case resumed(readOnly: Bool, unsent: UInt32, memberChanges: UInt32
+    )
+    /**
+     * This device is in no version 2 account to move it to.
+     */
+    case noAccount
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MoveState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMoveState: FfiConverterRustBuffer {
+    typealias SwiftType = MoveState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MoveState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ready(into: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 2: return .needsMainDevice
+        
+        case 3: return .arriving
+        
+        case 4: return .deleted
+        
+        case 5: return .canResume
+        
+        case 6: return .resumed(readOnly: try FfiConverterBool.read(from: &buf), unsent: try FfiConverterUInt32.read(from: &buf), memberChanges: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 7: return .noAccount
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MoveState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .ready(into):
+            writeInt(&buf, Int32(1))
+            FfiConverterOptionString.write(into, into: &buf)
+            
+        
+        case .needsMainDevice:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .arriving:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .deleted:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .canResume:
+            writeInt(&buf, Int32(5))
+        
+        
+        case let .resumed(readOnly,unsent,memberChanges):
+            writeInt(&buf, Int32(6))
+            FfiConverterBool.write(readOnly, into: &buf)
+            FfiConverterUInt32.write(unsent, into: &buf)
+            FfiConverterUInt32.write(memberChanges, into: &buf)
+            
+        
+        case .noAccount:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMoveState_lift(_ buf: RustBuffer) throws -> MoveState {
+    return try FfiConverterTypeMoveState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMoveState_lower(_ value: MoveState) -> RustBuffer {
+    return FfiConverterTypeMoveState.lower(value)
+}
+
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
@@ -9237,6 +12132,18 @@ public enum SyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErr
     )
     case NewerDatabase(code: UInt32, detail: String
     )
+    case NoAccountLog(code: UInt32, detail: String
+    )
+    case MainDeviceCantLeave(code: UInt32, detail: String
+    )
+    case OptionsChanged(code: UInt32, detail: String
+    )
+    case DeviceBehind(code: UInt32, detail: String
+    )
+    case StartOverFromPhrase(code: UInt32, detail: String
+    )
+    case Version2Off(code: UInt32, detail: String
+    )
 
     
 
@@ -9331,6 +12238,30 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
             detail: try FfiConverterString.read(from: &buf)
             )
         case 17: return .NewerDatabase(
+            code: try FfiConverterUInt32.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 18: return .NoAccountLog(
+            code: try FfiConverterUInt32.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 19: return .MainDeviceCantLeave(
+            code: try FfiConverterUInt32.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 20: return .OptionsChanged(
+            code: try FfiConverterUInt32.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 21: return .DeviceBehind(
+            code: try FfiConverterUInt32.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 22: return .StartOverFromPhrase(
+            code: try FfiConverterUInt32.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 23: return .Version2Off(
             code: try FfiConverterUInt32.read(from: &buf), 
             detail: try FfiConverterString.read(from: &buf)
             )
@@ -9447,6 +12378,42 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
             FfiConverterUInt32.write(code, into: &buf)
             FfiConverterString.write(detail, into: &buf)
             
+        
+        case let .NoAccountLog(code,detail):
+            writeInt(&buf, Int32(18))
+            FfiConverterUInt32.write(code, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .MainDeviceCantLeave(code,detail):
+            writeInt(&buf, Int32(19))
+            FfiConverterUInt32.write(code, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .OptionsChanged(code,detail):
+            writeInt(&buf, Int32(20))
+            FfiConverterUInt32.write(code, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .DeviceBehind(code,detail):
+            writeInt(&buf, Int32(21))
+            FfiConverterUInt32.write(code, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .StartOverFromPhrase(code,detail):
+            writeInt(&buf, Int32(22))
+            FfiConverterUInt32.write(code, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .Version2Off(code,detail):
+            writeInt(&buf, Int32(23))
+            FfiConverterUInt32.write(code, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
         }
     }
 }
@@ -9468,23 +12435,27 @@ public func FfiConverterTypeSyncError_lower(_ value: SyncError) -> RustBuffer {
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-/**
- * Whether a removed device confirmed that it wiped itself (version 2). Shown as "Removed,
- * wipe not confirmed" or "Removed, wiped" on the Devices page.
- */
 
-public enum WipeStatus: Equatable, Hashable {
+public enum UnsentKind: Equatable, Hashable {
     
-    case notRemoved
+    case message
     /**
-     * Removed; no receipt signed by the device has arrived.
+     * `text` is what the message was changed to.
      */
-    case unconfirmed
+    case edit
     /**
-     * Removed, and the device's signed receipt arrived: it wiped itself at `at_ms`, by its clock.
+     * The message shows again until this is sent.
      */
-    case confirmed(atMs: UInt64
+    case deletion
+    /**
+     * `text` is the reaction. It was added, or taken back.
+     */
+    case reaction(added: Bool
     )
+    /**
+     * `text` is the namespace.
+     */
+    case appData
 
 
 
@@ -9493,46 +12464,58 @@ public enum WipeStatus: Equatable, Hashable {
 }
 
 #if compiler(>=6)
-extension WipeStatus: Sendable {}
+extension UnsentKind: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeWipeStatus: FfiConverterRustBuffer {
-    typealias SwiftType = WipeStatus
+public struct FfiConverterTypeUnsentKind: FfiConverterRustBuffer {
+    typealias SwiftType = UnsentKind
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WipeStatus {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnsentKind {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .notRemoved
+        case 1: return .message
         
-        case 2: return .unconfirmed
+        case 2: return .edit
         
-        case 3: return .confirmed(atMs: try FfiConverterUInt64.read(from: &buf)
+        case 3: return .deletion
+        
+        case 4: return .reaction(added: try FfiConverterBool.read(from: &buf)
         )
+        
+        case 5: return .appData
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
-    public static func write(_ value: WipeStatus, into buf: inout [UInt8]) {
+    public static func write(_ value: UnsentKind, into buf: inout [UInt8]) {
         switch value {
         
         
-        case .notRemoved:
+        case .message:
             writeInt(&buf, Int32(1))
         
         
-        case .unconfirmed:
+        case .edit:
             writeInt(&buf, Int32(2))
         
         
-        case let .confirmed(atMs):
+        case .deletion:
             writeInt(&buf, Int32(3))
-            FfiConverterUInt64.write(atMs, into: &buf)
+        
+        
+        case let .reaction(added):
+            writeInt(&buf, Int32(4))
+            FfiConverterBool.write(added, into: &buf)
             
+        
+        case .appData:
+            writeInt(&buf, Int32(5))
+        
         }
     }
 }
@@ -9541,15 +12524,15 @@ public struct FfiConverterTypeWipeStatus: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeWipeStatus_lift(_ buf: RustBuffer) throws -> WipeStatus {
-    return try FfiConverterTypeWipeStatus.lift(buf)
+public func FfiConverterTypeUnsentKind_lift(_ buf: RustBuffer) throws -> UnsentKind {
+    return try FfiConverterTypeUnsentKind.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeWipeStatus_lower(_ value: WipeStatus) -> RustBuffer {
-    return FfiConverterTypeWipeStatus.lower(value)
+public func FfiConverterTypeUnsentKind_lower(_ value: UnsentKind) -> RustBuffer {
+    return FfiConverterTypeUnsentKind.lower(value)
 }
 
 
@@ -10640,6 +13623,102 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAccountBehind: FfiConverterRustBuffer {
+    typealias SwiftType = AccountBehind?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAccountBehind.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAccountBehind.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAccountCheckpoint: FfiConverterRustBuffer {
+    typealias SwiftType = AccountCheckpoint?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAccountCheckpoint.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAccountCheckpoint.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCarried: FfiConverterRustBuffer {
+    typealias SwiftType = Carried?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCarried.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCarried.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCarriedBy: FfiConverterRustBuffer {
+    typealias SwiftType = CarriedBy?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCarriedBy.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCarriedBy.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeConversation: FfiConverterRustBuffer {
     typealias SwiftType = Conversation?
 
@@ -10904,6 +13983,30 @@ fileprivate struct FfiConverterOptionCallbackInterfaceLogListener: FfiConverterR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -10921,6 +14024,56 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAccountBranch: FfiConverterRustBuffer {
+    typealias SwiftType = [AccountBranch]
+
+    public static func write(_ value: [AccountBranch], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAccountBranch.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AccountBranch] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AccountBranch]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAccountBranch.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAccountMember: FfiConverterRustBuffer {
+    typealias SwiftType = [AccountMember]
+
+    public static func write(_ value: [AccountMember], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAccountMember.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AccountMember] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AccountMember]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAccountMember.read(from: &buf))
         }
         return seq
     }
@@ -11079,6 +14232,106 @@ fileprivate struct FfiConverterSequenceTypeBlob: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeChatToMove: FfiConverterRustBuffer {
+    typealias SwiftType = [ChatToMove]
+
+    public static func write(_ value: [ChatToMove], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeChatToMove.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ChatToMove] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ChatToMove]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeChatToMove.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCheckpointChange: FfiConverterRustBuffer {
+    typealias SwiftType = [CheckpointChange]
+
+    public static func write(_ value: [CheckpointChange], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCheckpointChange.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CheckpointChange] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CheckpointChange]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCheckpointChange.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCheckpointConversation: FfiConverterRustBuffer {
+    typealias SwiftType = [CheckpointConversation]
+
+    public static func write(_ value: [CheckpointConversation], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCheckpointConversation.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CheckpointConversation] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CheckpointConversation]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCheckpointConversation.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCheckpointDevice: FfiConverterRustBuffer {
+    typealias SwiftType = [CheckpointDevice]
+
+    public static func write(_ value: [CheckpointDevice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCheckpointDevice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CheckpointDevice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CheckpointDevice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCheckpointDevice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeConversation: FfiConverterRustBuffer {
     typealias SwiftType = [Conversation]
 
@@ -11121,6 +14374,81 @@ fileprivate struct FfiConverterSequenceTypeDevice: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDevice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDeviceClaim: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceClaim]
+
+    public static func write(_ value: [DeviceClaim], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceClaim.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceClaim] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceClaim]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceClaim.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLeftAccount: FfiConverterRustBuffer {
+    typealias SwiftType = [LeftAccount]
+
+    public static func write(_ value: [LeftAccount], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLeftAccount.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LeftAccount] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LeftAccount]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLeftAccount.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLeftDevice: FfiConverterRustBuffer {
+    typealias SwiftType = [LeftDevice]
+
+    public static func write(_ value: [LeftDevice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLeftDevice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LeftDevice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LeftDevice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLeftDevice.read(from: &buf))
         }
         return seq
     }
@@ -11221,6 +14549,31 @@ fileprivate struct FfiConverterSequenceTypeMember: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMember.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMemberName: FfiConverterRustBuffer {
+    typealias SwiftType = [MemberName]
+
+    public static func write(_ value: [MemberName], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMemberName.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MemberName] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MemberName]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMemberName.read(from: &buf))
         }
         return seq
     }
@@ -11404,48 +14757,23 @@ fileprivate struct FfiConverterSequenceTypePeerState: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypePendingDevice: FfiConverterRustBuffer {
-    typealias SwiftType = [PendingDevice]
+fileprivate struct FfiConverterSequenceTypePersonOut: FfiConverterRustBuffer {
+    typealias SwiftType = [PersonOut]
 
-    public static func write(_ value: [PendingDevice], into buf: inout [UInt8]) {
+    public static func write(_ value: [PersonOut], into buf: inout [UInt8]) {
         let len = Int32(value.count)
         writeInt(&buf, len)
         for item in value {
-            FfiConverterTypePendingDevice.write(item, into: &buf)
+            FfiConverterTypePersonOut.write(item, into: &buf)
         }
     }
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PendingDevice] {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PersonOut] {
         let len: Int32 = try readInt(&buf)
-        var seq = [PendingDevice]()
+        var seq = [PersonOut]()
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
-            seq.append(try FfiConverterTypePendingDevice.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypePendingRootReset: FfiConverterRustBuffer {
-    typealias SwiftType = [PendingRootReset]
-
-    public static func write(_ value: [PendingRootReset], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypePendingRootReset.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PendingRootReset] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [PendingRootReset]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypePendingRootReset.read(from: &buf))
+            seq.append(try FfiConverterTypePersonOut.read(from: &buf))
         }
         return seq
     }
@@ -11629,6 +14957,106 @@ fileprivate struct FfiConverterSequenceTypeTag: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeUnlistedDevice: FfiConverterRustBuffer {
+    typealias SwiftType = [UnlistedDevice]
+
+    public static func write(_ value: [UnlistedDevice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnlistedDevice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UnlistedDevice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UnlistedDevice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnlistedDevice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUnseenAdmission: FfiConverterRustBuffer {
+    typealias SwiftType = [UnseenAdmission]
+
+    public static func write(_ value: [UnseenAdmission], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnseenAdmission.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UnseenAdmission] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UnseenAdmission]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnseenAdmission.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUnseenRemoval: FfiConverterRustBuffer {
+    typealias SwiftType = [UnseenRemoval]
+
+    public static func write(_ value: [UnseenRemoval], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnseenRemoval.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UnseenRemoval] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UnseenRemoval]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnseenRemoval.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUnsent: FfiConverterRustBuffer {
+    typealias SwiftType = [Unsent]
+
+    public static func write(_ value: [Unsent], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnsent.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Unsent] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Unsent]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnsent.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeUpgradeBlocker: FfiConverterRustBuffer {
     typealias SwiftType = [UpgradeBlocker]
 
@@ -11646,6 +15074,31 @@ fileprivate struct FfiConverterSequenceTypeUpgradeBlocker: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeUpgradeBlocker.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUpgradeCandidate: FfiConverterRustBuffer {
+    typealias SwiftType = [UpgradeCandidate]
+
+    public static func write(_ value: [UpgradeCandidate], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUpgradeCandidate.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UpgradeCandidate] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UpgradeCandidate]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUpgradeCandidate.read(from: &buf))
         }
         return seq
     }
@@ -11932,6 +15385,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_outgoingstream_push_reasoning() != 36204) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_account_status() != 38432) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_account_version() != 3523) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11950,7 +15406,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_api_version() != 54096) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_approve_device() != 48940) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_approve_device() != 53994) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_approve_pairing() != 36731) {
@@ -11968,6 +15424,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_change_role() != 39299) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_checkpoint_options() != 23762) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_close() != 65443) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11977,9 +15436,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_confirm_phrase_saved() != 63556) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_confirm_root_reset() != 7534) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_conversation() != 16945) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11987,6 +15443,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_conversations_filtered() != 58942) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_conversations_to_finish() != 39581) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_create_conversation() != 363) {
@@ -12004,7 +15463,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_delete_local_conversation() != 56390) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_delete_message() != 41746) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_delete_message() != 33725) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_delete_message_in() != 64942) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_describe_access() != 41920) {
@@ -12022,7 +15484,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_diagnostics() != 10528) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_dismiss_checkpoint() != 3487) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_dismiss_locked_databases() != 15533) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_dismiss_old_device() != 34329) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_dismiss_unseen_removal() != 20129) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_edit_message() != 43399) {
@@ -12034,6 +15505,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_fetch_attachment() != 61109) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_finish_conversations() != 56862) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_import_legacy_conversation() != 61625) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12043,13 +15517,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_is_online() != 20242) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_leave_account() != 16591) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_keep_list() != 12763) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_leave_account() != 2465) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_leave_conversation() != 55451) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_leave_pending() != 3102) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_leave_pending() != 40290) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_left_accounts() != 51297) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_live_state() != 13237) {
@@ -12061,6 +15541,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_locked_databases() != 59836) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_make_main_device() != 23574) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_mark_read() != 8068) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12068,6 +15551,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_messages() != 22134) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_move_chat() != 23255) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_move_status() != 6586) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_move_to_new_account() != 24801) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_nearby_pairing_hosts() != 56748) {
@@ -12079,19 +15571,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_pair_with_host() != 420) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_pair_with_offer() != 56876) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_pair_with_offer() != 11837) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_pairing_offer() != 38984) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_pending_devices() != 36288) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_pending_outbox_total() != 45508) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_pending_root_resets() != 50087) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_promote_to_synced() != 25097) {
@@ -12112,10 +15598,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_read_attachment() != 16612) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_recover_account() != 31015) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_recover_from_phrase() != 60845) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_recover_from_phrase() != 9406) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_recovery_available() != 7311) {
@@ -12133,7 +15616,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_remove() != 36601) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_remove_devices() != 29745) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_remove_devices() != 22995) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_remove_reaction() != 60212) {
@@ -12145,7 +15628,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_request_history() != 14395) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_reset() != 3002) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_reset() != 63894) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_resolve_agent() != 57347) {
@@ -12154,16 +15637,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_resume() != 44127) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_resume_chat() != 16545) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_revoke_and_rotate() != 28246) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_revoke_device() != 53280) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_revoke_device() != 209) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_root_reset() != 31309) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_rotate_root() != 17799) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_rotate_root() != 53570) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_search() != 46797) {
@@ -12217,7 +15700,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_set_sort_order() != 18387) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_sign_out() != 23746) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_settle_unsent() != 47272) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_sign_out() != 45049) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_start_over() != 33274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_start_over_from_phrase() != 41056) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_storage_usage() != 22629) {
@@ -12241,10 +15733,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_sync_status() != 63566) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_upgrade_account() != 51633) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_unsent() != 62382) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_upgrade_account() != 61348) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_upgrade_blockers() != 16597) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_upgrade_candidates() != 2419) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_user_key() != 10825) {

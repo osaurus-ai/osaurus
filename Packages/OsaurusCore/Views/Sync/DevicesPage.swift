@@ -82,8 +82,6 @@ struct DevicesPage: View {
         } content: {
             statusLine
             notices
-            SyncPendingSection(
-                account: account, status: model, onRemove: remove, onError: { actionError = $0 })
             if !listedDevices.isEmpty || showsLegacyPhone { devicesSection }
         }
         .sheet(isPresented: $isAdding, onDismiss: stopAdding) { addSheet }
@@ -205,27 +203,23 @@ struct DevicesPage: View {
                 SettingsButton(.secondary, "Try again") { model.retryOpen() }
             }
         }
-        if account.removedFromAccount {
-            SettingsCallout(
-                icon: "iphone.slash",
-                title: "This Mac Was Removed From Your Osaurus Account",
-                message: "Another of your devices removed it, so this Mac erased its synced chats. Chats that were only on this Mac are still here. To sync again, add this Mac from one of your devices.",
-                tone: .warning
-            )
-            .dismissible { account.dismissRemovedNotice() }
-        } else if model.revoked, !account.isVersion2 {
+        if model.revoked, !account.isVersion2 {
             SyncWayBackNotice(
                 model: model,
                 onPair: startAdding,
                 onOpenSettings: { AppDelegate.shared?.showManagementWindow(initialTab: .syncAdvanced) },
                 onError: { actionError = $0 })
+        } else if model.revoked {
+            SettingsCallout(
+                icon: "iphone.slash",
+                title: "This Mac Was Removed",
+                message: "Its chats stay here to read, but they no longer sync.",
+                tone: .warning
+            )
         }
         if model.recoveryAvailable { recoveryNotice }
-        SyncRootResetNotices(account: account, status: model, onError: { actionError = $0 })
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
-        if !account.removedFromAccount {
-            SyncUpgradeCard(account: account, status: model, onRemove: remove)
-        }
+        SyncUpgradeCard(account: account, status: model, onRemove: remove)
         if account.isVersion2, account.role == .member {
             SettingsCallout(
                 icon: "person.badge.shield.checkmark",
@@ -350,10 +344,9 @@ struct DevicesPage: View {
 
     // MARK: - Devices
 
-    /// Devices that sync. This Mac stays here even when removed (its own notice says so). Devices
-    /// waiting for approval have their own section (`SyncPendingSection`).
+    /// Devices that sync. This Mac stays here even when removed (its own notice says so).
     private var activeDevices: [Device] {
-        model.devices.filter { ($0.isSelf || !$0.revoked) && !($0.pending && !$0.isSelf) }
+        model.devices.filter { $0.isSelf || !$0.revoked }
     }
 
     /// Devices removed from the account: Sync keeps them for good so it can keep turning them away.
@@ -397,8 +390,7 @@ struct DevicesPage: View {
     private func deviceRow(_ device: Device) -> some View {
         SettingsRow(
             title: device.name,
-            description: Self.grantDetail(for: device)
-                ?? Self.detail(for: device, model: model, showsRole: account.isVersion2),
+            description: Self.detail(for: device, model: model, showsRole: account.isVersion2),
             verbatimTitle: true,
             verbatimDescription: true,
             leading: { SettingsIconTile(icon: device.devicePlatform.symbol) }
@@ -436,8 +428,6 @@ struct DevicesPage: View {
             StatusChip(L("This Mac"), tone: .neutral)
         } else if device.revoked {
             StatusChip(L("Removed"), tone: .neutral)
-        } else if device.pending {
-            StatusChip(L("Waiting for Approval"), tone: .warning)
         } else if model.isSyncing(device) {
             StatusChip(L("Syncing"), tone: .accent, showsDot: true, pulses: true)
         } else if model.isConnected(device) {
@@ -487,19 +477,6 @@ struct DevicesPage: View {
                 actionError = error.syncUserMessage
             }
         }
-    }
-
-    /// Account version 2, in place of `detail`: whether a removed device confirmed it erased its copy
-    /// (only its signed receipt confirms it), or that a device is waiting to be let in.
-    static func grantDetail(for device: Device) -> String? {
-        guard !device.isSelf else { return nil }
-        let kind = device.devicePlatform.kindLabel
-        switch device.wipe {
-        case .confirmed: return String(format: L("%@ · Removed, wipe confirmed"), kind)
-        case .unconfirmed: return String(format: L("%@ · Removed, wipe not confirmed"), kind)
-        case .notRemoved: break
-        }
-        return device.pending ? String(format: L("%@ · Waiting for approval"), kind) : nil
     }
 
     // MARK: - An iPhone paired the old way

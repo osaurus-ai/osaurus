@@ -20,7 +20,8 @@ struct SyncOwnChatTests {
         Conversation(
             scope: "scope", kind: .conversation, title: "t", pinned: false, sortOrder: nil, archived: false,
             lastActivityHlc: 0, lastPreview: nil, unread: 0, myRole: nil, members: [], replication: .synced,
-            createdMs: 0, messageCount: 0, tags: tags.map { Tag(key: $0.key, value: $0.value) }, appData: [])
+            createdMs: 0, messageCount: 0, tags: tags.map { Tag(key: $0.key, value: $0.value) }, appData: [], readOnly: false,
+            fromLeftAccount: false)
     }
 
     private func message(
@@ -36,7 +37,7 @@ struct SyncOwnChatTests {
         return SyncMessage(
             id: "m", scope: "scope", hlc: 0, timestampMs: 0, authorDevice: author, author: "u:me",
             isAgent: isAgent, role: role, content: "Hi", blobs: [], replyTo: nil, toolCallId: nil, toolName: nil,
-            edited: false, delivery: .delivered, reactions: [], appData: appData ?? [])
+            edited: false, carried: nil, delivery: .delivered, reactions: [], appData: appData ?? [])
     }
 
     // MARK: - Which conversations

@@ -18,6 +18,12 @@ public enum SyncErrorCode {
     public static let keyStore: UInt32 = 113
     public static let corrupt: UInt32 = 114
     public static let newerDatabase: UInt32 = 115
+    public static let noAccountLog: UInt32 = 116
+    public static let mainDeviceCantLeave: UInt32 = 117
+    public static let optionsChanged: UInt32 = 118
+    public static let deviceBehind: UInt32 = 119
+    public static let startOverFromPhrase: UInt32 = 120
+    public static let version2Off: UInt32 = 121
     public static let internalError: UInt32 = 199
 }
 
@@ -29,7 +35,10 @@ extension SyncError {
              let .AlreadyOpen(code, _), let .DeviceRevoked(code, _), let .NoKey(code, _),
              let .Network(code, _), let .IncompatibleVersion(code, _), let .Pairing(code, _),
              let .Closed(code, _), let .KeyStore(code, _), let .Internal(code, _),
-             let .Corrupt(code, _), let .NewerDatabase(code, _):
+             let .Corrupt(code, _), let .NewerDatabase(code, _), let .NoAccountLog(code, _),
+             let .MainDeviceCantLeave(code, _), let .OptionsChanged(code, _),
+             let .DeviceBehind(code, _), let .StartOverFromPhrase(code, _),
+             let .Version2Off(code, _):
             return code
         }
     }
@@ -51,7 +60,8 @@ extension SyncCore {
     /// Opens the core with the bindings' API version filled in.
     ///
     /// `history` nil picks the platform default: the last 90 days on iOS with older ranges on
-    /// demand, everything on macOS. `maxAppDataBytes` nil keeps the 64 KiB default.
+    /// demand, everything on macOS. `maxAppDataBytes` nil keeps the 64 KiB default. `allowVersion2` lets this device
+    /// make, move to or join an account on version 2; leave it off in a build that doesn't offer version 2.
     public static func open(
         dataDirectory: URL,
         deviceName: String,
@@ -59,6 +69,7 @@ extension SyncCore {
         history: HistoryMode? = nil,
         network: NetworkConfig = defaultNetworkConfig(),
         maxAppDataBytes: UInt32? = nil,
+        allowVersion2: Bool = false,
         keyStore: KeyStore = KeychainKeyStore()
     ) throws -> SyncCore {
         let config = CoreConfig(
@@ -68,7 +79,8 @@ extension SyncCore {
             history: history,
             network: network,
             maxAppDataBytes: maxAppDataBytes,
-            apiVersion: OsaurusSync.apiVersion()
+            apiVersion: OsaurusSync.apiVersion(),
+            allowVersion2: allowVersion2
         )
         return try SyncCore.open(config: config, keyStore: keyStore)
     }

@@ -190,7 +190,7 @@ extension SyncMacHookTests {
 
         @Test("roles come from the account: version 2 by role, a device without one or unknown as a Member")
         func requesterRoles() {
-            func device(_ id: String, _ role: DeviceRole?, revoked: Bool = false, pending: Bool = false) -> Device {
+            func device(_ id: String, _ role: DeviceRole?, revoked: Bool = false) -> Device {
                 Device(
                     id: id,
                     user: "u",
@@ -201,21 +201,17 @@ extension SyncMacHookTests {
                     isSelf: false,
                     role: role,
                     addedBy: nil,
-                    addedMs: nil,
-                    wipe: .notRemoved,
-                    pending: pending
+                    addedMs: nil
                 )
             }
             let devices = [
                 device("ad", .admin), device("me", .member), device("no", nil), device("gone", .admin, revoked: true),
-                device("wait", .admin, pending: true),
             ]
             #expect(SyncRequester.of(device: "AD", devices: devices, isVersion2: true) == .admin)
             #expect(SyncRequester.of(device: "me", devices: devices, isVersion2: true) == .member)
             #expect(SyncRequester.of(device: "no", devices: devices, isVersion2: true) == .member)
             #expect(SyncRequester.of(device: "no", devices: devices, isVersion2: false) == .unroled)
             #expect(SyncRequester.of(device: "gone", devices: devices, isVersion2: true) == nil)
-            #expect(SyncRequester.of(device: "wait", devices: devices, isVersion2: true) == nil)
             #expect(SyncRequester.of(device: "else", devices: devices, isVersion2: false) == nil)
             #expect(SyncRequester.of(device: nil, devices: devices, isVersion2: true) == .member)
         }
