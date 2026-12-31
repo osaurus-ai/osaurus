@@ -521,7 +521,8 @@ flag also answers its own chats:
 - A Mac without the flag ignores the turn. The iPhone MUST check the flag on the chat's Mac
   before sending to one of its own chats.
 - On launch the Mac reads only chats active within the hour-old cutoff, since older requests
-  aren't started. While running, it reads only the latest message of a changed chat.
+  aren't started. While running, it listens to the messages of all its own chats, and reads only
+  the latest one of a chat that got a request.
 
 Tests: `SyncOwnChatTests`.
 
