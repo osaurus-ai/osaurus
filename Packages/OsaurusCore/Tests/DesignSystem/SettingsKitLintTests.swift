@@ -37,7 +37,7 @@ struct SettingsKitLintTests {
 
     /// Top-level `Views/` folders that are not part of the Management window.
     static let excludedFolders: Set<String> = [
-        "Chat", "Onboarding", "DesignSystem", "Toast", "Pairing", "Wrapped",
+        "Chat", "Onboarding", "DesignSystem", "Toast", "Pairing",
     ]
 
     static let rules: [Rule] = [
