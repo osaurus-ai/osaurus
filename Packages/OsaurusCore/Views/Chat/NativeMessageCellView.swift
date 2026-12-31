@@ -3503,6 +3503,7 @@ final class NativeMessageCellView: NSTableCellView {
                 }
             )
         } else if let mv = userTextView, !text.isEmpty {
+            mv.selectionBackdropColor = NSColor(theme.chat.userBackground)
             mv.linkContextProvider = context.linkContextProvider
             mv.onHeightChanged = { [weak self] in
                 guard let self, let id = self.currentBlockId else { return }

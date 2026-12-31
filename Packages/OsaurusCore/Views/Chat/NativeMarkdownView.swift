@@ -30,6 +30,22 @@ final class NativeMarkdownView: NSView {
     /// Set before configuration when the enclosing bubble owns text padding.
     /// Other message surfaces keep their existing renderer spacing.
     var includesVerticalPadding = true
+    /// Surface color behind this view when rendered inside a tinted bubble
+    /// (such as a user message). Used to ensure text selection highlights stay
+    /// visually distinct if `theme.selection.background` blends into the bubble.
+    var selectionBackdropColor: NSColor? {
+        didSet {
+            guard oldValue != selectionBackdropColor else { return }
+            if let tv = textView, let theme = lastThemeForLayout {
+                updateTextViewColors(tv, theme: theme)
+            }
+            for entry in segmentViews {
+                if let child = entry.view as? NativeMarkdownView {
+                    child.selectionBackdropColor = selectionBackdropColor
+                }
+            }
+        }
+    }
     /// Set before configuration on a row cut from a longer reply: the joined
     /// side has no padding, and the cell sets the gap to its neighbor.
     private(set) var joinsPrevious = false
@@ -417,7 +433,7 @@ final class NativeMarkdownView: NSView {
             tv.needsDisplay = true
             return
         }
-        let color = NSColor(theme.selection.background)
+        let color = Self.resolvedSelectionBackground(theme: theme, backdrop: selectionBackdropColor)
         // Current match: same treatment browsers use — clearly warmer and
         // more opaque than the surrounding matches, readable on both light
         // and dark themes.
@@ -1148,6 +1164,7 @@ final class NativeMarkdownView: NSView {
                     register(mv)
                 }
                 mv.includesVerticalPadding = includesVerticalPadding
+                mv.selectionBackdropColor = selectionBackdropColor
                 mv.setJoins(
                     previous: joinsPrevious && seg.id == segments.first?.id,
                     next: joinsNext && seg.id == segments.last?.id)
@@ -1371,7 +1388,7 @@ final class NativeMarkdownView: NSView {
         if tv.isEditable { tv.isEditable = false }
         if !tv.isSelectable { tv.isSelectable = true }
         tv.selectedTextAttributes = [
-            .backgroundColor: NSColor(theme.selection.background),
+            .backgroundColor: Self.resolvedSelectionBackground(theme: theme, backdrop: selectionBackdropColor),
             .foregroundColor: NSColor(theme.selection.foreground),
         ]
         tv.insertionPointColor = NSColor(theme.cursor)
@@ -1384,6 +1401,43 @@ final class NativeMarkdownView: NSView {
         tv.blockquoteBarColor = NSColor(theme.border.strong)
         tv.secondaryBackgroundColor = NSColor(theme.surface.subtle)
         RichTextInspectionStyle.prepare(tv, theme: theme)
+    }
+
+    /// Resolves the text-selection background color so it remains visibly
+    /// distinct against `backdrop` (e.g. a user message bubble whose surface
+    /// color matches `theme.selection.background` in Light mode).
+    static func resolvedSelectionBackground(
+        theme: any ThemeProtocol,
+        backdrop: NSColor?
+    ) -> NSColor {
+        let preferred = NSColor(theme.selection.background)
+        guard let backdrop else { return preferred }
+        if selectionContrasts(preferred, against: backdrop) {
+            return preferred
+        }
+        let fallback = NSColor(theme.surface.pressed)
+        if selectionContrasts(fallback, against: backdrop) {
+            return fallback
+        }
+        return NSColor(theme.border.default)
+    }
+
+    private static func selectionContrasts(_ fill: NSColor, against surface: NSColor) -> Bool {
+        guard let fillRGB = themeRGB(fill), let surfaceRGB = themeRGB(surface) else {
+            return true
+        }
+        let composited = fillRGB.a < 1 ? ThemeColorMath.over(fillRGB, surfaceRGB) : fillRGB
+        return ThemeColorMath.contrast(composited, surfaceRGB) >= 1.15
+    }
+
+    private static func themeRGB(_ color: NSColor) -> ThemeRGB? {
+        guard let srgb = color.usingColorSpace(.sRGB) else { return nil }
+        return ThemeRGB(
+            r: Double(srgb.redComponent),
+            g: Double(srgb.greenComponent),
+            b: Double(srgb.blueComponent),
+            a: Double(srgb.alphaComponent)
+        )
     }
 
     private func scheduleBackgroundParse(text: String) {
@@ -1592,6 +1646,7 @@ final class NativeMarkdownView: NSView {
     func resetForReuse() {
         exitStreamingMode()
         fader.snap()
+        selectionBackdropColor = nil
         lastBlocks = []
         lastIsStreaming = false
         lastLayoutWidthForHeight = -1
