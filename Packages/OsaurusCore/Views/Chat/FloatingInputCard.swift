@@ -954,8 +954,6 @@ struct FloatingInputCard: View {
 
     private var inputCardWithAnchoredMenus: some View {
         inputCard
-        // Seasonal snow settles on this card's top edge (see `WrappedSnowPile`).
-        .wrappedSnowPileSurface(cornerRadius: composerRadius)
         .lessonAnchor("lessons.composer", radius: composerRadius)
         .anchoredCard(isPresented: $showWorkflowPicker, size: CGSize(width: 640, height: workflowPickerHeight),
                       alignment: .leading, constrainToWindow: true, takesFocus: true,

@@ -523,10 +523,6 @@ final class ChatSession: ObservableObject {
     var nextSendAuthor: ParticipantRef?
 
     // MARK: - Persistence Properties
-    /// Goes up each time the session is reset to a new chat, even one that
-    /// was already empty, so per-chat view state can start over.
-    @Published private(set) var freshChatCount = 0
-
     @Published var sessionId: UUID? {
         didSet {
             // One harness process per open chat: the chat this session
@@ -3749,7 +3745,6 @@ final class ChatSession: ObservableObject {
     }
 
     func reset() {
-        freshChatCount += 1
         nextTurnOverrides = ChatTurnOverrides()
         turnParametersError = nil
         savedTurnOverridesOnCancel = nil
@@ -11046,11 +11041,6 @@ struct ChatView: View {
 
     @State private var focusTrigger: Int = 0
     @StateObject private var composerController = TextViewFocusController()
-    /// Seasonal snow was shaken off (window shake). Stays off until the chat
-    /// leaves the empty greeting, so the next empty chat snows again.
-    @State private var snowShakenOff = false
-    /// Review year the user closed the Wrapped chip for; no snow that year.
-    @AppStorage(WrappedWindow.dismissedYearKey) private var wrappedDismissedYear = 0
     @State private var isPinnedToBottom: Bool = true
     /// User-adjustable width of the History sidebar, persisted across launches
     /// so a chosen width sticks. Clamped to `sidebarWidthRange` on read so a
@@ -12492,13 +12482,6 @@ struct ChatView: View {
                     }
                         .padding(.top, topInset)
 
-                    // Seasonal snow behind the new-chat greeting; winds down
-                    // once the chat has messages.
-                    if WrappedWindow.isInSeason {
-                        WrappedChatSnowfall(isActive: showsSeasonalSnow, isColorful: !theme.isDark)
-                            .padding(.top, topInset)
-                    }
-
                     // Paper's creation split reuses the same live thread and
                     // composer, with the existing draft editor to its right.
                     VStack(spacing: theme.space.s12) {
@@ -12997,22 +12980,6 @@ struct ChatView: View {
                     .zIndex(2)
                 }
                 .environment(\.workflowSharedGrid, windowState.workflowsShowsGrid)
-                // Seasonal snow settling on the composer's top edge; it
-                // winds down with the background snow.
-                .wrappedSnowPile(
-                    isActive: showsSeasonalSnow,
-                    isShown: isChatSurfaceShown,
-                    isColorful: !theme.isDark,
-                    onShake: { snowShakenOff = true }
-                )
-                // Shaken-off snow stays off for this chat only: it returns once the
-                // chat gets messages or a different or new chat opens, but not
-                // when another page covers this one for a while.
-                .onChange(of: session.hasVisibleThreadMessages) { _, has in
-                    if has { snowShakenOff = false }
-                }
-                .onChange(of: session.sessionId) { _, _ in snowShakenOff = false }
-                .onChange(of: session.freshChatCount) { _, _ in snowShakenOff = false }
                 // Computer Use gated-action confirmations. Process-wide queue so
                 // the in-tool loop (which has no ChatSession handle) can park a
                 // request the user resolves; rendered above the input bar like the
@@ -13484,27 +13451,6 @@ struct ChatView: View {
     /// if defined, else the built-in defaults (configure-oriented for the
     /// default Osaurus agent, chat-oriented for everything else).
     /// The active tab when it shows a workflow instead of a conversation.
-    /// Snow shows only on the plain new-chat greeting: no messages yet, not
-    /// waking a saved transcript, and not a workflow, agent-creation or
-    /// workflow-run surface.
-    private var showsSeasonalSnow: Bool {
-        !snowShakenOff && isSnowyGreeting
-    }
-
-    private var isSnowyGreeting: Bool {
-        !WrappedWindow.isDismissed(year: wrappedDismissedYear) && isChatSurfaceShown
-            && !session.hasVisibleThreadMessages && !session.isHydratingTranscript
-            && activeWorkflowTab == nil && !windowState.workflowsShowsGrid
-            && !isWorkflowCreation && !isAgentCreation
-    }
-
-    /// Spaces, Settings, Insights, Help, the workflow library and the All
-    /// chats page cover the chat but keep it alive underneath; snow must not
-    /// run (or draw) there.
-    private var isChatSurfaceShown: Bool {
-        windowState.mainSurface == .chat && !windowState.chatPage.isAllChats
-    }
-
     private var isWorkflowCreation: Bool {
         windowState.mainSurface == .workflows && !windowState.showsWorkflowLibrary
             && windowState.agentId == Agent.architectId && activeWorkflowTab == nil
