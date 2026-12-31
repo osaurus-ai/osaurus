@@ -19,6 +19,9 @@ final class SyncAccountModel: ObservableObject {
 
     /// 1 or 2 as this Mac knows the account; nil until sync opens.
     @Published private(set) var accountVersion: UInt32?
+    /// What the core reports about the account: its main device, its members and where this Mac
+    /// stands. Nil until read.
+    @Published private(set) var accountStatus: AccountStatus?
     /// This Mac's role on version 2; nil on version 1.
     @Published private(set) var role: DeviceRole?
     @Published private(set) var blockers: [UpgradeBlocker] = []
@@ -70,6 +73,7 @@ final class SyncAccountModel: ObservableObject {
 
     private struct Snapshot: Sendable {
         var version: UInt32 = 1
+        var status: AccountStatus?
         var role: DeviceRole?
         var removed = false
         var blockers: [UpgradeBlocker] = []
@@ -80,6 +84,11 @@ final class SyncAccountModel: ObservableObject {
     var isVersion2: Bool { (accountVersion ?? 1) >= 2 }
     /// On version 2 an admin device approves waiting devices. Adding one asks the core (`startAddDevice`).
     var isAdmin: Bool { role == .admin }
+    /// The account's main device as the core reports it; never worked out from `Device.role`, which
+    /// more than one device can hold as an admin.
+    var mainDevice: String? { accountStatus?.admin }
+    /// This Mac is in the account, and another device is the main one.
+    var isMember: Bool { SyncVersion2.isMember(accountStatus) }
 
     var card: SyncVersion2.Card {
         let status = SyncStatusModel.shared
@@ -92,6 +101,7 @@ final class SyncAccountModel: ObservableObject {
     func refresh() {
         guard let core = SyncService.shared.core else {
             accountVersion = nil
+            accountStatus = nil
             role = nil
             isRemoved = false
             blockers = []
@@ -103,6 +113,7 @@ final class SyncAccountModel: ObservableObject {
             let snapshot = await Task.detached(priority: .utility) { Self.read(core, offered: offered) }.value
             guard SyncService.shared.core === core else { return }
             self.accountVersion = snapshot.version
+            if self.accountStatus != snapshot.status { self.accountStatus = snapshot.status }
             self.role = snapshot.role
             if self.isRemoved != snapshot.removed { self.isRemoved = snapshot.removed }
             self.blockers = snapshot.blockers
@@ -115,6 +126,7 @@ final class SyncAccountModel: ObservableObject {
     nonisolated private static func read(_ core: SyncCore, offered: Bool) -> Snapshot {
         var snapshot = Snapshot()
         snapshot.version = (try? core.accountVersion()) ?? 1
+        snapshot.status = try? core.accountStatus()
         if snapshot.version >= 2 {
             let me = (try? core.devices())?.first(where: \.isSelf)
             snapshot.role = me?.role
@@ -145,7 +157,8 @@ final class SyncAccountModel: ObservableObject {
             break
         }
         switch event {
-        case .identityChanged, .devicesChanged, .deviceAdded, .peerRevoked, .selfRevoked:
+        case .identityChanged, .devicesChanged, .deviceAdded, .peerRevoked, .selfRevoked,
+            .accountStatusChanged, .accountConflictChanged:
             refresh()
         default:
             break

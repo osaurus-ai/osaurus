@@ -4006,74 +4006,6 @@
         }
       }
     },
-    "2: device grants, this Mac is a member" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "2: Gerätefreigaben, dieser Mac ist Mitglied"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "2: 기기 권한, 이 Mac은 구성원"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "2: разрешения устройств, этот Mac — участник"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "2：设备授权，此 Mac 为成员"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "2：裝置授權，此 Mac 為成員"
-          }
-        }
-      }
-    },
-    "2: device grants, this Mac is an admin" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "2: Gerätefreigaben, dieser Mac ist Admin"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "2: 기기 권한, 이 Mac은 관리자"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "2: разрешения устройств, этот Mac — администратор"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "2：设备授权，此 Mac 为管理员"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "2：裝置授權，此 Mac 為管理員"
-          }
-        }
-      }
-    },
     "A device still needs the latest Osaurus. Update it and let it connect, or remove it, then try again." : {
       "localizations" : {
         "de" : {
@@ -409015,6 +408947,74 @@
         }
       }
     },
+    "2: device grants" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: Gerätefreigaben"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: 기기 권한"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: разрешения устройств"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2：设备授权"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2：裝置授權"
+          }
+        }
+      }
+    },
+    "2: device grants, this Mac is the main device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: Gerätefreigaben, dieser Mac ist das Hauptgerät"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: 기기 권한, 이 Mac이 기본 기기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: разрешения устройств, этот Mac — главное устройство"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2：设备授权，此 Mac 为主设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2：裝置授權，此 Mac 為主要裝置"
+          }
+        }
+      }
+    },
     "Accent" : {
       "localizations" : {
         "de" : {
@@ -409621,6 +409621,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "開啟裝置"
+          }
+        }
+      }
+    },
+    "Main Device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hauptgerät"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기본 기기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Главное устройство"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "主设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "主要裝置"
           }
         }
       }
