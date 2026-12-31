@@ -96,6 +96,16 @@ public final class StorageMutationGate {
         NotificationCenter.default.post(name: Self.didFinishMutatingNotification, object: nil)
     }
 
+    /// `endMutating()` for a mutation that ran off the main thread. Clears
+    /// the lock-free flag before hopping to the main actor, so a main thread
+    /// parked in `blockingAwaitNotMutating()` is let go: it is usually inside
+    /// a main-actor job, where the hop itself could never run
+    /// (APPLE-MACOS-33G).
+    nonisolated public func finishMutating() async {
+        Self.isMutatingAtomic.store(false)
+        await MainActor.run { endMutating() }
+    }
+
     // MARK: - Gating
 
     /// Async gate: resolves immediately unless a rotation is in
@@ -137,12 +147,6 @@ public final class StorageMutationGate {
         }
 
         // Slow path: park until the rotation finishes.
-        let semaphore = DispatchSemaphore(value: 0)
-        Task { @MainActor in
-            await shared.awaitNotMutating()
-            semaphore.signal()
-        }
-
         if Thread.isMainThread {
             // Ledger entry: the run-loop spin keeps the UI painting, but a
             // rotation that never ends would still be a user-visible stall —
@@ -151,11 +155,29 @@ public final class StorageMutationGate {
                 subsystem: "storage", operation: "await-key-rotation"
             )
             defer { MainThreadOperationLedger.shared.end(token) }
-            while semaphore.wait(timeout: .now() + 0.05) == .timedOut {
-                RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
-            }
+            parkMainThreadWhileMutating()
         } else {
+            let semaphore = DispatchSemaphore(value: 0)
+            Task { @MainActor in
+                await shared.awaitNotMutating()
+                semaphore.signal()
+            }
             semaphore.wait()
         }
+    }
+
+    /// Spins the main run loop until no mutation is running. Polls the
+    /// lock-free flag: a run loop nested in a main-actor job never runs other
+    /// main-actor work, so waiting on a `@MainActor` task here deadlocks.
+    /// Returns false when `timeout` passed first.
+    @discardableResult
+    nonisolated static func parkMainThreadWhileMutating(timeout: TimeInterval = .infinity) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while isMutatingAtomic.load() {
+            guard Date() < deadline else { return false }
+            Thread.sleep(forTimeInterval: 0.02)
+            RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+        }
+        return true
     }
 }

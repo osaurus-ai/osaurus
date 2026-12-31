@@ -80,6 +80,14 @@ public final class WorkflowRunStore: ObservableObject {
         return opened
     }
 
+    /// `ensureOpen()` for async callers: suspends while storage is being
+    /// converted or rekeyed (every launch, briefly) rather than parking the
+    /// main thread in `open()`.
+    private func ensureOpenAfterMutation() async -> Bool {
+        await StorageMutationGate.shared.awaitNotMutating()
+        return ensureOpen()
+    }
+
     public func record(_ run: WorkflowRun) {
         var run = run
         // The runner records from its own copy, which does not see replies
@@ -212,7 +220,7 @@ public final class WorkflowRunStore: ObservableObject {
     /// One workflow's persisted runs, newest first, decoded off the main
     /// actor. Live runs are not merged in.
     public func loadRuns(workflowID: UUID, limit: Int = 50, includeTests: Bool = true) async -> [WorkflowRun] {
-        guard ensureOpen() else { return [] }
+        guard await ensureOpenAfterMutation() else { return [] }
         let database = database
         let writer = writer
         return await Task.detached(priority: .userInitiated) {
@@ -223,7 +231,7 @@ public final class WorkflowRunStore: ObservableObject {
 
     /// The newest persisted runs one placed widget started, tests left out.
     public func loadRuns(widgetInstanceID: UUID, workflowID: UUID, limit: Int) async -> [WorkflowRun] {
-        guard ensureOpen() else { return [] }
+        guard await ensureOpenAfterMutation() else { return [] }
         let database = database
         let writer = writer
         return await Task.detached(priority: .userInitiated) {
@@ -242,12 +250,12 @@ public final class WorkflowRunStore: ObservableObject {
     /// output, so they are decoded off the main actor.
     public func loadRecentRunsIfNeeded(limit: Int = 200) async {
         guard recentPersisted == nil, !isLoadingRecent else { return }
-        guard ensureOpen() else {
+        isLoadingRecent = true
+        defer { isLoadingRecent = false }
+        guard await ensureOpenAfterMutation() else {
             recentPersisted = []
             return
         }
-        isLoadingRecent = true
-        defer { isLoadingRecent = false }
         let database = database
         recentPersisted = await Task.detached(priority: .userInitiated) {
             (try? database.recentRuns(limit: limit)) ?? []
