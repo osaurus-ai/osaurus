@@ -879,6 +879,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             } else {
                 log.info("Non-default launch — skipping default chat window")
             }
+            // After the first window: opening it later would put Home over what the alert leads to.
+            SyncRecoveryAlert.start()
 
             if keychainDisabledTestMode && !keychainDisabledUIPresentationMode {
                 ProcessInfo.processInfo.disableAutomaticTermination(

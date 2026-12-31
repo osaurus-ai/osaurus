@@ -322,7 +322,9 @@ struct SyncConflictNotice: View {
 
 /// After a removal that couldn't take the device out of some chats: which ones. Normally there are none.
 struct SyncChatsNotReachedNotice: View {
+    @Environment(\.theme) private var theme
     @ObservedObject var account: SyncAccountModel
+    let onRecover: () -> Void
 
     var body: some View {
         if !account.chatsNotReached.isEmpty {
@@ -333,14 +335,17 @@ struct SyncChatsNotReachedNotice: View {
                 verbatimMessage: true,
                 tone: .warning
             ) {
-                SettingsButton(.tertiary, "Dismiss") { account.dismissChatsNotReached() }
+                HStack(spacing: theme.space.s8) {
+                    SettingsButton(.primary, "Use Recovery Phrase…") { onRecover() }
+                    SettingsButton(.tertiary, "Dismiss") { account.dismissChatsNotReached() }
+                }
             }
         }
     }
 
     static func message(_ names: [String]) -> String {
         String(
-            format: L("It's out of your account, but it took away this Mac's say in these chats and can still read them: %@."),
+            format: L("It's out of your account, but it took away this Mac's say in these chats and can still read them: %@. Your recovery phrase can put that right."),
             names.formatted(.list(type: .and)))
     }
 }
@@ -348,7 +353,10 @@ struct SyncChatsNotReachedNotice: View {
 /// On a Mac removed from its version 2 account: what happened, that its chats are read-only, and the
 /// way out that keeps them.
 struct SyncRemovedNotice: View {
+    @Environment(\.theme) private var theme
     @ObservedObject var account: SyncAccountModel
+    /// Makes this Mac the main device with the phrase, for one that somebody else removed. Nil where it can't be.
+    var onRecover: (() -> Void)?
     let onError: @MainActor (String) -> Void
 
     var body: some View {
@@ -360,8 +368,13 @@ struct SyncRemovedNotice: View {
                 : "Another of your devices removed it, so it no longer syncs. Its chats are still here to read. To write chats or pair this Mac again, leave the account first.",
             tone: .warning
         ) {
-            SettingsButton(.primary, "Leave and Keep Chats…", isLoading: account.isLeaving) {
-                SyncAccountActions.leaveAfterRemoval(account: account, onError: onError)
+            HStack(spacing: theme.space.s8) {
+                SettingsButton(.primary, "Leave and Keep Chats…", isLoading: account.isLeaving) {
+                    SyncAccountActions.leaveAfterRemoval(account: account, onError: onError)
+                }
+                if let onRecover, account.canRecover {
+                    SettingsButton(.secondary, "Use Recovery Phrase…") { onRecover() }
+                }
             }
             .disabled(account.isLeaving)
         }

@@ -66,6 +66,7 @@ struct DevicesPage: View {
     @State private var isMoving = false
     @ObservedObject private var move = SyncMoveModel.shared
     @State private var isReviewingChats = false
+    @State private var isRecovering = false
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
@@ -97,6 +98,14 @@ struct DevicesPage: View {
         }
         .sheet(isPresented: $isMoving) {
             SyncMoveSheet(account: account, status: model) { isMoving = false }
+        }
+        .sheet(isPresented: $isRecovering) {
+            SyncRecoverySheet(account: account) { isRecovering = false }
+        }
+        .onChange(of: account.asksToMove, initial: true) { _, asks in
+            guard asks else { return }
+            account.asksToMove = false
+            isMoving = true
         }
         .sheet(isPresented: $isReviewingChats) {
             SyncMoveChatsSheet(move: move) { isReviewingChats = false }
@@ -215,7 +224,7 @@ struct DevicesPage: View {
             }
         }
         if account.isRemoved {
-            SyncRemovedNotice(account: account, onError: { actionError = $0 })
+            SyncRemovedNotice(account: account, onRecover: { isRecovering = true }, onError: { actionError = $0 })
         } else if model.revoked, !account.isVersion2 {
             SyncWayBackNotice(
                 model: model,
@@ -223,10 +232,11 @@ struct DevicesPage: View {
                 onOpenSettings: { AppDelegate.shared?.showManagementWindow(initialTab: .syncAdvanced) },
                 onError: { actionError = $0 })
         }
+        SyncAlarmNotice(account: account) { isMoving = true }
         SyncStartOverNotice(account: account, status: model, onError: { actionError = $0 })
         SyncConflictNotice(account: account, status: model)
         SyncPhraseAfterLeaving(account: account)
-        SyncChatsNotReachedNotice(account: account)
+        SyncChatsNotReachedNotice(account: account) { isRecovering = true }
         SyncMoveChatsNotice(move: move) { isReviewingChats = true }
         if model.recoveryAvailable { recoveryNotice }
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
@@ -438,6 +448,11 @@ struct DevicesPage: View {
                         SettingsSpinner(size: .small)
                     } else {
                         SettingsOverflowMenu(help: "Device actions") {
+                            if account.canRecover {
+                                Button { isRecovering = true } label: {
+                                    Label(L("Make This the Main Device…"), systemImage: "star.circle")
+                                }
+                            }
                             Button { isMoving = true } label: {
                                 Label(L("Move to a New Account…"), systemImage: "arrow.right.circle")
                             }

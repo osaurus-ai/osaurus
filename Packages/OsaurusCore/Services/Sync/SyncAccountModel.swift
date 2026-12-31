@@ -107,6 +107,38 @@ final class SyncAccountModel: ObservableObject {
     /// The account is from an earlier beta: nothing syncs and no device can be added until this Mac
     /// starts over (`startOver`).
     var needsReset: Bool { accountStatus?.needsReset == true }
+    /// The list written with the recovery phrase that the user hasn't been told about: until they say it was them, it
+    /// is an alarm on every start.
+    var alarm: AccountCheckpoint? { accountStatus?.checkpoint.flatMap { $0.seen || $0.first ? nil : $0 } }
+    /// This Mac could become the account's main device with the recovery phrase. The core has the last word.
+    var canRecover: Bool {
+        guard let status = accountStatus, isVersion2, !isMainDevice else { return false }
+        return !status.inConflict && !status.needsReset && !status.pairingUnfinished && status.behind == nil
+            && [.active, .removed].contains(status.standing)
+    }
+    /// Asked for from outside the Devices page, which opens it: the move, from the alarm.
+    @Published var asksToMove = false
+
+    /// A device by its key, for what the core reports about it.
+    func deviceName(_ key: String) -> String {
+        SyncStatusModel.shared.devices.first { $0.id == key }?.name
+            ?? accountStatus?.members.first { $0.device == key }?.name
+            ?? L("an unknown device")
+    }
+
+    /// The user says they made that device the main one. A newer list isn't covered: it shows next.
+    func acknowledge(_ checkpoint: AccountCheckpoint) {
+        guard let core = SyncService.shared.core else { return }
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) { try core.dismissCheckpoint(id: checkpoint.id) }.value
+            } catch {
+                Self.log.notice("dismissing a recovery alert: \(error.syncLogDetail, privacy: .public)")
+            }
+            refresh()
+        }
+    }
+
     /// This Mac is in the account, and another device is the main one.
     var isMember: Bool { SyncVersion2.isMember(accountStatus) }
 
