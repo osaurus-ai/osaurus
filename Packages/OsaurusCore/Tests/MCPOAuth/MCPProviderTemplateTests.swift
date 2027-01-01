@@ -205,6 +205,17 @@ struct MCPProviderTemplateTests {
         #expect(thine.requiresClientMetadataDocument == false)
     }
 
+    @Test func supabirdUsesDocumentedOAuthEndpoint() throws {
+        let supabird = try #require(MCPProviderTemplate.allTemplates.first { $0.id == "supabird" })
+        #expect(supabird.displayName == "SupaBird")
+        #expect(supabird.url == "https://api.supabird.io/mcp")
+        #expect(supabird.category == .productivity)
+        #expect(supabird.authType == .oauth)
+        #expect(supabird.requiresSubscription == true)
+        #expect(supabird.requiresManualOAuthCredentials == false)
+        #expect(supabird.requiresClientMetadataDocument == false)
+    }
+
     @Test func hubspotIsConfidentialOAuthOnCanonicalHost() {
         // HubSpot is the canonical confidential-client OAuth template:
         //   - URL must point at mcp.hubspot.com (the documented endpoint).

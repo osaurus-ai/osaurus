@@ -694,6 +694,11 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
             setupHelp: "https://docs.slack.dev/ai/slack-mcp-server/"
         ),
         .oauth(
+            "supabird", "SupaBird", "https://api.supabird.io/mcp", .productivity,
+            icon: "megaphone.fill", tagline: "Draft and schedule social media posts in SupaBird",
+            subscription: true
+        ),
+        .oauth(
             "thine", "Thine", "https://mcp.thine.com/mcp", .productivity,
             icon: "waveform", tagline: "Conversations, notes, and transcripts from Thine",
             subscription: true
