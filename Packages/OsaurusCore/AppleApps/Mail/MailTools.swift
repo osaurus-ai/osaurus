@@ -62,6 +62,9 @@ final class MailListTool: AppleToolBase, @unchecked Sendable {
                 "mailbox_path": MailToolFactory.mailboxPathSchema,
                 "unread_only": AppleSchema.boolean("Only unread messages (default false)."),
                 "since": AppleSchema.date("Only messages received after this date/time."),
+                "until": AppleSchema.date(
+                    "Only messages received at or before this date/time (inclusive). Pass the oldest `dateReceived` from a previous page to page back past `limit`; messages at that exact timestamp match again."
+                ),
                 "limit": AppleSchema.limit(default: Self.defaultLimit, max: 200),
             ]),
             isWrite: false
@@ -72,6 +75,9 @@ final class MailListTool: AppleToolBase, @unchecked Sendable {
         query.mailboxPath = try AppleArgs.string(args, "mailbox_path")
         query.unreadOnly = try AppleArgs.bool(args, "unread_only") ?? false
         query.since = try AppleArgs.date(args, "since")?.date
+        if let until = try AppleArgs.date(args, "until") {
+            query.until = until.isDateOnly ? until.exclusiveRangeEnd.addingTimeInterval(-1) : until.date
+        }
         query.limit = try AppleArgs.limit(args, default: Self.defaultLimit, max: 200)
         let listing = try await service.list(query)
         try await MailAccountCheck.throwIfNoAccount(listing.messages, service: service)
