@@ -107,7 +107,7 @@ struct SyncStoreUpdateTests {
     func goingBackPutsTheOldStoreAndBuildBack() async throws {
         try await withOldStore {
             _ = try SyncService.shared.open()
-            #expect(try SyncService.shared.goBackToEarlierStore(), "removals could be looked for")
+            #expect(try SyncService.shared.goBackToEarlierStore(), "nobody left or was removed")
             await settle()
             guard case .failed(let failure) = SyncStoreUpdate.shared.state else {
                 Issue.record("\(SyncStoreUpdate.shared.state)")

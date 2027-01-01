@@ -7128,40 +7128,6 @@
         }
       }
     },
-    "The updated chats couldn't be read, so Osaurus can't tell whether you removed someone or a device since the update. If you did, they are back in. Remove them again in the earlier version." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Die aktualisierten Chats konnten nicht gelesen werden. Osaurus weiß deshalb nicht, ob du seit dem Update jemanden oder ein Gerät entfernt hast. Falls ja, sind sie wieder dabei. Entferne sie in der früheren Version noch einmal."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "업데이트된 채팅을 읽을 수 없어서 업데이트 이후 사용자나 기기를 제거했는지 Osaurus가 알 수 없습니다. 제거했다면 다시 들어와 있습니다. 이전 버전에서 다시 제거하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Не удалось прочитать обновлённые чаты, поэтому Osaurus не знает, удаляли ли вы кого-то или какое-то устройство после обновления. Если да, у них снова есть доступ. Удалите их ещё раз в предыдущей версии."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "无法读取更新后的聊天，因此 Osaurus 无法判断更新后你是否移除过某人或某台设备。如果移除过，他们现在又回来了。请在旧版本中再次移除。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "無法讀取更新後的聊天，因此 Osaurus 無法判斷更新後你是否移除過某人或某部裝置。如果移除過，他們現在又回來了。請在舊版本中再次移除。"
-          }
-        }
-      }
-    },
     "The Upgrade Didn't Finish" : {
       "localizations" : {
         "de" : {
@@ -411942,6 +411908,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "可读性"
+          }
+        }
+      }
+    },
+    "Someone who left or was removed since the update may be back in. In the earlier version, look at who is in each shared chat, and remove anyone who shouldn't be there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jemand, der den Chat seit dem Update verlassen hat oder entfernt wurde, ist vielleicht wieder dabei. Sieh in der früheren Version nach, wer in jedem geteilten Chat ist, und entferne alle, die dort nicht sein sollten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "업데이트 이후 나갔거나 제거된 사람이 다시 들어와 있을 수 있습니다. 이전 버전에서 각 공유 채팅에 누가 있는지 확인하고, 있어서는 안 되는 사람을 제거하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Тот, кто вышел или был удалён после обновления, может снова иметь доступ. В предыдущей версии посмотрите, кто есть в каждом общем чате, и удалите тех, кого там быть не должно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新后离开或被移除的人可能又回来了。请在旧版本中查看每个共享聊天中有哪些人，并移除不该在其中的人。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新後離開或被移除的人可能又回來了。請在舊版本中查看每個共享聊天中有哪些人，並移除不該在其中的人。"
           }
         }
       }

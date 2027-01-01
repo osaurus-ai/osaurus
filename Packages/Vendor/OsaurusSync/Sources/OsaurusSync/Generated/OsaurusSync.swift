@@ -16263,7 +16263,7 @@ public func openOldStore(dataDir: String, keyStore: KeyStore)throws  -> OldStore
  *
  * Fails with `NotFound` if there is no copy any more, with `InvalidInput` on an account on version 2 or if the copy is from
  * another account, and with `AccessChangedSinceUpdate` if a member or a device was removed since the update, or a role changed.
- * Returns false if the newer data can't be read, so that nothing tells whether somebody was: say that they may be back in.
+ * Returns false if somebody may be back in all the same: the newer data can't be read, or a guest left since. Say so, and where to look.
  */
 public func restoreUpdateBackup(dataDir: String, build: String, keyStore: KeyStore)throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -16329,7 +16329,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_func_open_old_store() != 35134) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_func_restore_update_backup() != 23711) {
+    if (uniffi_osaurus_sync_ffi_checksum_func_restore_update_backup() != 50785) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_func_update_needed() != 5186) {

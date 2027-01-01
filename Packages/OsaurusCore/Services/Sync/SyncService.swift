@@ -131,8 +131,8 @@ final class SyncService: @unchecked Sendable {
     var updateDidntFinish: Bool { stateLock.withLock { _updateError != nil } }
 
     /// Puts the store from before the update back for the earlier version of Osaurus, which opens it next. What was
-    /// written since stays beside it. Nothing opens here afterwards until the person asks. False if the updated store
-    /// couldn't be read, so it isn't known whether someone was removed since.
+    /// written since stays beside it. Nothing opens here afterwards until the person asks. False if someone who
+    /// left or was removed since may be back in.
     @discardableResult
     func goBackToEarlierStore() throws -> Bool {
         openLock.lock()
@@ -145,9 +145,9 @@ final class SyncService: @unchecked Sendable {
             return true
         }
         closeLocked()
-        let removalsChecked: Bool
+        let everyoneOutStaysOut: Bool
         do {
-            removalsChecked = try restoreUpdateBackup(
+            everyoneOutStaysOut = try restoreUpdateBackup(
                 dataDir: directory.path, build: SyncBuildHistory.currentBuild ?? "",
                 keyStore: SyncKeyStores.make(dataDirectory: directory))
         } catch {
@@ -158,7 +158,7 @@ final class SyncService: @unchecked Sendable {
         SyncBuildHistory.putBackBuildBeforeUpdate()
         // Opening reports that the person went back, and shows the chats as they were.
         _ = try? openLocked()
-        return removalsChecked
+        return everyoneOutStaysOut
     }
 
     private func openLocked(retryUpdate: Bool = false, withoutBackup: Bool = false) throws -> SyncCore {
