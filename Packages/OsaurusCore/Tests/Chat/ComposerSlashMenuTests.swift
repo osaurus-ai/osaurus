@@ -90,6 +90,22 @@ struct ComposerSlashMenuTests {
     }
 
     @Test
+    func clearingAFilterRestoresTheFullHeight() async throws {
+        let window = try await Self.makeWindow()
+        defer { window.orderOut(nil) }
+
+        var heights: [CGFloat] = []
+        for text in ["/", "/co", "/"] {
+            try Self.replaceText(with: text, in: window)
+            let readable = try await Self.menuIsReadable(in: window)
+            try #require(readable, "the command menu was hidden for \(text)")
+            heights.append(Self.menu(of: window)?.frame.height ?? 0)
+        }
+        #expect(heights[1] < heights[0], "the filter did not shorten the menu: \(heights)")
+        #expect(abs(heights[2] - heights[0]) < 1, "the menu stayed short after clearing the filter: \(heights)")
+    }
+
+    @Test
     func theMenuIsVisibleEachTimeItReopens() async throws {
         let window = try await Self.makeWindow()
         defer { window.orderOut(nil) }
