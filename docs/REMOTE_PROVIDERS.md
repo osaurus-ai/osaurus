@@ -348,6 +348,21 @@ OpenRouter provides access to multiple model providers. Use model IDs like:
 - `anthropic/claude-3.5-sonnet`
 - `google/gemini-pro`
 
+### MartLLM
+
+```
+Host: api.martllm.com
+Protocol: HTTPS
+Base Path: /v1
+Auth: API Key (get from martllm.com)
+```
+
+MartLLM is an OpenAI-compatible API that serves models from several makers.
+Use the model IDs from its model list, for example:
+
+- `deepseek/deepseek-v3.2`
+- `anthropic/claude-sonnet-4.6`
+
 ### OpenCode (Zen / Go)
 
 ```
