@@ -42,7 +42,10 @@ enum SyncUpdateWindow {
         new.isReleasedWhenClosed = false
         new.tabbingMode = .disallowed
         new.collectionBehavior.insert(.fullScreenAuxiliary)
-        new.contentView = NSHostingView(rootView: SyncUpdateWindowRoot())
+        let content = NSHostingView(rootView: SyncUpdateWindowRoot())
+        // The window has the size, not what it shows.
+        content.sizingOptions = []
+        new.contentView = content
         return new
     }
 }
@@ -92,7 +95,7 @@ struct SyncUpdateView: View {
             .padding(theme.space.s24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(width: 460, height: 440)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.surface.canvas)
     }
 
