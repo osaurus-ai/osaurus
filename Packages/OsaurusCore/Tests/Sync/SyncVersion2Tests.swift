@@ -537,3 +537,11 @@ struct SyncVersion2Tests {
                 .hasPrefix("Tom's iPhone and iPad were added by a device you removed."))
     }
 }
+
+enum SyncAccountStatusSample {
+    static var status: AccountStatus {
+        AccountStatus(
+            log: .loaded, needsReset: false, pairingUnfinished: false, standing: .active, admin: "me",
+            members: [], inConflict: false, branches: [], conflictCanEnd: true, conflict: nil, unseenRemovals: [], unseenAdmissions: [], unlisted: [], checkpoint: nil, behind: nil)
+    }
+}

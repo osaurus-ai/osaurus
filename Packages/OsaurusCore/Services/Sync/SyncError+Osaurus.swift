@@ -51,6 +51,10 @@ extension SyncError {
             return String(localized: "This phrase belongs to an account on version 2. It can open that account's old chats on this Mac, but it can't put this Mac back in the account.", bundle: .module)
         case SyncErrorCode.version2Off:
             return String(localized: "That needs an account with the security upgrade, which this version of Osaurus doesn't offer yet. Nothing changed.", bundle: .module)
+        case SyncErrorCode.updateNeedsSpace:
+            return String(localized: "There isn't enough space to make a copy of your chats before they are updated. Nothing changed. Free up space and try again.", bundle: .module)
+        case SyncErrorCode.updateFailed:
+            return String(localized: "The update didn't finish, and your chats are back as they were.", bundle: .module)
         default:
             return String(localized: "Something went wrong with sync. Save a support report from Developer Tools → Sync → Support and send it to us.", bundle: .module)
         }
@@ -65,7 +69,8 @@ extension SyncError {
             let .Closed(_, detail), let .KeyStore(_, detail), let .Internal(_, detail),
             let .Corrupt(_, detail), let .NewerDatabase(_, detail), let .NoAccountLog(_, detail),
             let .MainDeviceCantLeave(_, detail), let .OptionsChanged(_, detail), let .DeviceBehind(_, detail),
-            let .StartOverFromPhrase(_, detail), let .Version2Off(_, detail):
+            let .StartOverFromPhrase(_, detail), let .Version2Off(_, detail),
+            let .UpdateNeedsSpace(_, detail, _, _), let .UpdateFailed(_, detail, _, _, _):
             return "sync error \(code): \(detail)"
         }
     }

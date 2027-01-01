@@ -23,12 +23,4 @@ enum SyncUpdateNotice {
             format: L("This Mac and %@ have different versions of Osaurus. Some messages won't arrive until all of them have the latest one. Nothing is lost: what is waiting is sent then."),
             names.formatted(.list(type: .and)))
     }
-
-    /// After a recovery: until they update, they don't take in which devices are out. Nil with nobody to name.
-    static func afterRecovery(_ names: [String]) -> String? {
-        guard !names.isEmpty else { return nil }
-        return String(
-            format: L("Ask for an update of Osaurus on %@. Until then, what is written there can still reach the devices you left out."),
-            names.formatted(.list(type: .and)))
-    }
 }
