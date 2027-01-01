@@ -3415,16 +3415,15 @@ public struct SystemPromptComposer: Sendable {
             if isManual, let manualNames = snapshot.manualToolNames {
                 allowed.formUnion(manualNames)
             }
-            // Auto-mode agents need the complete lifecycle contract together:
-            // `todo` without `complete` cannot close tracked work, and omitting
-            // these built-ins after registering them leaves the model unable to
-            // satisfy the agent-loop guidance. Manual mode remains strict and
-            // exposes lifecycle tools only when the user selected them.
-            if !isManual {
-                allowed.formUnion(Self.agentLoopToolNames)
-                if isCodeOnlyAutoWorkspace, !additionalToolNames.contains("share_artifact") {
-                    allowed.remove("share_artifact")
-                }
+            // Lifecycle built-ins (`todo`, `complete`, `clarify`,
+            // `share_artifact`) are gated by their Abilities → Overview
+            // toggles via `disabledOptionalToolNames` (and delegation's
+            // `clarify` strip) above. Keep them in `allowed` in both auto
+            // and manual modes: the manual tool picker only lists dynamic
+            // tools and cannot select built-ins.
+            allowed.formUnion(Self.agentLoopToolNames)
+            if isCodeOnlyAutoWorkspace, !additionalToolNames.contains("share_artifact") {
+                allowed.remove("share_artifact")
             }
             // This unconditionally available baseline tool is part of the
             // stable schema. Query wording never adds or removes it.
