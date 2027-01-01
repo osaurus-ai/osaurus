@@ -221,6 +221,7 @@ Workflow and agent template files name MCP servers by name and may carry `mcp_se
 | **Airtable** | Business Productivity | OAuth |  | `https://mcp.airtable.com/mcp` |
 | **Asana** | Business Productivity | OAuth (your app) |  | `https://mcp.asana.com/v2/mcp` |
 | **Atlassian** | Business Productivity | OAuth |  | `https://mcp.atlassian.com/v2/mcp` |
+| **Automatio** | Business Productivity | OAuth |  | `https://automatio.ai/api/v1/mcp` |
 | **Calendly** | Business Productivity | OAuth |  | `https://mcp.calendly.com/` |
 | **Canva** | Business Productivity | OAuth |  | `https://mcp.canva.com/mcp` |
 | **ClickUp** | Business Productivity | OAuth |  | `https://mcp.clickup.com/mcp` |
@@ -264,7 +265,7 @@ Workflow and agent template files name MCP servers by name and may carry `mcp_se
 | **Supabase** | Developer | OAuth |  | `https://mcp.supabase.com/mcp` |
 | **Vercel** | Developer | OAuth |  | `https://mcp.vercel.com/` |
 
-Every URL was probed live on October 3, 2026, except Thine, which was probed on December 24, 2026. Re-run the read-only probe with `scripts/live-proof/probe-mcp-templates.sh` (unauthenticated `initialize` plus OAuth discovery; for servers that need no sign-in it also lists tools and makes one anonymous tool call, and reports `CALLAUTH` when that call is refused; it exits non-zero if any template URL is dead). If a vendor changes their endpoint, you can always tap **Custom Server** and enter the new one without an app update.
+Every URL was probed live on October 3, 2026, except Thine, which was probed on December 24, 2026, and Automatio, which was probed on January 1, 2027. Re-run the read-only probe with `scripts/live-proof/probe-mcp-templates.sh` (unauthenticated `initialize` plus OAuth discovery; for servers that need no sign-in it also lists tools and makes one anonymous tool call, and reports `CALLAUTH` when that call is refused; it exits non-zero if any template URL is dead). If a vendor changes their endpoint, you can always tap **Custom Server** and enter the new one without an app update.
 
 ### Why some popular providers are missing
 
