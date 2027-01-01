@@ -131,6 +131,19 @@ extension EnvironmentValues {
     }
 }
 
+private struct AnchoredCardPresentsWhileInactiveKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Cards close when the app is in the background. A test process is never
+    /// the active app, so tests that need a real card opt in through this.
+    var anchoredCardPresentsWhileInactive: Bool {
+        get { self[AnchoredCardPresentsWhileInactiveKey.self] }
+        set { self[AnchoredCardPresentsWhileInactiveKey.self] = newValue }
+    }
+}
+
 @MainActor
 private final class AnchoredCardPresentation: ObservableObject {
     var content: (AnchoredCardMetrics) -> AnyView
@@ -186,6 +199,7 @@ private struct AnchoredCardAnchor<Card: View>: NSViewRepresentable {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.locale) private var locale
+    @Environment(\.anchoredCardPresentsWhileInactive) private var presentsWhileInactive
 
     func makeCoordinator() -> AnchoredCardCoordinator { AnchoredCardCoordinator() }
 
@@ -211,6 +225,7 @@ private struct AnchoredCardAnchor<Card: View>: NSViewRepresentable {
         coordinator.besideAnchor = besideAnchor
         coordinator.constrainToWindow = constrainToWindow
         coordinator.takesFocus = takesFocus
+        coordinator.presentsWhileInactive = presentsWhileInactive
         coordinator.shadowPadding = max(0, shadowPadding)
         coordinator.shadowPassesThrough = shadowPassesThrough
         coordinator.gap = max(0, gap)
@@ -250,6 +265,7 @@ private final class AnchoredCardCoordinator {
     var besideAnchor = false
     var constrainToWindow = false
     var takesFocus = true
+    var presentsWhileInactive = false
     var shadowPadding: CGFloat = 0
     var shadowPassesThrough = false
     var gap: CGFloat = 8
@@ -295,7 +311,7 @@ private final class AnchoredCardCoordinator {
             return
         }
         guard let anchor, let window = anchor.window, window.isVisible,
-            !window.isMiniaturized, NSApp.isActive
+            !window.isMiniaturized, NSApp.isActive || presentsWhileInactive
         else {
             if panel != nil { dismiss(restoreFocus: false) }
             return
