@@ -1,6 +1,414 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A copy from before is kept on this Mac until %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eine Kopie von vorher bleibt bis %@ auf diesem Mac."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 복사본은 %@까지 이 Mac에 보관됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Копия прежних чатов хранится на этом Mac до %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新前的副本会在此 Mac 上保留至 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新前的副本會在此 Mac 上保留至 %@。"
+          }
+        }
+      }
+    },
+    "A copy from before is kept on this Mac until %@. If something looks wrong, you can go back to the earlier version." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eine Kopie von vorher bleibt bis %@ auf diesem Mac. Wenn etwas nicht stimmt, kannst du zur früheren Version zurückkehren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 복사본은 %@까지 이 Mac에 보관됩니다. 문제가 있어 보이면 이전 버전으로 돌아갈 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Копия прежних чатов хранится на этом Mac до %@. Если что-то не так, можно вернуться к предыдущей версии."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新前的副本会在此 Mac 上保留至 %@。如果发现问题，你可以返回旧版本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新前的副本會在此 Mac 上保留至 %@。如果發現問題，你可以返回舊版本。"
+          }
+        }
+      }
+    },
+    "Backing up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kopie wird erstellt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "백업 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создание копии"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在备份"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在備份"
+          }
+        }
+      }
+    },
+    "Free up %@ and try again. Or update without a copy: then your chats can't be put back if something goes wrong." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib %@ frei und versuche es nochmal. Oder aktualisiere ohne Kopie: Dann können deine Chats nicht wiederhergestellt werden, wenn etwas schiefgeht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@의 공간을 확보한 뒤 다시 시도하세요. 복사본 없이 업데이트할 수도 있지만, 문제가 생기면 채팅을 되돌릴 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Освободите %@ и повторите попытку. Или обновите без копии: тогда чаты нельзя будет вернуть, если что-то пойдёт не так."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请腾出 %@ 空间后重试。你也可以不创建副本直接更新，但如果出现问题，聊天将无法恢复。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請騰出 %@ 空間後重試。你也可以不建立副本直接更新，但如果出現問題，聊天將無法復原。"
+          }
+        }
+      }
+    },
+    "Go Back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zurückkehren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "돌아가기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вернуться"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返回旧版本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返回舊版本"
+          }
+        }
+      }
+    },
+    "Go back to the earlier version?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zur früheren Version zurückkehren?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 버전으로 돌아갈까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вернуться к предыдущей версии?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返回旧版本？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返回舊版本？"
+          }
+        }
+      }
+    },
+    "Go Back…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zurückkehren …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "돌아가기…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вернуться…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返回旧版本…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返回舊版本…"
+          }
+        }
+      }
+    },
+    "If something goes wrong, your chats can't be put back as they were, and you can't go back to the earlier version." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn etwas schiefgeht, können deine Chats nicht wiederhergestellt werden, und du kannst nicht zur früheren Version zurückkehren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "문제가 생기면 채팅을 원래대로 되돌릴 수 없고, 이전 버전으로 돌아갈 수도 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Если что-то пойдёт не так, вернуть чаты в прежний вид и возвратиться к предыдущей версии будет нельзя."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果出现问题，聊天将无法恢复原状，你也无法返回旧版本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果出現問題，聊天將無法恢復原狀，你也無法返回舊版本。"
+          }
+        }
+      }
+    },
+    "If something looks wrong, open Settings > Devices and choose Go Back…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn etwas nicht stimmt, öffne Einstellungen > Geräte und wähle „Zurückkehren …“"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "문제가 있어 보이면 설정 > 기기에서 ‘돌아가기…’를 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Если что-то не так, откройте «Настройки» > «Устройства» и выберите «Вернуться…»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果发现问题，请打开“设置”>“设备”，然后选择“返回旧版本…”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果發現問題，請打開「設定」>「裝置」，然後選擇「返回舊版本…」"
+          }
+        }
+      }
+    },
+    "Not Enough Space to Update Your Chats" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht genug Speicherplatz, um deine Chats zu aktualisieren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅을 업데이트할 공간이 부족함"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Недостаточно места для обновления чатов"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "空间不足，无法更新你的聊天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "空間不足，無法更新你的聊天"
+          }
+        }
+      }
+    },
+    "Osaurus downloads version %@, opens it and quits. Drag Osaurus to Applications, replacing this one. It won't offer this update again, only a newer one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus lädt Version %@, öffnet sie und wird beendet. Ziehe Osaurus in den Ordner „Programme“ und ersetze diese Version. Dieses Update wird nicht erneut angeboten, nur ein neueres."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus가 버전 %@을(를) 다운로드하여 연 다음 종료됩니다. Osaurus를 응용 프로그램 폴더로 드래그하여 현재 버전을 대치하세요. 이 업데이트는 다시 제안되지 않고, 더 새로운 업데이트만 제안됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus загрузит версию %@, откроет её и завершит работу. Перетащите Osaurus в «Программы», заменив текущую версию. Это обновление больше не будет предлагаться, только более новое."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 会下载版本 %@，将其打开，然后退出。请将 Osaurus 拖到“应用程序”并替换当前版本。之后不会再提示此更新，只会提示更新的版本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 會下載版本 %@，將其打開，然後結束。請將 Osaurus 拖到「應用程式」並取代目前版本。之後不會再提示此更新，只會提示更新的版本。"
+          }
+        }
+      }
+    },
+    "Osaurus opens the page with its earlier versions and quits. Download the version you had before and drag it to Applications, replacing this one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus öffnet die Seite mit den früheren Versionen und wird beendet. Lade die Version, die du vorher hattest, und ziehe sie in den Ordner „Programme“, um diese zu ersetzen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus가 이전 버전 페이지를 연 다음 종료됩니다. 전에 사용하던 버전을 다운로드하고 응용 프로그램 폴더로 드래그하여 현재 버전을 대치하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus откроет страницу с предыдущими версиями и завершит работу. Загрузите версию, которая была у вас раньше, и перетащите её в «Программы», заменив текущую."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 会打开旧版本页面，然后退出。请下载你之前使用的版本，并拖到“应用程序”以替换当前版本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 會打開舊版本頁面，然後結束。請下載你之前使用的版本，並拖到「應用程式」以取代目前版本。"
+          }
+        }
+      }
+    },
     "Remove Folder" : {
       "localizations" : {
         "de" : {
@@ -37,6 +445,856 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除檔案夾"
+          }
+        }
+      }
+    },
+    "Send Report…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bericht senden …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보고서 보내기…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отправить отчёт…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "发送报告…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "傳送報告…"
+          }
+        }
+      }
+    },
+    "Show Options" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Optionen anzeigen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "옵션 보기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Показать варианты"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示选项"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "顯示選項"
+          }
+        }
+      }
+    },
+    "The earlier version couldn't be downloaded. Nothing changed. Check your connection and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die frühere Version konnte nicht geladen werden. Es wurde nichts geändert. Prüfe deine Verbindung und versuche es nochmal."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 버전을 다운로드할 수 없습니다. 변경된 내용은 없습니다. 연결을 확인하고 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не удалось загрузить предыдущую версию. Ничего не изменилось. Проверьте подключение и повторите попытку."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法下载旧版本。未做任何更改。请检查网络连接后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無法下載舊版本。未做任何更改。請檢查網路連線後重試。"
+          }
+        }
+      }
+    },
+    "The earlier version isn't available to download anymore. Nothing changed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die frühere Version kann nicht mehr geladen werden. Es wurde nichts geändert."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 버전을 더 이상 다운로드할 수 없습니다. 변경된 내용은 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Предыдущая версия больше не доступна для загрузки. Ничего не изменилось."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "旧版本已不再提供下载。未做任何更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "舊版本已不再提供下載。未做任何更改。"
+          }
+        }
+      }
+    },
+    "The Update Didn't Finish" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Aktualisierung wurde nicht abgeschlossen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "업데이트가 완료되지 않음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновление не завершено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新未完成"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新未完成"
+          }
+        }
+      }
+    },
+    "The update of my synced chats didn't finish." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Aktualisierung meiner synchronisierten Chats wurde nicht abgeschlossen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화된 채팅의 업데이트가 완료되지 않았습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновление моих синхронизируемых чатов не завершилось."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "我的同步聊天更新未完成。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "我的同步聊天更新未完成。"
+          }
+        }
+      }
+    },
+    "The update of your chats didn't finish. You can read them here, but not write." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Aktualisierung deiner Chats wurde nicht abgeschlossen. Du kannst sie hier lesen, aber nicht schreiben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅 업데이트가 완료되지 않았습니다. 여기서 읽을 수는 있지만 쓸 수는 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновление чатов не завершилось. Их можно читать, но писать нельзя."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天更新未完成。你可以在此阅读，但无法发送消息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天更新未完成。你可以在此閱讀，但無法傳送訊息。"
+          }
+        }
+      }
+    },
+    "Their update didn't finish. Click to see what you can do." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ihre Aktualisierung wurde nicht abgeschlossen. Klicke, um zu sehen, was du tun kannst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "업데이트가 완료되지 않았습니다. 클릭하여 할 수 있는 일을 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Их обновление не завершилось. Нажмите, чтобы узнать, что можно сделать."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天更新未完成。点按查看你可以执行的操作。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天更新未完成。按一下查看你可以執行的操作。"
+          }
+        }
+      }
+    },
+    "There isn't enough space to make a copy of your chats first. Nothing was changed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es ist nicht genug Speicherplatz frei, um zuerst eine Kopie deiner Chats zu erstellen. Es wurde nichts geändert."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "먼저 채팅의 복사본을 만들 공간이 부족합니다. 변경된 내용은 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Недостаточно места, чтобы сначала создать копию чатов. Ничего не изменилось."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "空间不足，无法先为你的聊天创建副本。未做任何更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "空間不足，無法先為你的聊天建立副本。未做任何更改。"
+          }
+        }
+      }
+    },
+    "They show when it's done. Click to see how far it is." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sie erscheinen, sobald sie fertig sind. Klicke, um den Fortschritt zu sehen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "완료되면 채팅이 표시됩니다. 클릭하여 진행 상황을 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Они появятся, когда всё будет готово. Нажмите, чтобы увидеть ход обновления."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "完成后即会显示。点按查看进度。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "完成後即會顯示。按一下查看進度。"
+          }
+        }
+      }
+    },
+    "This Mac Was Removed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac wurde entfernt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 제거됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac удалён"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 已被移除"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 已被移除"
+          }
+        }
+      }
+    },
+    "This version of Osaurus stores synced chats in a new format. It makes sync more reliable and more secure, and later updates build on it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Version von Osaurus speichert synchronisierte Chats in einem neuen Format. Es macht die Synchronisierung zuverlässiger und sicherer, und spätere Updates bauen darauf auf."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 버전의 Osaurus는 동기화된 채팅을 새로운 형식으로 저장합니다. 동기화가 더 안정적이고 안전해지며, 이후 업데이트의 기반이 됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Эта версия Osaurus хранит синхронизируемые чаты в новом формате. Он делает синхронизацию надёжнее и безопаснее, и на нём основаны следующие обновления."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此版本的 Osaurus 以新格式存储同步的聊天。新格式让同步更可靠、更安全，后续更新也以此为基础。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此版本的 Osaurus 以新格式儲存同步的聊天。新格式讓同步更可靠、更安全，後續更新也以此為基礎。"
+          }
+        }
+      }
+    },
+    "To read, write and sync again, try again or use the earlier version." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Um wieder zu lesen, zu schreiben und zu synchronisieren, versuche es nochmal oder verwende die frühere Version."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다시 읽고 쓰고 동기화하려면 다시 시도하거나 이전 버전을 사용하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы снова читать, писать и синхронизировать, повторите попытку или используйте предыдущую версию."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要重新阅读、发送消息和同步，请重试或使用旧版本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要重新閱讀、傳送訊息和同步，請重試或使用舊版本。"
+          }
+        }
+      }
+    },
+    "Update Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erneut aktualisieren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다시 업데이트"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновить снова"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再次更新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再次更新"
+          }
+        }
+      }
+    },
+    "Update Without a Copy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ohne Kopie aktualisieren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "복사본 없이 업데이트"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновить без копии"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不创建副本直接更新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不建立副本直接更新"
+          }
+        }
+      }
+    },
+    "Update without a copy?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ohne Kopie aktualisieren?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "복사본 없이 업데이트할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновить без копии?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不创建副本直接更新？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不建立副本直接更新？"
+          }
+        }
+      }
+    },
+    "Update Without a Copy…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ohne Kopie aktualisieren …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "복사본 없이 업데이트…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновить без копии…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不创建副本直接更新…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不建立副本直接更新…"
+          }
+        }
+      }
+    },
+    "Updating" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wird aktualisiert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "업데이트 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновление"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在更新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在更新"
+          }
+        }
+      }
+    },
+    "Updating Your Chats" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats werden aktualisiert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅 업데이트 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновление чатов"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在更新你的聊天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在更新你的聊天"
+          }
+        }
+      }
+    },
+    "Updating your chats" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats werden aktualisiert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅 업데이트 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновление чатов"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在更新你的聊天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在更新你的聊天"
+          }
+        }
+      }
+    },
+    "Use the Earlier Version" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Frühere Version verwenden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 버전 사용"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Использовать предыдущую версию"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用旧版本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用舊版本"
+          }
+        }
+      }
+    },
+    "Use the earlier version?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Frühere Version verwenden?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 버전을 사용할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Использовать предыдущую версию?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用旧版本？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用舊版本？"
+          }
+        }
+      }
+    },
+    "Use the Earlier Version…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Frühere Version verwenden …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 버전 사용…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Использовать предыдущую версию…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用旧版本…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用舊版本…"
+          }
+        }
+      }
+    },
+    "We make a copy of your chats first. If anything goes wrong, we put them back as they were." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wir erstellen zuerst eine Kopie deiner Chats. Wenn etwas schiefgeht, stellen wir sie so wieder her, wie sie waren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "먼저 채팅의 복사본을 만듭니다. 문제가 생기면 원래대로 되돌립니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сначала мы создаём копию ваших чатов. Если что-то пойдёт не так, мы вернём их в прежний вид."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "我们会先为你的聊天创建副本。如果出现问题，会将其恢复原状。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "我們會先為你的聊天建立副本。如果出現問題，會將其恢復原狀。"
+          }
+        }
+      }
+    },
+    "What you wrote after the update is kept on this Mac, and not deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Was du nach der Aktualisierung geschrieben hast, bleibt auf diesem Mac und wird nicht gelöscht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "업데이트 후에 쓴 내용은 삭제되지 않고 이 Mac에 보관됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "То, что вы написали после обновления, хранится на этом Mac и не удаляется."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你在更新后所写的内容会保留在此 Mac 上，不会被删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你在更新後所寫的內容會保留在此 Mac 上，不會被刪除。"
           }
         }
       }
@@ -2363,6 +3621,108 @@
         }
       }
     },
+    "You can read them here. To write and sync again, try again or use the earlier version." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Du kannst sie hier lesen. Um wieder zu schreiben und zu synchronisieren, versuche es nochmal oder verwende die frühere Version."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "여기서 읽을 수 있습니다. 다시 쓰고 동기화하려면 다시 시도하거나 이전 버전을 사용하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Их можно читать здесь. Чтобы снова писать и синхронизировать, повторите попытку или используйте предыдущую версию."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你可以在此阅读。要重新发送消息和同步，请重试或使用旧版本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你可以在此閱讀。要重新傳送訊息和同步，請重試或使用舊版本。"
+          }
+        }
+      }
+    },
+    "You can read them here. To write and sync, use the earlier version, or update your chats again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Du kannst sie hier lesen. Um zu schreiben und zu synchronisieren, verwende die frühere Version oder aktualisiere deine Chats erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "여기서 읽을 수 있습니다. 쓰고 동기화하려면 이전 버전을 사용하거나 채팅을 다시 업데이트하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Их можно читать здесь. Чтобы писать и синхронизировать, используйте предыдущую версию или обновите чаты снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你可以在此阅读。要发送消息和同步，请使用旧版本，或再次更新你的聊天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你可以在此閱讀。要傳送訊息和同步，請使用舊版本，或再次更新你的聊天。"
+          }
+        }
+      }
+    },
+    "You don't need to pair your devices again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Du musst deine Geräte nicht erneut koppeln."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기를 다시 페어링할 필요가 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Подключать устройства заново не нужно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你无需重新配对设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你無需重新配對裝置。"
+          }
+        }
+      }
+    },
     "Your Account Removed This Mac" : {
       "localizations" : {
         "de" : {
@@ -2397,6 +3757,210 @@
         }
       }
     },
+    "Your Chats Are as They Were" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats sind wie vorher"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅이 이전 상태로 돌아감"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты в прежнем виде"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天已恢复原状"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天已恢復原狀"
+          }
+        }
+      }
+    },
+    "Your chats are back as they were." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats sind wieder wie vorher."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅이 원래대로 돌아왔습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты снова в прежнем виде."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天已恢复原状。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天已恢復原狀。"
+          }
+        }
+      }
+    },
+    "Your Chats Are Updated" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats sind aktualisiert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅이 업데이트됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты обновлены"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天已更新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天已更新"
+          }
+        }
+      }
+    },
+    "Your chats aren't back as they were yet. Try again: Osaurus goes on putting them back first. The copy is still there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats sind noch nicht wiederhergestellt. Versuche es nochmal: Osaurus stellt sie dann zuerst weiter wieder her. Die Kopie ist noch da."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅이 아직 원래대로 돌아오지 않았습니다. 다시 시도하면 Osaurus가 먼저 채팅을 마저 되돌립니다. 복사본은 그대로 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты ещё не вернулись в прежний вид. Повторите попытку: Osaurus сначала продолжит их возвращать. Копия на месте."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天尚未恢复原状。请重试：Osaurus 会先继续恢复。副本仍然保留。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天尚未恢復原狀。請重試：Osaurus 會先繼續恢復。副本仍然保留。"
+          }
+        }
+      }
+    },
+    "Your chats can only be read for now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats können vorerst nur gelesen werden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "지금은 채팅을 읽을 수만 있음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пока чаты можно только читать"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天目前只能阅读"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天目前只能閱讀"
+          }
+        }
+      }
+    },
+    "Your chats go back to how they were on %@. What you wrote since then comes back from your other devices. What was only on this Mac and hadn't synced won't be there. It is kept on this Mac, and not deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats werden auf den Stand vom %@ zurückgesetzt. Was du seitdem geschrieben hast, kommt von deinen anderen Geräten zurück. Was nur auf diesem Mac war und noch nicht synchronisiert wurde, ist dann nicht dabei. Es bleibt auf diesem Mac und wird nicht gelöscht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅이 %@의 상태로 돌아갑니다. 그 이후에 쓴 내용은 다른 기기에서 다시 가져옵니다. 이 Mac에만 있고 동기화되지 않은 내용은 표시되지 않습니다. 삭제되지 않고 이 Mac에 보관됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты вернутся к состоянию на %@. То, что вы написали с тех пор, придёт с других ваших устройств. То, что было только на этом Mac и не синхронизировалось, показано не будет. Оно хранится на этом Mac и не удаляется."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天会恢复到 %@ 的状态。此后所写的内容会从你的其他设备同步回来。仅在此 Mac 上且尚未同步的内容不会显示，但会保留在此 Mac 上，不会被删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天會恢復到 %@ 的狀態。此後所寫的內容會從你的其他裝置同步回來。僅在此 Mac 上且尚未同步的內容不會顯示，但會保留在此 Mac 上，不會被刪除。"
+          }
+        }
+      }
+    },
     "Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to bring it back." : {
       "localizations" : {
         "de" : {
@@ -2427,6 +3991,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "你的聊天仍可在此 Mac 上閱讀，但不再同步。打開「裝置」查看如何讓它回來。"
+          }
+        }
+      }
+    },
+    "Your Chats Were Updated" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats wurden aktualisiert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅이 업데이트되었음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты были обновлены"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天已完成更新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天已完成更新"
           }
         }
       }

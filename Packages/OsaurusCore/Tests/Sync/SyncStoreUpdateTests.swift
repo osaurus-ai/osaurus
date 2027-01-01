@@ -1,0 +1,202 @@
+//
+//  SyncStoreUpdateTests.swift
+//  OsaurusCoreTests
+//
+//  The one-time update of the synced chats' format, on a store the released
+//  version wrote: it goes through and the copy is kept, and when it fails the
+//  chats can be read, nothing can be written, and the person can try again or
+//  go back.
+//
+
+import Foundation
+import OsaurusSync
+import Testing
+
+@testable import OsaurusCore
+
+@MainActor
+struct SyncStoreUpdateTests {
+    /// The released version's store in place of this Mac's, with its keys, and the builds named.
+    private func withOldStore(_ body: @MainActor @Sendable () async throws -> Void) async throws {
+        try await ChatHistoryTestStorage.run {
+            let fixture = try #require(
+                Bundle.module.url(forResource: "store-v8", withExtension: nil, subdirectory: "SyncFixtures"))
+            SyncService.shared._resetForTesting()
+            SyncStoreUpdate.shared._resetForTesting()
+            let directory = OsaurusPaths.sync()
+            try? FileManager.default.removeItem(at: directory)
+            try FileManager.default.createDirectory(
+                at: directory.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: fixture.appendingPathComponent("data"), to: directory)
+            let keys = SyncKeyStores.make(dataDirectory: directory)
+            let secrets = fixture.appendingPathComponent("secrets")
+            for name in try FileManager.default.contentsOfDirectory(atPath: secrets.path) {
+                try keys.store(name: name, value: Data(contentsOf: secrets.appendingPathComponent(name)))
+            }
+            let build = SyncBuildHistory.currentBuild
+            try FileManager.default.createDirectory(at: OsaurusPaths.config(), withIntermediateDirectories: true)
+            SyncBuildHistory.recordOpen(build: "1.0.25.3542")
+            SyncBuildHistory.currentBuild = "1.0.26.10"
+            defer {
+                UserDefaults.standard.removeObject(forKey: SyncService.failNextUpdateKey)
+                SyncBuildHistory.currentBuild = build
+                SyncService.shared._resetForTesting()
+                SyncStoreUpdate.shared._resetForTesting()
+            }
+            try await body()
+        }
+    }
+
+    /// What was posted to the main queue has arrived.
+    private func settle() async { await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } } }
+
+    @Test
+    func theUpdateKeepsACopyAndTheEarlierBuild() async throws {
+        try await withOldStore {
+            let core = try SyncService.shared.open()
+            await settle()
+            guard case .done(let keptUntil?) = SyncStoreUpdate.shared.state else {
+                Issue.record("\(SyncStoreUpdate.shared.state)")
+                return
+            }
+            #expect(keptUntil > Date().addingTimeInterval(13 * 86_400))
+            #expect(try core.updateBackup() != nil)
+            #expect(SyncBuildHistory.buildBeforeUpdate() == "1.0.25.3542")
+            #expect(SyncBuildHistory.newestBuild() == "1.0.26.10")
+            #expect(SyncStoreUpdate.shared.report?.result == "updated")
+            #expect(!SyncStoreUpdate.shared.isWaiting)
+        }
+    }
+
+    @Test
+    func aFailedUpdateLeavesTheChatsToReadAndCanBeTriedAgain() async throws {
+        try await withOldStore {
+            UserDefaults.standard.set(true, forKey: SyncService.failNextUpdateKey)
+            #expect(throws: (any Error).self) { try SyncService.shared.open() }
+            await settle()
+            guard case .failed(let failure) = SyncStoreUpdate.shared.state else {
+                Issue.record("\(SyncStoreUpdate.shared.state)")
+                return
+            }
+            #expect(failure.restored && failure.canRead && !failure.wentBack)
+            // The earlier build must not ask for an update when it runs again.
+            #expect(!SyncBuildHistory.newerBuildOpened(than: "1.0.25.3542"))
+
+            let chats = SyncOldChats.shared.sessions()
+            #expect(!chats.isEmpty)
+            #expect(!chats.contains { !$0.isReadOnlyArchive })
+            let counts = SyncOldChats.shared.turnCounts(forAgent: nil)
+            let full = try #require(chats.first { (counts[$0.id] ?? 0) > 0 })
+            #expect(SyncOldChats.shared.session(id: full.id)?.turns.isEmpty == false)
+
+            // Another open doesn't try by itself, and keeps the chats readable.
+            #expect(throws: (any Error).self) { try SyncService.shared.open() }
+            #expect(SyncOldChats.shared.isOpen)
+
+            let core = try SyncService.shared.retryUpdate()
+            await settle()
+            #expect(!SyncStoreUpdate.shared.isWaiting)
+            #expect(!SyncOldChats.shared.isOpen)
+            let after = try core.conversations().filter { $0.kind == .conversation && !SyncConversationMapper.isAppInternal($0) }
+            #expect(Set(after.map(SyncConversationMapper.sessionId(of:))) == Set(chats.map(\.id)))
+        }
+    }
+
+    @Test
+    func goingBackPutsTheOldStoreAndBuildBack() async throws {
+        try await withOldStore {
+            _ = try SyncService.shared.open()
+            try SyncService.shared.goBackToEarlierStore()
+            await settle()
+            guard case .failed(let failure) = SyncStoreUpdate.shared.state else {
+                Issue.record("\(SyncStoreUpdate.shared.state)")
+                return
+            }
+            #expect(failure.wentBack && failure.canRead)
+            #expect(SyncService.shared.core == nil)
+            #expect(!SyncBuildHistory.newerBuildOpened(than: "1.0.25.3542"))
+            #expect(SyncStoreUpdate.shared.report?.result == "went_back")
+        }
+    }
+
+    @Test
+    func aNewAccountHasNothingToUpdate() async throws {
+        try await ChatHistoryTestStorage.run {
+            SyncStoreUpdate.shared._resetForTesting()
+            _ = try SyncService.shared.open()
+            await settle()
+            #expect(SyncStoreUpdate.shared.state == .none)
+        }
+    }
+
+    @Test
+    func installersAreNamedAsTheyArePublished() {
+        let stable = SyncEarlierVersion.installer(forBuild: "1.0.25")
+        #expect(stable?.url.absoluteString == "https://github.com/osaurus-ai/osaurus/releases/download/1.0.25/Osaurus-1.0.25.dmg")
+        let nightly = SyncEarlierVersion.installer(forBuild: "1.0.25.3542")
+        #expect(nightly?.version == "1.0.26-nightly.3542")
+        #expect(nightly?.url.lastPathComponent == "Osaurus-1.0.26-nightly.3542.dmg")
+        for other in [nil, "", "1", "1.0.x", "1.0.25.1.2"] { #expect(SyncEarlierVersion.installer(forBuild: other) == nil) }
+    }
+
+    @Test
+    func theWindowOpensWhenAnUpdateStartsOrDoesntGoThrough() {
+        typealias Update = SyncStoreUpdate
+        let failed = Update.State.failed(.init(step: "migrate", cause: 1, restored: true, canRead: true))
+        #expect(Update.opensWindow(from: .none, to: .running(.backingUp, fraction: nil)))
+        #expect(!Update.opensWindow(from: .running(.backingUp, fraction: nil), to: .running(.updating, fraction: 0.5)))
+        #expect(Update.opensWindow(from: .none, to: failed))
+        #expect(!Update.opensWindow(from: failed, to: failed))
+        #expect(!Update.opensWindow(from: .running(.checking, fraction: 1), to: .done(keptUntil: nil)))
+    }
+
+    @Test
+    func progressIsPassedOnOncePerPercent() {
+        final class Seen: @unchecked Sendable { var states: [SyncStoreUpdate.State] = [] }
+        let seen = Seen()
+        let progress = SyncUpdateProgress { seen.states.append($0) }
+        for done in 0...1000 { progress.report(.updating, UInt64(done), 1000) }
+        progress.report(.checking, 0, 0)
+        #expect(seen.states.count == 102)
+        #expect(seen.states.last == .running(.checking, fraction: nil))
+    }
+
+    @Test
+    func theReportHasNumbersOnlyAndIsShownBeforeItIsSent() throws {
+        let needed = UpdateNeeded(
+            from: 8, to: 14, storeBytes: 10, neededBytes: 20, freeBytes: 30, unfinished: false, lastFailure: nil)
+        var report = SyncStoreUpdate.Report(needed, result: "failed")
+        (report.step, report.cause, report.restored) = ("migrate", 7, true)
+        var draft = SupportReportDraft(category: .bug)
+        #expect(SupportReportExtras.current(for: draft) == nil)
+        draft.syncUpdate = report.json
+        guard case .object(let extras)? = SupportReportExtras.current(for: draft), case .object(let sent)? = extras["sync_update"]
+        else {
+            Issue.record("no extras")
+            return
+        }
+        #expect(sent["step"] == .string("migrate"))
+        #expect(sent["restored"] == .bool(true))
+        // Another kind of report doesn't carry it.
+        draft.select(category: .model)
+        #expect(draft.syncUpdate == nil)
+    }
+
+    @Test
+    func aFailedUpdateReachesSentryAsItsStep() {
+        let event = CrashReportingService.makeSyncStoreProblemEvent(.updateFailed(step: "views", cause: 105, restored: true))
+        #expect(event.fingerprint == ["sync-store-problem", "update-failed", "views", "105"])
+        #expect(event.tags?["sync.update_step"] == "views")
+        #expect(event.tags?["sync.update_restored"] == "yes")
+    }
+
+    @Test
+    func theSidebarSaysTheChatsCanOnlyBeRead() {
+        let failed = SyncStoreUpdate.State.failed(.init(step: "check", cause: 1, restored: true, canRead: true))
+        #expect(SyncChatsUnavailableNotice.problem(openError: "x", waitingDatabases: 0, update: failed) == .notUpdated)
+        #expect(
+            SyncChatsUnavailableNotice.problem(
+                openError: nil, waitingDatabases: 0, update: .running(.updating, fraction: nil)) == .updating)
+        #expect(SyncChatsUnavailableNotice.problem(openError: nil, waitingDatabases: 0, update: .done(keptUntil: nil)) == nil)
+    }
+}

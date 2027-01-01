@@ -19,6 +19,7 @@ enum SupportReportExtras {
     /// is gone.
     @MainActor
     static func current(for draft: SupportReportDraft) -> JSONValue? {
+        if draft.category == .bug { return draft.syncUpdate.map { .object(["sync_update": $0]) } }
         guard draft.sendsExtras, let category = draft.category else { return nil }
         switch category {
         case .bug:

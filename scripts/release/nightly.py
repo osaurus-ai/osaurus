@@ -32,7 +32,9 @@ NIGHTLY_FOLDER = "nightly"
 DOWNLOAD_PREFIX = f"https://huggingface.co/datasets/{HF_RELEASES_REPO}/resolve/main/{NIGHTLY_FOLDER}/"
 FEED_URL = DOWNLOAD_PREFIX + "appcast.xml"
 LATEST_DMG_NAME = "Osaurus-nightly.dmg"
-KEEP_DMGS = 5
+# More than the 14 days the sync core keeps the copy from before a store update: Osaurus installs the nightly the
+# person had before when they go back (`SyncEarlierVersion.swift`).
+KEEP_DMGS = 20
 MAX_NOTE_LINES = 100
 _ITEM = re.compile(r"[ \t]*<item>.*?</item>", re.DOTALL)
 _NIGHTLY_DMG = re.compile(r"^Osaurus-\d+\.\d+\.\d+-nightly\.(\d+)\.dmg$")

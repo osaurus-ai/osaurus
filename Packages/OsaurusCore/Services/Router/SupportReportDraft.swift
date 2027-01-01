@@ -244,6 +244,9 @@ struct SupportReportDraft: Equatable, Sendable {
     var phoneOSVersion = ""
     var phoneAppVersion = ""
     var shareExtras = true
+    /// Numbers about an update of the synced chats that didn't go through (`SyncStoreUpdate.Report`), attached by
+    /// Send Report… and shown with the rest before it is sent.
+    var syncUpdate: JSONValue?
     var description = ""
     var images: [SupportImageAttachment] = []
 

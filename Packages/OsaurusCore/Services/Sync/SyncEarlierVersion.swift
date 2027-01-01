@@ -1,0 +1,114 @@
+//
+//  SyncEarlierVersion.swift
+//  osaurus
+//
+//  Back to the version of Osaurus that ran before the chats were updated: its
+//  installer is downloaded first, then the copy from before the update goes
+//  back in place, then the installer opens and Osaurus quits. If the download
+//  fails, nothing has changed.
+//
+
+import AppKit
+import Foundation
+import OsaurusSync
+import os
+
+enum SyncEarlierVersion {
+    private static let log = Logger(subsystem: "ai.osaurus", category: "sync")
+    static let releasesPage = URL(string: "https://github.com/osaurus-ai/osaurus/releases")!
+
+    struct Installer: Equatable, Sendable {
+        /// As the About window shows it: `1.0.25`, or `1.0.26-nightly.3542`.
+        let version: String
+        let url: URL
+        var fileName: String { "Osaurus-\(version).dmg" }
+    }
+
+    /// The installer of a build, by its `CFBundleVersion`: three numbers for a release, and a fourth for
+    /// a nightly, which is named after the next release (`scripts/release/nightly.py`).
+    static func installer(forBuild build: String?) -> Installer? {
+        guard let numbers = build?.split(separator: ".", omittingEmptySubsequences: false).map({ Int($0) }),
+            !numbers.contains(nil)
+        else { return nil }
+        let n = numbers.compactMap { $0 }
+        switch n.count {
+        case 3:
+            let version = "\(n[0]).\(n[1]).\(n[2])"
+            return Installer(
+                version: version,
+                url: URL(string: "https://github.com/osaurus-ai/osaurus/releases/download/\(version)/Osaurus-\(version).dmg")!)
+        case 4:
+            let version = "\(n[0]).\(n[1]).\(n[2] + 1)-nightly.\(n[3])"
+            return Installer(
+                version: version,
+                url: URL(string: "https://huggingface.co/datasets/OsaurusAI/osaurus-releases/resolve/main/nightly/Osaurus-\(version).dmg")!)
+        default:
+            return nil
+        }
+    }
+
+    /// The one that ran before the update; nil if that isn't known.
+    static var previous: Installer? { installer(forBuild: SyncBuildHistory.buildBeforeUpdate()) }
+
+    enum Failure: LocalizedError {
+        case download
+        /// It isn't offered anymore: nightlies are removed after a while.
+        case gone
+
+        var errorDescription: String? {
+            switch self {
+            case .download:
+                L("The earlier version couldn't be downloaded. Nothing changed. Check your connection and try again.")
+            case .gone:
+                L("The earlier version isn't available to download anymore. Nothing changed.")
+            }
+        }
+    }
+
+    /// Downloads to the Downloads folder. Marked as downloaded, so macOS checks its signature when it opens.
+    static func download(_ installer: Installer) async throws -> URL {
+        let (temporary, response): (URL, URLResponse)
+        do {
+            (temporary, response) = try await URLSession.shared.download(from: installer.url)
+        } catch {
+            log.error("the earlier version didn't download: \(error.localizedDescription, privacy: .public)")
+            throw Failure.download
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        guard status == 200 else { throw status == 404 ? Failure.gone : Failure.download }
+        let folder = try FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let target = folder.appendingPathComponent(installer.fileName)
+        try? FileManager.default.removeItem(at: target)
+        try FileManager.default.moveItem(at: temporary, to: target)
+        var values = URLResourceValues()
+        values.quarantineProperties = [
+            kLSQuarantineAgentNameKey as String: "Osaurus",
+            kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
+            kLSQuarantineDataURLKey as String: installer.url,
+        ]
+        var marked = target
+        try marked.setResourceValues(values)
+        return target
+    }
+
+    /// Keeps the earlier version from offering this build again. Sparkle skips it and older ones, and still
+    /// offers a newer one.
+    static func skipThisBuild(in defaults: UserDefaults = .standard, build: String? = SyncBuildHistory.currentBuild) {
+        guard let build else { return }
+        defaults.set(build, forKey: "SUSkippedVersion")
+    }
+
+    /// Everything up to quitting. Throws before anything changed if the installer can't be had, or if the
+    /// copy can't go back.
+    @MainActor
+    static func goBack() async throws {
+        let installer = previous
+        let file: URL? = if let installer { try await download(installer) } else { nil }
+        try await Task.detached(priority: .userInitiated) { try SyncService.shared.goBackToEarlierStore() }.value
+        skipThisBuild()
+        NSWorkspace.shared.open(file ?? releasesPage)
+        // The disk image has to be on screen before the app it replaces is gone.
+        try? await Task.sleep(for: .seconds(2))
+        NSApp.terminate(nil)
+    }
+}

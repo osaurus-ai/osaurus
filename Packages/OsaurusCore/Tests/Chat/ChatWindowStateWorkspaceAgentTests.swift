@@ -557,6 +557,8 @@ struct ChatWindowStateWorkspaceAgentTests {
                     Issue.record("not a chat another of the user's Macs hosts")
                 case .removedFromAccount, .keptFromLeftAccount:
                     Issue.record("this Mac left no sync account")
+                case .chatsNotUpdated:
+                    Issue.record("no update of the chats failed")
                 }
             }
         }

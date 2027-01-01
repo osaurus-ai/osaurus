@@ -68,13 +68,16 @@ public enum ComposerLock: Equatable, Sendable {
     case removedFromAccount
     /// Kept, read-only, from a sync account this Mac left.
     case keptFromLeftAccount
+    /// The update of the synced chats didn't go through, so they can only be
+    /// read until it does.
+    case chatsNotUpdated
 
     /// Whether the user may retry a connection from the notice.
     public var offersRetry: Bool {
         switch self {
         case .agentOffline, .agentNotConnected: return true
         case .connecting, .teammateConversation, .agentUnavailable, .hostOffline, .removedFromAccount,
-            .keptFromLeftAccount:
+            .keptFromLeftAccount, .chatsNotUpdated:
             return false
         }
     }
@@ -2158,6 +2161,7 @@ final class ChatWindowState: ObservableObject {
     /// can send. Evaluated by the view on every relevant publisher change
     /// (roster presence, pairing, connection phase, session swap).
     var composerLock: ComposerLock? {
+        if SyncStoreUpdate.shared.isWaiting { return .chatsNotUpdated }
         if SyncAccountModel.shared.isRemoved { return .removedFromAccount }
         if session.isReadOnlyArchive { return .keptFromLeftAccount }
         if let device = session.hostDeviceElsewhere {

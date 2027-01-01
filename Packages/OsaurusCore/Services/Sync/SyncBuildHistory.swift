@@ -34,6 +34,31 @@ enum SyncBuildHistory {
         }
     }
 
+    /// Before an update of the store: remembers the build that ran until now, which `recordOpen` is about to
+    /// replace. A later start of the same update leaves it.
+    static func keepBuildBeforeUpdate(
+        build: String? = currentBuild, file: URL = OsaurusPaths.syncOpenedByFile(),
+        before: URL = OsaurusPaths.syncBuildBeforeUpdateFile()
+    ) {
+        guard let previous = newestBuild(file: file), previous != build else { return }
+        try? Data(previous.utf8).write(to: before, options: .atomic)
+    }
+
+    static func buildBeforeUpdate(before: URL = OsaurusPaths.syncBuildBeforeUpdateFile()) -> String? {
+        newestBuild(file: before)
+    }
+
+    /// The store is as that build left it again, so that build must not ask for an update.
+    static func putBackBuildBeforeUpdate(
+        file: URL = OsaurusPaths.syncOpenedByFile(), before: URL = OsaurusPaths.syncBuildBeforeUpdateFile()
+    ) {
+        guard let previous = newestBuild(file: before) else {
+            try? FileManager.default.removeItem(at: file)
+            return
+        }
+        try? Data(previous.utf8).write(to: file, options: .atomic)
+    }
+
     /// Whether a build newer than `build` opened sync on this Mac.
     static func newerBuildOpened(
         than build: String? = currentBuild,

@@ -57,6 +57,7 @@ struct DevicesPage: View {
     /// swaps at once.
     @State private var shownTab: DevicesListTab = .active
     @State private var showsMacOptions = false
+    @ObservedObject private var update = SyncStoreUpdate.shared
     @State private var joinLink = ""
     @State private var newPhrase: [String]?
     @State private var removingId: String?
@@ -198,9 +199,12 @@ struct DevicesPage: View {
 
     @ViewBuilder
     private var notices: some View {
-        if let error = model.openError {
+        if update.isWaiting {
+            SyncUpdateWaitingNotice(state: update.state)
+        } else if let error = model.openError {
             SyncNotRunningNotice(error: error, needsUpdate: model.openNeedsUpdate) { model.retryOpen() }
         }
+        SyncGoBackCard(isOpen: model.isOpen, onError: { actionError = $0 })
         if account.isRemoved {
             SyncRemovedNotice(account: account, onError: { actionError = $0 })
         } else if model.revoked, !account.isVersion2 {

@@ -11443,6 +11443,7 @@ struct ChatView: View {
         _ = hostedRunMonitor.connectedDevices
         _ = observedSession.isReadOnlyArchive
         _ = syncAccount.isRemoved
+        _ = syncUpdate.state
         return windowState.composerLock
     }
 
@@ -11451,7 +11452,7 @@ struct ChatView: View {
     /// kept from a sync account this Mac left: there is no input card to show.
     private var isReadOnlyConversation: Bool {
         switch composerLock {
-        case .teammateConversation, .keptFromLeftAccount: return true
+        case .teammateConversation, .keptFromLeftAccount, .chatsNotUpdated: return true
         default: return false
         }
     }
@@ -11487,6 +11488,18 @@ struct ChatView: View {
                     Text(L("Open Devices"))
                 }
                 .assignedSettingsButtonStyle(.primary, size: .compact)
+            }
+        } else if composerLock == .chatsNotUpdated {
+            remoteAgentNoticeRow(tone: theme.status.warning) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .glyphSize(.caption, weight: .semibold)
+                    .foregroundColor(theme.status.warning.foreground)
+                Text(L("The update of your chats didn't finish. You can read them here, but not write."))
+                    .textStyle(.caption, weight: 500)
+                    .foregroundColor(theme.text.primary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                SettingsButton(.secondary, "Show Options", size: .compact) { SyncUpdateWindow.show() }
             }
         } else if composerLock == .keptFromLeftAccount {
             remoteAgentNoticeRow(tone: theme.status.info) {
@@ -11924,6 +11937,7 @@ struct ChatView: View {
     @ObservedObject private var agentDirectory = SyncAgentDirectory.shared
     /// Whether this Mac was removed from its sync account.
     @ObservedObject private var syncAccount = SyncAccountModel.shared
+    @ObservedObject private var syncUpdate = SyncStoreUpdate.shared
     /// Per-agent pool-billing preference for the composer chip on local
     /// tabs; publishes when the "Bill the workspace pool" switch changes or
     /// the roster-driven default binds an agent.
