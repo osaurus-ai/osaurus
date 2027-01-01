@@ -1587,6 +1587,40 @@
         }
       }
     },
+    "You removed someone or a device since the update, or changed what someone may do. Going back would undo that, so nothing changed. Stay on this version, and contact us if something looks wrong." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Du hast seit dem Update jemanden oder ein Gerät entfernt oder geändert, was jemand darf. Beim Zurückgehen würde das rückgängig gemacht, deshalb wurde nichts geändert. Bleib bei dieser Version und melde dich bei uns, wenn etwas nicht stimmt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "업데이트 이후 사용자나 기기를 제거했거나 권한을 변경했습니다. 되돌아가면 이 변경이 취소되므로 아무것도 변경하지 않았습니다. 이 버전을 계속 사용하고, 문제가 있으면 저희에게 문의하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "После обновления вы удалили пользователя или устройство либо изменили чьи-то права. Возврат отменил бы это, поэтому ничего не изменилось. Оставайтесь на этой версии и свяжитесь с нами, если что-то выглядит неправильно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新后，你移除过某人或某台设备，或更改过某人的权限。返回旧版本会撤销这些更改，因此未做任何更改。请继续使用此版本；如果发现问题，请联系我们。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新後，你移除過某人或某部裝置，或變更過某人的權限。返回舊版本會復原這些變更，因此未做任何更改。請繼續使用此版本；如果發現問題，請聯絡我們。"
+          }
+        }
+      }
+    },
     "bring this Mac back into your sync account" : {
       "localizations" : {
         "de" : {

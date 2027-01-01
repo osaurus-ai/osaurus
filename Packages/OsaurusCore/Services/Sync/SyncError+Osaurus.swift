@@ -55,6 +55,8 @@ extension SyncError {
             return String(localized: "There isn't enough space to make a copy of your chats before they are updated. Nothing changed. Free up space and try again.", bundle: .module)
         case SyncErrorCode.updateFailed:
             return String(localized: "The update didn't finish, and your chats are back as they were.", bundle: .module)
+        case SyncErrorCode.accessChangedSinceUpdate:
+            return String(localized: "You removed someone or a device since the update, or changed what someone may do. Going back would undo that, so nothing changed. Stay on this version, and contact us if something looks wrong.", bundle: .module)
         default:
             return String(localized: "Something went wrong with sync. Save a support report from Developer Tools → Sync → Support and send it to us.", bundle: .module)
         }
@@ -70,7 +72,8 @@ extension SyncError {
             let .Corrupt(_, detail), let .NewerDatabase(_, detail), let .NoAccountLog(_, detail),
             let .MainDeviceCantLeave(_, detail), let .OptionsChanged(_, detail), let .DeviceBehind(_, detail),
             let .StartOverFromPhrase(_, detail), let .Version2Off(_, detail),
-            let .UpdateNeedsSpace(_, detail, _, _), let .UpdateFailed(_, detail, _, _, _):
+            let .UpdateNeedsSpace(_, detail, _, _), let .UpdateFailed(_, detail, _, _, _),
+            let .AccessChangedSinceUpdate(_, detail):
             return "sync error \(code): \(detail)"
         }
     }

@@ -26,6 +26,7 @@ public enum SyncErrorCode {
     public static let version2Off: UInt32 = 121
     public static let updateNeedsSpace: UInt32 = 122
     public static let updateFailed: UInt32 = 123
+    public static let accessChangedSinceUpdate: UInt32 = 124
     public static let internalError: UInt32 = 199
 }
 
@@ -41,7 +42,7 @@ extension SyncError {
              let .MainDeviceCantLeave(code, _), let .OptionsChanged(code, _),
              let .DeviceBehind(code, _), let .StartOverFromPhrase(code, _),
              let .Version2Off(code, _), let .UpdateNeedsSpace(code, _, _, _),
-             let .UpdateFailed(code, _, _, _, _):
+             let .UpdateFailed(code, _, _, _, _), let .AccessChangedSinceUpdate(code, _):
             return code
         }
     }

@@ -12710,6 +12710,12 @@ public enum SyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErr
      */
     case UpdateFailed(code: UInt32, detail: String, step: String, cause: UInt32, restored: Bool
     )
+    /**
+     * From `restore_update_backup`: members or devices were removed since the update, or roles changed, and the earlier data would undo that.
+     * Nothing has changed.
+     */
+    case AccessChangedSinceUpdate(code: UInt32, detail: String
+    )
 
     
 
@@ -12843,6 +12849,10 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
             step: try FfiConverterString.read(from: &buf), 
             cause: try FfiConverterUInt32.read(from: &buf), 
             restored: try FfiConverterBool.read(from: &buf)
+            )
+        case 26: return .AccessChangedSinceUpdate(
+            code: try FfiConverterUInt32.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -13009,6 +13019,12 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
             FfiConverterString.write(step, into: &buf)
             FfiConverterUInt32.write(cause, into: &buf)
             FfiConverterBool.write(restored, into: &buf)
+            
+        
+        case let .AccessChangedSinceUpdate(code,detail):
+            writeInt(&buf, Int32(26))
+            FfiConverterUInt32.write(code, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         }
     }
@@ -16245,8 +16261,8 @@ public func openOldStore(dataDir: String, keyStore: KeyStore)throws  -> OldStore
  * quit afterwards. What this device wrote since the update isn't in it: what the other devices have comes back from
  * them, and the newer data is set aside, not deleted. `build` is `CoreConfig.build`: it doesn't update again by itself.
  *
- * Fails with `NotFound` if there is no copy any more, and with `InvalidInput` on an account on version 2 or if the
- * copy is from another account.
+ * Fails with `NotFound` if there is no copy any more, with `InvalidInput` on an account on version 2 or if the copy is from
+ * another account, and with `AccessChangedSinceUpdate` if a member or a device was removed since the update, or a role changed.
  */
 public func restoreUpdateBackup(dataDir: String, build: String, keyStore: KeyStore)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_func_restore_update_backup(
@@ -16311,7 +16327,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_func_open_old_store() != 35134) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_func_restore_update_backup() != 43113) {
+    if (uniffi_osaurus_sync_ffi_checksum_func_restore_update_backup() != 373) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_func_update_needed() != 5186) {

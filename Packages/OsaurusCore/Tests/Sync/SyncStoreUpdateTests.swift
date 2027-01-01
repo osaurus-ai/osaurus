@@ -8,6 +8,7 @@
 //  go back.
 //
 
+import CryptoKit
 import Foundation
 import OsaurusSync
 import Testing
@@ -116,6 +117,25 @@ struct SyncStoreUpdateTests {
             #expect(SyncService.shared.core == nil)
             #expect(!SyncBuildHistory.newerBuildOpened(than: "1.0.25.3542"))
             #expect(SyncStoreUpdate.shared.report?.result == "went_back")
+        }
+    }
+
+    /// The earlier store would let it in again, so nothing changes and the chats stay open.
+    @Test
+    func goingBackStopsWhereADeviceWasRemovedSince() async throws {
+        try await withOldStore {
+            try SyncService.shared.open().revokeDevice(
+                device: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.map { String(format: "%02x", $0) }.joined())
+            do {
+                try SyncService.shared.goBackToEarlierStore()
+                Issue.record("it went back")
+            } catch {
+                #expect((error as? SyncError)?.code == SyncErrorCode.accessChangedSinceUpdate)
+                #expect(error.syncUserMessage.contains("nothing changed"))
+            }
+            await settle()
+            #expect(SyncService.shared.core != nil)
+            #expect(try SyncService.shared.core?.updateBackup() != nil)
         }
     }
 
