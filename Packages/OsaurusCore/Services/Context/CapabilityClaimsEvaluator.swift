@@ -826,16 +826,17 @@ public enum CapabilityClaimsEvaluator {
                     // Score what production shows, not the empty string the
                     // loop was cut off with.
                     //
-                    // Agent mode gets the app's notice. A home conversation
-                    // also keeps the tool schema and leaves calls allowed:
-                    // without either, a model that wants one more call writes
-                    // it out as text; with them it arrives as a call, which
-                    // is dropped. Outside a home conversation the request
-                    // stays schema-free (`GatewayRequestBytesTests`).
-                    let keepsTools = home != nil
+                    // Both agent and router mode get the app's notice. A home
+                    // conversation and router mode also keep the tool schema
+                    // and leave calls allowed: without either, a model that
+                    // wants one more call writes it out as text; with them it
+                    // arrives as a call, which is dropped. Outside a home
+                    // conversation in agent mode the request stays schema-free
+                    // (`GatewayRequestBytesTests`).
+                    let keepsTools = (home != nil || isRouterOrchestrator) && !frozenTools.isEmpty
                     var wrapUpMessages = withPriorTurns(
                         ChatMessage(role: "system", content: firstTurnPrompt), history)
-                    if isOrchestrator, !isRouterOrchestrator {
+                    if isOrchestrator {
                         let withNotice = AgentLoopBudget.appendingTransientNotices(
                             [AgentToolLoop.iterationCapWrapUpNotice], to: wrapUpMessages)
                         if home != nil { history += withNotice.dropFirst(wrapUpMessages.count) }
