@@ -77,8 +77,7 @@ struct MemoryManagementConsoleView: View {
             },
             secondaryButton: .cancel(L("Cancel")) {
                 pendingAction = nil
-            },
-            presentationStyle: .contained
+            }
         )
     }
 
