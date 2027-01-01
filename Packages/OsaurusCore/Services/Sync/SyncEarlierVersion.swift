@@ -50,9 +50,45 @@ enum SyncEarlierVersion {
     /// The one that ran before the update; nil if that isn't known.
     static var previous: Installer? { installer(forBuild: SyncBuildHistory.buildBeforeUpdate()) }
 
+    /// The last release from before the chats' new format. Releases up to 1.0.21 can't open what a later nightly left.
+    private static let lastReleaseBefore = "1.0.25"
+
+    /// What can stand in for `build`, best first. Nightlies are removed after a while, so after one comes the
+    /// release it was made from, or `lastReleaseBefore` if that is newer. Releases stay.
+    static func installers(forBuild build: String?) -> [Installer] {
+        var release = build?.split(separator: ".").prefix(3).joined(separator: ".")
+        if let made = release, SyncBuildHistory.isNewer(lastReleaseBefore, than: made) { release = lastReleaseBefore }
+        var found: [Installer] = []
+        for candidate in [build, release] {
+            if let installer = installer(forBuild: candidate), !found.contains(installer) { found.append(installer) }
+        }
+        return found
+    }
+
+    /// The first one that is still published; nil if none is. Where that can't be told, as without a connection, it
+    /// counts as published, and the download says what is wrong.
+    static func available(
+        forBuild build: String? = SyncBuildHistory.buildBeforeUpdate(),
+        status: @Sendable (URL) async -> Int? = { await SyncEarlierVersion.status(of: $0) }
+    ) async -> Installer? {
+        for installer in installers(forBuild: build) {
+            let code = await status(installer.url)
+            if code != 404, code != 410 { return installer }
+            log.notice("\(installer.version, privacy: .public) isn't published anymore")
+        }
+        return nil
+    }
+
+    static func status(of url: URL) async -> Int? {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = "HEAD"
+        let response = try? await URLSession.shared.data(for: request).1
+        return (response as? HTTPURLResponse)?.statusCode
+    }
+
     enum Failure: LocalizedError {
         case download
-        /// It isn't offered anymore: nightlies are removed after a while.
+        /// Removed since `available` looked; the next try finds another.
         case gone
 
         var errorDescription: String? {
@@ -108,11 +144,10 @@ enum SyncEarlierVersion {
         alert.runModal()
     }
 
-    /// Everything up to quitting. Throws before anything changed if the installer can't be had, or if the
-    /// copy can't go back.
+    /// Everything up to quitting, with the installer from `available`, or the page with all of them if there is none.
+    /// Throws before anything changed if the download fails, or if the copy can't go back.
     @MainActor
-    static func goBack() async throws {
-        let installer = previous
+    static func goBack(to installer: Installer?) async throws {
         let file: URL? = if let installer { try await download(installer) } else { nil }
         let everyoneOutStaysOut = try await Task.detached(priority: .userInitiated) { try SyncService.shared.goBackToEarlierStore() }.value
         skipThisBuild()

@@ -159,6 +159,73 @@ struct SyncStoreUpdateTests {
         for other in [nil, "", "1", "1.0.x", "1.0.25.1.2"] { #expect(SyncEarlierVersion.installer(forBuild: other) == nil) }
     }
 
+    /// The app was quit in the middle of the update, and a newer build goes on with it: the way back is still to the
+    /// build from before, not to the one whose update didn't finish.
+    @Test
+    func aNewerBuildThatGoesOnWithTheUpdateKeepsTheEarlierOne() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-build-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (file, before) = (folder.appendingPathComponent("opened"), folder.appendingPathComponent("before"))
+        func start(_ build: String) {
+            SyncBuildHistory.keepBuildBeforeUpdate(build: build, file: file, before: before)
+            SyncBuildHistory.recordOpen(build: build, file: file)
+        }
+        var earlier: String? { SyncBuildHistory.buildBeforeUpdate(before: before) }
+
+        SyncBuildHistory.recordOpen(build: "1.0.25.3568", file: file)
+        for build in ["1.0.25.3600", "1.0.25.3600", "1.0.25.3610", "1.0.25.3605", "1.0.25.3620"] {
+            start(build)
+            #expect(earlier == "1.0.25.3568", "after \(build)")
+        }
+        // Put back, and another build from before ran in between.
+        SyncBuildHistory.putBackBuildBeforeUpdate(file: file, before: before)
+        #expect(SyncBuildHistory.newestBuild(file: file) == "1.0.25.3568")
+        SyncBuildHistory.recordOpen(build: "1.0.25.3570", file: file)
+        start("1.0.25.3630")
+        #expect(earlier == "1.0.25.3570")
+        // Done. A later update of the store is another one.
+        SyncBuildHistory.updateFinished(before: before)
+        #expect(earlier == "1.0.25.3570")
+        start("1.0.25.3900")
+        #expect(earlier == "1.0.25.3630")
+    }
+
+    /// Where the build from before isn't known, the one whose update didn't finish doesn't take its place.
+    @Test
+    func anUnknownEarlierBuildStaysUnknown() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sync-build-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (file, before) = (folder.appendingPathComponent("opened"), folder.appendingPathComponent("before"))
+        for build in ["1.0.25.3600", "1.0.25.3610"] {
+            SyncBuildHistory.keepBuildBeforeUpdate(build: build, file: file, before: before)
+            SyncBuildHistory.recordOpen(build: build, file: file)
+            #expect(SyncBuildHistory.buildBeforeUpdate(before: before) == nil, "after \(build)")
+        }
+    }
+
+    @Test
+    func aNightlyThatIsGoneIsReplacedByARelease() async {
+        func found(_ build: String?, missing: Int = 404, _ gone: @escaping @Sendable (String) -> Bool) async -> String? {
+            await SyncEarlierVersion.available(forBuild: build) { gone($0.lastPathComponent) ? missing : 200 }?.version
+        }
+        let nightly: @Sendable (String) -> Bool = { $0.contains("nightly") }
+        #expect(await found("1.0.25.3568") { _ in false } == "1.0.26-nightly.3568")
+        #expect(await found("1.0.25.3568", nightly) == "1.0.25")
+        #expect(await found("1.0.25.3568", missing: 410, nightly) == "1.0.25")
+        #expect(await found("1.0.26.3800", nightly) == "1.0.26")
+        // Releases up to 1.0.21 can't open what this nightly left.
+        #expect(await found("1.0.21.3400", nightly) == "1.0.25")
+        #expect(await found("1.0.20") { _ in false } == "1.0.20")
+        // Nothing left: the page with every release.
+        #expect(await found("1.0.25.3568") { _ in true } == nil)
+        #expect(await found(nil) { _ in false } == nil)
+        // No connection, or a server with a problem, doesn't mean it is gone.
+        #expect(await SyncEarlierVersion.available(forBuild: "1.0.25.3568") { _ in nil }?.version == "1.0.26-nightly.3568")
+        #expect(await found("1.0.25.3568", missing: 503, nightly) == "1.0.26-nightly.3568")
+    }
+
     /// Sparkle compares against this key (`SUSkippedMinorVersionKey`), so the earlier version doesn't offer this build again.
     @Test
     func theBuildTheyLeftIsSkipped() throws {

@@ -235,6 +235,7 @@ final class SyncService: @unchecked Sendable {
             _lastOpenAfterNewerBuild = false
             stateLock.unlock()
             PersistenceHealth.shared.clearStoreIssue(store: StorageRecoveryService.Store.sync.rawValue)
+            SyncBuildHistory.updateFinished()
             if let needed { Self.reportUpdated(needed, core: core, seconds: Date().timeIntervalSince(started)) }
             core.setListener { [weak self] event in self?.handle(event) }
             refreshDevices(core)

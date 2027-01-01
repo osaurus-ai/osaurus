@@ -71,7 +71,9 @@ where nothing outside `docs/` changed since the last nightly.
 - **Where it lands.** The `nightly/` folder of the `OsaurusAI/osaurus-releases`
   Hugging Face dataset: `appcast.xml` (one item, channel `nightly`),
   `Osaurus-<version>.dmg`, `Osaurus-nightly.dmg` (always the newest) and
-  `latest.json`. The five newest versioned DMGs are kept. One commit adds the
+  `latest.json`. Every versioned DMG is kept for three weeks,
+  and the five newest always: **Go Back…** installs the one a person had before
+  an update of their chats, for 14 days after it. One commit adds the
   new files and removes old ones, so a cancelled build never leaves a feed
   pointing at a missing DMG. There is no GitHub release; the movable
   `nightly` tag marks the commit of the last published build.

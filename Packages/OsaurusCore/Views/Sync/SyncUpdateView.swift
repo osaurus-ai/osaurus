@@ -199,16 +199,16 @@ struct SyncUpdateView: View {
 
     private var earlierVersionButton: some View {
         SettingsButton(.secondary, "Use the Earlier Version…", isLoading: isGoingBack) {
-            guard
-                SyncAccountActions.confirm(
-                    L("Use the earlier version?"), SyncGoBackCard.steps(SyncEarlierVersion.previous),
-                    action: L("Use the Earlier Version"))
-            else { return }
             isGoingBack = true
             error = nil
             Task { @MainActor in
                 defer { isGoingBack = false }
-                do { try await SyncEarlierVersion.goBack() } catch { self.error = error.syncUserMessage }
+                let installer = await SyncEarlierVersion.available()
+                guard
+                    SyncAccountActions.confirm(
+                        L("Use the earlier version?"), SyncGoBackCard.steps(installer), action: L("Use the Earlier Version"))
+                else { return }
+                do { try await SyncEarlierVersion.goBack(to: installer) } catch { self.error = error.syncUserMessage }
             }
         }
     }

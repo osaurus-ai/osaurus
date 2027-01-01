@@ -204,7 +204,7 @@ struct DevicesPage: View {
         } else if let error = model.openError {
             SyncNotRunningNotice(error: error, needsUpdate: model.openNeedsUpdate) { model.retryOpen() }
         }
-        SyncGoBackCard(isOpen: model.isOpen, onError: { actionError = $0 })
+        SyncGoBackCard(isOpen: model.isOpen, isVersion2: account.isVersion2, onError: { actionError = $0 })
         if account.isRemoved {
             SyncRemovedNotice(account: account, onError: { actionError = $0 })
         } else if model.revoked, !account.isVersion2 {

@@ -35,6 +35,17 @@ When this Mac has an Osaurus ID, the Osaurus ID's recovery phrase can restore sy
 
 If this Mac says **Did You Remove This Mac?** on the Devices page, it was signed out of your account. If you didn't remove it, **Restore From Phrase…** or **Pair Again…** brings it back with its chats. A Mac that has never synced with that account needs pairing even after the phrase. If one of your own devices removed it, neither works, and its chats stay here to read. **Sign Out and Remove Chats** (Developer Tools → Sync) is the last resort: it deletes every chat on this Mac, and chats that are only on it are lost.
 
+## When an update changes how chats are stored
+
+Some versions of Osaurus update how your synced chats are stored the first time they open. A window says so and shows the progress. Osaurus makes a copy of your chats first and restores it if the update doesn't finish. Your other devices keep syncing while they wait for their own update.
+
+- **If it didn't finish**, you can read your chats but not continue them here. **Try Again** runs the update again, **Use the Earlier Version…** downloads the version you had, and **Send Report…** fills in a report that is only sent when you send it. The Devices page shows **Show Options** to open the window again.
+- **If it finished and something looks wrong**, the Devices page shows **Your Chats Were Updated** with **Go Back…** for 14 days. It restores the copy, downloads the earlier version and quits; drag Osaurus to Applications, replacing this one. Messages written since the update return from your other devices. What was only on this Mac and hadn't synced won't be in the earlier version; it is kept on this Mac, not deleted.
+- If the nightly you had isn't available to download anymore, Osaurus offers an earlier release instead, which opens the same chats.
+- **Go Back…** changes nothing and says why if a person or device was removed, or a role changed, since the update: the copy would let them in again. If someone may be in again afterwards, Osaurus says to look at who is in your shared chats.
+- Use **Go Back…** rather than installing an earlier version yourself: an earlier version can't open updated chats.
+- An upgraded account (see below) can't return to the copy, so **Go Back…** isn't shown there.
+
 ## Account security upgrade
 
 Osaurus doesn't offer this upgrade for now. Nightly builds did before. An account that was upgraded then stays upgraded and keeps working, and the rest of this section is about it. The upgrade can't be undone. On an upgraded account each device holds its own key instead of one shared secret, Macs and PCs are **Admin** devices that add and remove devices, and an iPhone is a **Member**. Update Osaurus on your iPhone first: an iPhone with an older version can't join an upgraded account.
@@ -44,7 +55,7 @@ Osaurus doesn't offer this upgrade for now. Nightly builds did before. An accoun
 - **Add Device** shows a QR code and a six-digit code. Scan the QR code with the new device and type the digits it shows into this Mac, or choose this Mac on the new device and type the code there (same network only: not over a VPN or cellular data, so use the QR code there). Pick **Admin** or **Member**, then **Add**. Only Admin devices add devices.
 - After you remove a device that added others, the Devices page may show **Check Devices Added by a Removed Device**. Those devices may have lost the role it gave them or miss new chats: remove them and add them again after reinstalling Osaurus on them.
 - When another of your devices removes this Mac, it stops syncing and its chats become read-only. The Devices page says so and offers **Leave and Keep Chats…**. After that, its chats stay to read, some chats that never synced can still be continued, and you can start new chats and pair this Mac again. The kept chats don't sync again, even with the same account. It shows this Mac's own recovery phrase to write down.
-- Do not go back to an earlier build of Osaurus after upgrading. An earlier build may not open your synced chats or sync with your other devices.
+- Don't install an earlier version of Osaurus on an upgraded account. It may not open your synced chats or sync with your other devices, and **Go Back…** isn't available there. This is only about the account upgrade: on other accounts, **Go Back…** works for 14 days after an update of how chats are stored (see above).
 
 ## Your iPhone
 

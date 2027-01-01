@@ -1,3 +1,4 @@
+import datetime
 import importlib.util
 import os
 from pathlib import Path
@@ -184,12 +185,32 @@ class NightlyRetentionTests(unittest.TestCase):
     def test_prune_keeps_the_newest_dmgs_and_never_the_stable_link(self):
         paths = [f"nightly/Osaurus-1.0.{17 + (n > 4305)}-nightly.{n}.dmg" for n in range(4300, 4312)]
         paths += ["nightly/Osaurus-nightly.dmg", "nightly/appcast.xml", "nightly/latest.json", "1.0.17/Osaurus.dmg"]
-        stale = nightly.stale_dmgs(paths, keep=5)
+        now = datetime.datetime(2027, 1, 31, tzinfo=datetime.timezone.utc)
+        published = dict.fromkeys(paths, now - datetime.timedelta(days=30))
+        stale = nightly.stale_dmgs(published, keep=5, now=now)
         self.assertEqual(len(stale), 7)
         self.assertNotIn("nightly/Osaurus-nightly.dmg", stale)
         self.assertNotIn("nightly/Osaurus-1.0.18-nightly.4311.dmg", stale)
         self.assertIn("nightly/Osaurus-1.0.17-nightly.4300.dmg", stale)
-        self.assertEqual(nightly.stale_dmgs(paths[:3], keep=5), [])
+        self.assertEqual(nightly.stale_dmgs(dict.fromkeys(paths[:3], published[paths[0]]), keep=5, now=now), [])
+
+    def test_prune_keeps_every_dmg_for_three_weeks(self):
+        """However many come out: a person can go back to the one they had for 14 days."""
+        now = datetime.datetime(2027, 1, 31, tzinfo=datetime.timezone.utc)
+        path = "nightly/Osaurus-1.0.26-nightly.{}.dmg".format
+        published = {path(4199 - n): now - datetime.timedelta(hours=4 * n) for n in range(200)}
+        stale = nightly.stale_dmgs(published, now=now)
+        self.assertEqual(len(stale), 200 - 21 * 6 - 1)
+        self.assertTrue(all(now - published[name] > datetime.timedelta(days=21) for name in stale))
+        published[path(3000)] = None
+        self.assertNotIn(path(3000), nightly.stale_dmgs(published, now=now))
+
+    def test_prune_reads_paths_with_their_times(self):
+        lines = ["nightly/a.dmg\t2027-01-01T18:14:34+00:00\n", "nightly/b.dmg\n", "\n"]
+        times = nightly.published_times(lines)
+        self.assertEqual(times["nightly/a.dmg"].day, 1)
+        self.assertIsNone(times["nightly/b.dmg"])
+        self.assertEqual(len(times), 2)
 
 
 if __name__ == "__main__":

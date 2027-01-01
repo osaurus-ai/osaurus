@@ -969,6 +969,8 @@ struct SettingsSearchSelfFindProbe {
             ("Your Devices", "settings.sync.devices"),
             ("Remove Device", "settings.sync.devices"),
             ("Can Use This Mac", "settings.sync.devices"),
+            ("Go Back…", "settings.sync.goBack"),
+            ("Your Chats Were Updated", "settings.sync.goBack"),
             ("Add Device", "settings.sync.addDevice"),
             ("Add Your iPhone", "settings.sync.addDevice"),
             ("Get the iPhone App", "settings.devices.iPhoneApp"),

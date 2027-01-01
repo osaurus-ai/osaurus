@@ -1231,6 +1231,40 @@
         }
       }
     },
+    "Version %@, which you had before, isn't available anymore." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Version %@, die du vorher hattest, ist nicht mehr verfügbar."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전에 사용하던 버전 %@은(는) 더 이상 제공되지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Версия %@, которая была у вас раньше, больше не доступна."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你之前使用的版本 %@ 已不再提供。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你之前使用的版本 %@ 已不再提供。"
+          }
+        }
+      }
+    },
     "We make a copy of your chats first. If anything goes wrong, we put them back as they were." : {
       "localizations" : {
         "de" : {

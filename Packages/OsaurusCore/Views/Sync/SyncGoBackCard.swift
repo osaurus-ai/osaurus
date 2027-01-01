@@ -29,6 +29,8 @@ struct SyncUpdateWaitingNotice: View {
 
 struct SyncGoBackCard: View {
     let isOpen: Bool
+    /// An account on version 2 can't go back, so it isn't offered there.
+    let isVersion2: Bool
     let onError: (String) -> Void
 
     @State private var backup: UpdateBackup?
@@ -37,7 +39,7 @@ struct SyncGoBackCard: View {
     var body: some View {
         // A container that is always there, so the copy is looked for while there is none.
         VStack(spacing: 0) {
-            if let backup {
+            if let backup, !isVersion2 {
                 SettingsCallout(
                     icon: "clock.arrow.circlepath",
                     title: "Your Chats Were Updated",
@@ -52,6 +54,7 @@ struct SyncGoBackCard: View {
                 }
             }
         }
+        .settingsLandingAnchor("settings.sync.goBack")
         .task(id: isOpen) {
             backup = await Task.detached { try? SyncService.shared.core?.updateBackup() }.value
         }
@@ -66,23 +69,26 @@ struct SyncGoBackCard: View {
         guard let installer else {
             return L("Osaurus opens the page with its earlier versions and quits. Download the version you had before and drag it to Applications, replacing this one.")
         }
-        return String(
+        let steps = String(
             format: L("Osaurus downloads version %@, opens it and quits. Drag Osaurus to Applications, replacing this one. It won't offer this update again, only a newer one."),
             installer.version)
+        guard let previous = SyncEarlierVersion.previous, previous != installer else { return steps }
+        return String(format: L("Version %@, which you had before, isn't available anymore."), previous.version) + " " + steps
     }
 
     private func goBack(_ backup: UpdateBackup) {
         let lost = String(
             format: L("Your chats go back to how they were on %@. What you wrote since then comes back from your other devices. What was only on this Mac and hadn't synced won't be there. It is kept on this Mac, and not deleted."),
             Self.date(backup.madeMs))
-        guard
-            SyncAccountActions.confirm(
-                L("Go back to the earlier version?"), lost + "\n\n" + Self.steps(SyncEarlierVersion.previous), action: L("Go Back"))
-        else { return }
         isGoingBack = true
         Task { @MainActor in
             defer { isGoingBack = false }
-            do { try await SyncEarlierVersion.goBack() } catch { onError(error.syncUserMessage) }
+            let installer = await SyncEarlierVersion.available()
+            guard
+                SyncAccountActions.confirm(
+                    L("Go back to the earlier version?"), lost + "\n\n" + Self.steps(installer), action: L("Go Back"))
+            else { return }
+            do { try await SyncEarlierVersion.goBack(to: installer) } catch { onError(error.syncUserMessage) }
         }
     }
 }

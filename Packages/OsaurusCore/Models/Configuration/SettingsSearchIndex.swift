@@ -847,6 +847,18 @@ public enum SettingsSearchIndex {
                 "Each other device's ⋯ menu has Can Use This Mac (whether it may run agents here, answer this Mac's approvals and secret prompts, and manage its agents and workflows; a device this Mac pairs is allowed, one added through another Mac starts off) and Remove Device…."
         ),
         .init(
+            id: "settings.sync.goBack",
+            tab: .devices,
+            section: "Your Chats Were Updated",
+            title: "Go Back…",
+            keywords: [
+                "go back", "earlier version", "previous version", "older version", "downgrade", "roll back", "rollback",
+                "undo update", "chats were updated", "copy from before", "restore chats from before the update",
+            ],
+            disambiguation:
+                "Shown on the Devices page for 14 days after an update changed how synced chats are stored. Puts the copy from before the update back and downloads the earlier version of Osaurus. Not shown on an upgraded account (account version 2), which can't go back. It refuses, and changes nothing, if a person or device was removed or a role changed since the update. Not Copy Earlier Chats Again, which brings in chats from before sync."
+        ),
+        .init(
             id: "settings.sync.addDevice",
             tab: .devices,
             section: "Add Device",
