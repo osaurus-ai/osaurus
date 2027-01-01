@@ -1258,11 +1258,11 @@ struct SystemPromptComposerToolResolutionTests {
                 executionMode: .none
             )
             let names = Set(tools.map { $0.function.name })
-            // User pick is present.
+            // User pick is present, and enabled Overview lifecycle built-ins
+            // survive in manual mode (they are gated by Overview toggles, not
+            // the dynamic tool picker).
             #expect(names.contains("render_chart"))
-            #expect(!names.contains("todo"))
-            #expect(!names.contains("complete"))
-            #expect(!names.contains("share_artifact"))
+            #expect(names.isSuperset(of: SystemPromptComposer.agentLoopToolNames))
             #expect(!names.contains("capabilities_discover"))
             #expect(!names.contains("capabilities_load"))
         }
@@ -1280,8 +1280,7 @@ struct SystemPromptComposerToolResolutionTests {
                 #expect(names.contains("render_chart"))
                 #expect(names.isSuperset(of: ToolRegistry.coreWorkspaceToolNames))
                 #expect(!names.contains("sandbox_exec"))
-                #expect(!names.contains("todo"))
-                #expect(!names.contains("share_artifact"))
+                #expect(names.isSuperset(of: SystemPromptComposer.agentLoopToolNames))
             }
         }
     }
@@ -3236,6 +3235,177 @@ struct SystemPromptComposerToolResolutionTests {
 
         #expect(AgentManager.shared.effectiveCodeMode(for: BuiltInWorker.code.agentId))
         #expect(!AgentManager.shared.effectiveCodeMode(for: BuiltInWorker.research.agentId))
+    }
+
+    // MARK: - Manual mode Overview toggles for agent-loop tools (#3914)
+
+    @Test("manual mode honours enabled Overview toggles for agent-loop tools across execution modes")
+    func manualMode_honoursAgentLoopOverviewTogglesAcrossModes() {
+        withRegisteredFolderTools(hasOfficeDocuments: true) { folder in
+            withRegisteredSandboxBuiltins {
+                let manualEmpty = makeSnapshot(
+                    toolMode: .manual,
+                    manualToolNames: [],
+                    taskChecklistEnabled: true,
+                    clarifyEnabled: true,
+                    artifactsEnabled: true
+                )
+                let manualWithPick = makeSnapshot(
+                    toolMode: .manual,
+                    manualToolNames: ["render_chart"],
+                    taskChecklistEnabled: true,
+                    clarifyEnabled: true,
+                    artifactsEnabled: true
+                )
+
+                for mode in [ExecutionMode.none, .hostFolder(folder), .sandbox(hostRead: nil)] {
+                    let emptyNames = Set(
+                        SystemPromptComposer.resolveTools(snapshot: manualEmpty, executionMode: mode)
+                            .map(\.function.name)
+                    )
+                    let missingEmpty = SystemPromptComposer.agentLoopToolNames.subtracting(emptyNames)
+                    #expect(
+                        emptyNames.isSuperset(of: SystemPromptComposer.agentLoopToolNames),
+                        "mode=\(mode) manual empty list should expose agent-loop tools; missing: \(missingEmpty)"
+                    )
+
+                    let pickNames = Set(
+                        SystemPromptComposer.resolveTools(snapshot: manualWithPick, executionMode: mode)
+                            .map(\.function.name)
+                    )
+                    #expect(pickNames.contains("render_chart"))
+                    let missingPick = SystemPromptComposer.agentLoopToolNames.subtracting(pickNames)
+                    #expect(
+                        pickNames.isSuperset(of: SystemPromptComposer.agentLoopToolNames),
+                        "mode=\(mode) manual picked list should expose agent-loop tools; missing: \(missingPick)"
+                    )
+                }
+            }
+        }
+    }
+
+    @Test("manual mode individually strips agent-loop tools when their Overview toggle is off")
+    func manualMode_individuallyDisablesAgentLoopOverviewToggles() {
+        @MainActor func names(
+            checklist: Bool = true,
+            clarify: Bool = true,
+            artifacts: Bool = true
+        ) -> Set<String> {
+            Set(
+                SystemPromptComposer.resolveTools(
+                    snapshot: makeSnapshot(
+                        toolMode: .manual,
+                        manualToolNames: [],
+                        taskChecklistEnabled: checklist,
+                        clarifyEnabled: clarify,
+                        artifactsEnabled: artifacts
+                    ),
+                    executionMode: .none
+                ).map(\.function.name)
+            )
+        }
+
+        let noChecklist = names(checklist: false)
+        #expect(!noChecklist.contains("todo"))
+        #expect(!noChecklist.contains("complete"))
+        #expect(noChecklist.contains("clarify"))
+        #expect(noChecklist.contains("share_artifact"))
+
+        let noClarify = names(clarify: false)
+        #expect(noClarify.contains("todo"))
+        #expect(noClarify.contains("complete"))
+        #expect(!noClarify.contains("clarify"))
+        #expect(noClarify.contains("share_artifact"))
+
+        let noArtifacts = names(artifacts: false)
+        #expect(noArtifacts.contains("todo"))
+        #expect(noArtifacts.contains("complete"))
+        #expect(noArtifacts.contains("clarify"))
+        #expect(!noArtifacts.contains("share_artifact"))
+
+        let allOff = names(checklist: false, clarify: false, artifacts: false)
+        #expect(allOff.isDisjoint(with: SystemPromptComposer.agentLoopToolNames))
+    }
+
+    @Test("manual mode delegated child still strips clarify while keeping enabled loop tools")
+    func manualMode_delegatedChildStillStripsClarify() {
+        let snapshot = makeSnapshot(
+            toolMode: .manual,
+            manualToolNames: [],
+            taskChecklistEnabled: true,
+            clarifyEnabled: true,
+            artifactsEnabled: true
+        )
+        let delegatedNames = ChatExecutionContext.$currentSessionSource.withValue(.delegation) {
+            Set(
+                SystemPromptComposer.resolveTools(snapshot: snapshot, executionMode: .none)
+                    .map(\.function.name)
+            )
+        }
+        #expect(!delegatedNames.contains("clarify"))
+        #expect(delegatedNames.contains("todo"))
+        #expect(delegatedNames.contains("complete"))
+        #expect(delegatedNames.contains("share_artifact"))
+    }
+
+    @Test("manual mode preserves Router Orchestrator, Architect, and Configurator surface invariants")
+    func manualMode_preservesSpecialAgentInvariants() {
+        let orchestrator = AgentConfigSnapshot(
+            agentId: Agent.defaultId,
+            toolsDisabled: false,
+            memoryDisabled: true,
+            autonomousConfig: nil,
+            toolMode: .manual,
+            model: nil,
+            manualToolNames: [],
+            systemPrompt: "",
+            dbEnabled: false,
+            taskChecklistEnabled: true,
+            clarifyEnabled: true,
+            artifactsEnabled: true
+        )
+        let orchestratorNames = Set(
+            SystemPromptComposer.resolveTools(snapshot: orchestrator, executionMode: .none)
+                .map(\.function.name)
+        )
+        #expect(!orchestratorNames.contains("todo"))
+        #expect(!orchestratorNames.contains("complete"))
+        #expect(!orchestratorNames.contains("share_artifact"))
+        #expect(orchestratorNames.isSubset(of: ToolRegistry.orchestratorAllowedToolNames))
+
+        let architect = makeSnapshot(
+            agentId: Agent.architectId,
+            toolMode: .manual,
+            manualToolNames: [],
+            taskChecklistEnabled: true,
+            clarifyEnabled: true,
+            artifactsEnabled: true
+        )
+        let architectNames = Set(
+            SystemPromptComposer.resolveTools(snapshot: architect, executionMode: .none)
+                .map(\.function.name)
+        )
+        #expect(architectNames.isSubset(of: ToolRegistry.architectAllowedToolNames))
+        #expect(!architectNames.contains("todo"))
+        #expect(!architectNames.contains("complete"))
+        #expect(!architectNames.contains("share_artifact"))
+
+        let configurator = makeSnapshot(
+            agentId: Agent.configuratorId,
+            toolMode: .manual,
+            manualToolNames: [],
+            taskChecklistEnabled: true,
+            clarifyEnabled: true,
+            artifactsEnabled: true
+        )
+        let configuratorNames = Set(
+            SystemPromptComposer.resolveTools(snapshot: configurator, executionMode: .none)
+                .map(\.function.name)
+        )
+        #expect(configuratorNames.isSubset(of: ToolRegistry.configuratorCreationToolNames))
+        #expect(!configuratorNames.contains("todo"))
+        #expect(!configuratorNames.contains("complete"))
+        #expect(!configuratorNames.contains("share_artifact"))
     }
 }
 
