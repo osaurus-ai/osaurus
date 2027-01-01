@@ -16263,14 +16263,16 @@ public func openOldStore(dataDir: String, keyStore: KeyStore)throws  -> OldStore
  *
  * Fails with `NotFound` if there is no copy any more, with `InvalidInput` on an account on version 2 or if the copy is from
  * another account, and with `AccessChangedSinceUpdate` if a member or a device was removed since the update, or a role changed.
+ * Returns false if the newer data can't be read, so that nothing tells whether somebody was: say that they may be back in.
  */
-public func restoreUpdateBackup(dataDir: String, build: String, keyStore: KeyStore)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+public func restoreUpdateBackup(dataDir: String, build: String, keyStore: KeyStore)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_func_restore_update_backup(
         FfiConverterString.lower(dataDir),
         FfiConverterString.lower(build),
         FfiConverterCallbackInterfaceKeyStore_lower(keyStore),$0
     )
-}
+})
 }
 /**
  * Whether opening the core in `data_dir` updates the data's format first, so the app can say so before it does. It
@@ -16327,7 +16329,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_func_open_old_store() != 35134) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_func_restore_update_backup() != 373) {
+    if (uniffi_osaurus_sync_ffi_checksum_func_restore_update_backup() != 23711) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_func_update_needed() != 5186) {

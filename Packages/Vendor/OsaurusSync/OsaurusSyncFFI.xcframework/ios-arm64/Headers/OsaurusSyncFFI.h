@@ -1280,7 +1280,7 @@ uint64_t uniffi_osaurus_sync_ffi_fn_func_open_old_store(RustBuffer data_dir, uin
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_FN_FUNC_RESTORE_UPDATE_BACKUP
 #define UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_FN_FUNC_RESTORE_UPDATE_BACKUP
-void uniffi_osaurus_sync_ffi_fn_func_restore_update_backup(RustBuffer data_dir, RustBuffer build, uint64_t key_store, RustCallStatus *_Nonnull out_status
+int8_t uniffi_osaurus_sync_ffi_fn_func_restore_update_backup(RustBuffer data_dir, RustBuffer build, uint64_t key_store, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_FN_FUNC_UPDATE_NEEDED

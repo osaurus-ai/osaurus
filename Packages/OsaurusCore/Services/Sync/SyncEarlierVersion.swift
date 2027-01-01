@@ -98,15 +98,26 @@ enum SyncEarlierVersion {
         defaults.set(build, forKey: "SUSkippedVersion")
     }
 
+    /// Before the installer covers it, since Osaurus quits right after.
+    @MainActor
+    private static func sayRemovalsMayBeUndone() {
+        let alert = NSAlert()
+        alert.messageText = L("Check who is in your shared chats")
+        alert.informativeText = L("The updated chats couldn't be read, so Osaurus can't tell whether you removed someone or a device since the update. If you did, they are back in. Remove them again in the earlier version.")
+        alert.addButton(withTitle: L("OK"))
+        alert.runModal()
+    }
+
     /// Everything up to quitting. Throws before anything changed if the installer can't be had, or if the
     /// copy can't go back.
     @MainActor
     static func goBack() async throws {
         let installer = previous
         let file: URL? = if let installer { try await download(installer) } else { nil }
-        try await Task.detached(priority: .userInitiated) { try SyncService.shared.goBackToEarlierStore() }.value
+        let removalsChecked = try await Task.detached(priority: .userInitiated) { try SyncService.shared.goBackToEarlierStore() }.value
         skipThisBuild()
         FeatureTelemetry.syncStoreUpdate(outcome: "went_back", restored: true)
+        if !removalsChecked { sayRemovalsMayBeUndone() }
         NSWorkspace.shared.open(file ?? releasesPage)
         // The disk image has to be on screen before the app it replaces is gone.
         try? await Task.sleep(for: .seconds(2))
