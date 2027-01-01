@@ -159,6 +159,20 @@ struct MCPProviderTemplateTests {
         #expect(byId["everlaw"] == nil)
         #expect(byId["clio"] == nil)
     }
+    
+    @Test func revenueScoutIsConfiguredAsReadOnlyOAuthTemplate() {
+        let revenueScout = MCPProviderTemplate.allTemplates.first {
+            $0.id == "revenue_scout"
+        }
+
+        #expect(revenueScout != nil)
+        #expect(revenueScout?.displayName == "Revenue Scout")
+        #expect(revenueScout?.url == "https://revenuescout.ai/api/mcp")
+        #expect(revenueScout?.category == .sales)
+        #expect(revenueScout?.authType == .oauth)
+        #expect(revenueScout?.requiresManualOAuthCredentials == false)
+        #expect(revenueScout?.oauthScopes == ["leads:read"])
+    }
 
     @Test func confidentialOAuthTemplatesAreFullyConfigured() {
         // OAuth templates that flag `requiresManualOAuthCredentials` must

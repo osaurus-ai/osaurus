@@ -132,6 +132,116 @@ struct MCPOAuthServiceTests {
                 == MCPOAuthService.defaultScopes
         )
     }
+    
+    @Test func resolveScopesKeepsRevenueScoutRestrictedDespiteBroaderDiscovery() {
+        let provider = MCPProvider(
+            name: "Revenue Scout",
+            url: "https://revenuescout.ai/api/mcp",
+            authType: .oauth,
+            oauth: MCPOAuthConfig(scopes: ["leads:read"])
+        )
+
+        let prm = makePRM(scopes: [
+            "leads:read",
+            "leads:write",
+            "brands:read",
+            "brands:write"
+        ])
+
+        let asm = makeASM(scopes: [
+            "leads:read",
+            "leads:write",
+            "brands:read",
+            "brands:write"
+        ])
+
+        let scopes = MCPOAuthService.resolveScopes(
+            provider: provider,
+            prm: prm,
+            asm: asm,
+            hint: nil
+        )
+
+        #expect(scopes == ["leads:read"])
+    }
+    
+    @Test func revenueScoutAuthorizationURLRequestsOnlyReadScope() {
+        let url = MCPOAuthService.authorizationURL(
+            authorizationEndpoint: URL(
+                string: "https://auth.example.com/authorize"
+            )!,
+            clientId: "revenue-scout-client",
+            redirectURI: "http://127.0.0.1:54321/callback",
+            codeChallenge: "challenge",
+            state: "state-hex",
+            scopes: ["leads:read"],
+            resource: "https://revenuescout.ai/api/mcp"
+        )
+
+        let components = URLComponents(
+            url: url,
+            resolvingAgainstBaseURL: false
+        )
+
+        let scopeValues = components?.queryItems?
+            .filter { $0.name == "scope" }
+            .compactMap(\.value) ?? []
+
+        #expect(scopeValues == ["leads:read"])
+    }
+    
+    @Test func refreshPreservesRevenueScoutReadOnlyScope() async throws {
+        let recorder = TokenFormRecorder()
+
+        MCPOAuthService.tokenRequestOverride = { _, form in
+            await recorder.record(form)
+
+            return MCPOAuthService.ParsedTokenResponse(
+                accessToken: "AT2",
+                refreshToken: "RT2",
+                expiresAt: Date().addingTimeInterval(3600),
+                scope: "leads:read"
+            )
+        }
+
+        MCPOAuthService.clientSecretAccessorOverride = { _ in nil }
+
+        defer {
+            MCPOAuthService.tokenRequestOverride = nil
+            MCPOAuthService.clientSecretAccessorOverride = nil
+        }
+
+        let provider = MCPProvider(
+            name: "Revenue Scout",
+            url: "https://revenuescout.ai/api/mcp",
+            authType: .oauth,
+            oauth: MCPOAuthConfig(
+                clientId: "revenue-scout-client",
+                scopes: ["leads:read"],
+                resource: "https://revenuescout.ai/api/mcp",
+                tokenEndpoint: "https://auth.example.com/token"
+            )
+        )
+
+        let original = MCPOAuthTokens(
+            accessToken: "AT1",
+            refreshToken: "RT1",
+            expiresAt: Date().addingTimeInterval(-10),
+            scope: "leads:read"
+        )
+
+        let refreshed = try await MCPOAuthService.refresh(
+            provider: provider,
+            tokens: original,
+            persist: false
+        )
+
+        let capturedForm = await recorder.forms.last
+
+        #expect(refreshed.accessToken == "AT2")
+        #expect(refreshed.refreshToken == "RT2")
+        #expect(capturedForm?["scope"] == "leads:read")
+    }
 
     @Test func refreshTokenRotationKeepsExistingRefreshTokenWhenServerOmitsIt() async throws {
         var capturedForm: [String: String]?
