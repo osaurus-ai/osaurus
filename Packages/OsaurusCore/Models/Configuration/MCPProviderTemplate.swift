@@ -770,6 +770,16 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
             icon: "book.closed.fill", tagline: "Q&A over any public GitHub repo"
         ),
         MCPProviderTemplate(
+            id: "gikyapi",
+            displayName: "Giky API",
+            url: "https://gikyapi.com/mcp",
+            authType: .bearerToken,
+            category: .developer,
+            iconSystemName: "wand.and.stars",
+            tagline: "Generate AI images, video, music, and 3D models",
+            apiKeyHelpURL: URL(string: "https://gikyapi.com/docs/mcp/")!
+        ),
+        MCPProviderTemplate(
             id: "github",
             displayName: "GitHub",
             url: "https://api.githubcopilot.com/mcp/",

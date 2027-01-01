@@ -255,6 +255,7 @@ Workflow and agent template files name MCP servers by name and may carry `mcp_se
 | **Cloudflare** | Developer | OAuth |  | `https://mcp.cloudflare.com/mcp` |
 | **Cloudinary** | Developer | OAuth |  | `https://asset-management.mcp.cloudinary.com/mcp` |
 | **DeepWiki** | Developer | None |  | `https://mcp.deepwiki.com/mcp` |
+| **Giky API** | Developer | Bearer Token |  | `https://gikyapi.com/mcp` |
 | **GitHub** | Developer | API Key |  | `https://api.githubcopilot.com/mcp/` |
 | **Hugging Face** | Developer | OAuth |  | `https://huggingface.co/mcp` |
 | **Linear** | Developer | OAuth |  | `https://mcp.linear.app/mcp` |
