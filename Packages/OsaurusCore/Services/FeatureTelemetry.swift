@@ -1149,6 +1149,14 @@ enum FeatureTelemetry {
         service.track("sync_device_removed", ["rotated_keys": rotatedKeys])
     }
 
+    /// The one-time update of the synced chats' format ended. `outcome`: `updated`, `failed`, `no_room` or
+    /// `went_back`; `restored`: whether the chats are as they were, for the others.
+    static func syncStoreUpdate(outcome: String, restored: Bool?, service: TelemetryService = .shared) {
+        var props: [String: Value] = ["outcome": outcome]
+        if let restored { props["restored"] = restored }
+        service.track("sync_store_update", props)
+    }
+
     // MARK: - Templates
 
     /// A workflow or agent was published to the registry. `kind` is

@@ -139,6 +139,16 @@ struct SyncStoreUpdateTests {
         for other in [nil, "", "1", "1.0.x", "1.0.25.1.2"] { #expect(SyncEarlierVersion.installer(forBuild: other) == nil) }
     }
 
+    /// Sparkle compares against this key (`SUSkippedMinorVersionKey`), so the earlier version doesn't offer this build again.
+    @Test
+    func theBuildTheyLeftIsSkipped() throws {
+        let name = "sync-skip-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        SyncEarlierVersion.skipThisBuild(in: defaults, build: "1.0.26.10")
+        #expect(defaults.string(forKey: "SUSkippedVersion") == "1.0.26.10")
+    }
+
     @Test
     func theWindowOpensWhenAnUpdateStartsOrDoesntGoThrough() {
         typealias Update = SyncStoreUpdate

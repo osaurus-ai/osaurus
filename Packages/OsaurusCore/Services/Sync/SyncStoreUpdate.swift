@@ -77,9 +77,22 @@ final class SyncStoreUpdate: ObservableObject {
     func set(_ next: State, report: Report? = nil) {
         if let report { self.report = report }
         guard state != next else { return }
-        let opens = Self.opensWindow(from: state, to: next)
+        let old = state
+        let opens = Self.opensWindow(from: old, to: next)
         state = next
         if opens, !RuntimeEnvironment.isUnderTests { SyncUpdateWindow.show() }
+        if !RuntimeEnvironment.isUnderTests { count(old: old) }
+    }
+
+    /// For the opt-in usage counts: once for each update that ran, not for a start that only finds an old failure.
+    private func count(old: State) {
+        guard case .running = old, let report else { return }
+        switch state {
+        case .none, .running: break
+        case .done: FeatureTelemetry.syncStoreUpdate(outcome: report.result, restored: nil)
+        case .noRoom: FeatureTelemetry.syncStoreUpdate(outcome: report.result, restored: true)
+        case .failed(let failure): FeatureTelemetry.syncStoreUpdate(outcome: report.result, restored: failure.restored)
+        }
     }
 
     /// From any thread, in order.

@@ -106,6 +106,7 @@ enum SyncEarlierVersion {
         let file: URL? = if let installer { try await download(installer) } else { nil }
         try await Task.detached(priority: .userInitiated) { try SyncService.shared.goBackToEarlierStore() }.value
         skipThisBuild()
+        FeatureTelemetry.syncStoreUpdate(outcome: "went_back", restored: true)
         NSWorkspace.shared.open(file ?? releasesPage)
         // The disk image has to be on screen before the app it replaces is gone.
         try? await Task.sleep(for: .seconds(2))
