@@ -121245,6 +121245,12 @@
             "value" : "Cron-Ausdruck"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cron式"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -123009,6 +123015,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Täglich"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "毎日"
           }
         },
         "ko" : {
@@ -170063,6 +170075,12 @@
             "value" : "Stündlich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "毎時"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -205547,6 +205565,12 @@
             "value" : "Minuten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "分ごと"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -208500,6 +208524,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Monatlich"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "毎月"
           }
         },
         "ko" : {
@@ -233015,6 +233045,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einmalig"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1回のみ"
           }
         },
         "ko" : {
@@ -384534,6 +384570,12 @@
             "value" : "Wöchentlich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "毎週"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -393920,6 +393962,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jährlich"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "毎年"
           }
         },
         "ko" : {
