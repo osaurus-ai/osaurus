@@ -810,6 +810,7 @@ final class ChatSession: ObservableObject {
     /// `currentTask` at a drained iteration boundary and cancels with Stop.
     private var compactionTask: Task<Void, Never>?
     private var toolLoopCompactionRunId: UUID?
+    private var compactionBadgeResetTask: Task<Void, Never>?
 
     /// Per-session always-loaded + capabilities_load tool kit lives in the
     /// process-wide `SessionToolStateStore` so chat sessions and the
@@ -1018,6 +1019,11 @@ final class ChatSession: ObservableObject {
         /// shared picker cache. Those tests inject a chat engine and must not
         /// be silently diverted into a machine-local image generation path.
         var forceChatEngineRouteForTests = false
+
+        func setActiveRunIdForTests(_ runId: UUID?) { activeRunId = runId }
+        func setResumeSendAfterCompactionForTests(_ value: Bool) {
+            resumeSendAfterCompaction = value
+        }
     #endif
     // nonisolated(unsafe) allows deinit to access these for cleanup
     nonisolated(unsafe) private var remoteModelsObserver: NSObjectProtocol?
@@ -3816,6 +3822,8 @@ final class ChatSession: ObservableObject {
         // A fresh chat starts uncompacted.
         compactionTask?.cancel()
         compactionTask = nil
+        compactionBadgeResetTask?.cancel()
+        compactionBadgeResetTask = nil
         toolLoopCompactionRunId = nil
         conversationSummary = nil
         compactionState = .idle
@@ -3971,12 +3979,19 @@ final class ChatSession: ObservableObject {
         }
     }
 
+    /// Manual and between-turn compaction may close over a trailing tool batch
+    /// only when no stream is active and every slot in that batch has its result.
+    private var allowsToolBatchCompactionCut: Bool {
+        !isStreaming && ContextCompactionService.completedToolBatchStart(in: turns) != nil
+    }
+
     /// Whether the conversation currently has a span a (new) summary could
     /// cover. Gates the popover button and the auto-trigger.
     var hasCompactableConversation: Bool {
         ContextCompactionService.compactionCutIndex(
             turns: turns,
-            existingSummary: conversationSummary
+            existingSummary: conversationSummary,
+            afterToolBatch: allowsToolBatchCompactionCut
         ) != nil
     }
 
@@ -4236,12 +4251,19 @@ final class ChatSession: ObservableObject {
             && AgentManager.shared.effectiveOrchestratorMode(for: Agent.defaultId) == .router
     }
 
+    private var canAutoCompactFromCurrentState: Bool {
+        switch compactionState {
+        case .idle, .failed: return !showCompactionDialog
+        case .running, .completed, .needsModelSelection: return false
+        }
+    }
+
     private var shouldAutoCompactBeforeSend: Bool {
         // A harness keeps (and compacts) its own context; the Orchestrator
         // drops old turns instead of summarizing them.
         guard !isHarnessAgentActive, !usesOrchestratorContextPolicy, homeThread == nil,
             !skipAutoCompactionForNextSend,
-            compactionState == .idle,
+            canAutoCompactFromCurrentState,
             hasCompactableConversation,
             let fraction = contextUsageFractionEstimate
         else { return false }
@@ -4288,6 +4310,8 @@ final class ChatSession: ObservableObject {
                 if compactionState.isRunning { compactionState = .idle }
             }
         }
+        compactionBadgeResetTask?.cancel()
+        compactionBadgeResetTask = nil
         compactionState = .running(.preparing)
         do {
             let summary = try await ContextCompactionService.shared.summarize(
@@ -4308,11 +4332,15 @@ final class ChatSession: ObservableObject {
             rebuildVisibleBlocks()
             invalidateWarmupAfterContextShapeChange()
             compactionState = .completed(savedTokens: summary.savedTokensEstimate)
-            finishCompaction(success: true)
+            scheduleCompactionBadgeReset()
         } catch {
             if isRunActive(runId), toolLoopCompactionRunId == runId {
-                compactionState = error is CancellationError
-                    ? .idle : .failed(message: error.localizedDescription)
+                if error is CancellationError {
+                    compactionState = .idle
+                } else {
+                    compactionState = .failed(message: error.localizedDescription)
+                    scheduleCompactionBadgeReset()
+                }
             }
             throw error
         }
@@ -4377,7 +4405,10 @@ final class ChatSession: ObservableObject {
     private func runCompaction() {
         guard !isStreaming, !compactionState.isRunning, !isHomeConversation else { return }
         compactionTask?.cancel()
+        compactionBadgeResetTask?.cancel()
+        compactionBadgeResetTask = nil
         let turnsSnapshot = turns
+        let afterToolBatch = allowsToolBatchCompactionCut
         let existing = conversationSummary
         let sid = sessionId
         let invocation = ModelJobInvocation(parentModelName: selectedModel, source: runtimeSource)
@@ -4392,6 +4423,7 @@ final class ChatSession: ObservableObject {
                     sessionId: sid,
                     invocation: invocation,
                     agentId: compactionAgentID,
+                    afterToolBatch: afterToolBatch,
                     onPhase: { [weak self] phase in
                         self?.compactionState = .running(phase)
                     }
@@ -4456,6 +4488,8 @@ final class ChatSession: ObservableObject {
     /// (`cancelCompactionDialog`, which resumes the stashed send with the
     /// deterministic trimmer as the safety net).
     private func finishCompaction(success: Bool) {
+        compactionBadgeResetTask?.cancel()
+        compactionBadgeResetTask = nil
         let shouldResume = resumeSendAfterCompaction
         if shouldResume, !success {
             showCompactionDialog = true
@@ -4473,13 +4507,19 @@ final class ChatSession: ObservableObject {
                 self.sendCurrent()
             }
         }
-        // Settle transient completed/failed badges back to idle so the
-        // popover button doesn't stay stuck on an old outcome. A failure
-        // the dialog is still presenting is left alone — the dialog's
-        // Close/Retry actions own that transition.
-        Task { @MainActor [weak self] in
+        scheduleCompactionBadgeReset()
+    }
+
+    /// Settle transient completed/failed badges back to idle so the
+    /// popover button doesn't stay stuck on an old outcome. A failure
+    /// the dialog is still presenting is left alone — the dialog's
+    /// Close/Retry actions own that transition.
+    private func scheduleCompactionBadgeReset() {
+        compactionBadgeResetTask?.cancel()
+        compactionBadgeResetTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 6_000_000_000)
-            guard let self else { return }
+            guard !Task.isCancelled, let self else { return }
+            self.compactionBadgeResetTask = nil
             switch self.compactionState {
             case .completed: self.compactionState = .idle
             case .failed where !self.showCompactionDialog: self.compactionState = .idle
@@ -4716,6 +4756,11 @@ final class ChatSession: ObservableObject {
         // no longer lines up with the restored transcript.
         conversationSummary = data.conversationSummary
         validateConversationSummary()
+        compactionTask?.cancel()
+        compactionTask = nil
+        compactionBadgeResetTask?.cancel()
+        compactionBadgeResetTask = nil
+        toolLoopCompactionRunId = nil
         compactionState = .idle
         showCompactionDialog = false
         resumeSendAfterCompaction = false

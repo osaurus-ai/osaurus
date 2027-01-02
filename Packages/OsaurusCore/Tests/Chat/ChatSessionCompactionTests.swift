@@ -145,7 +145,281 @@ struct ChatSessionCompactionTests {
         }
     }
 
+    @Test("a prior failed compaction does not skip auto-compaction on the next user send")
+    func failedStateDoesNotBlockAutoCompactionOnNextSend() async throws {
+        try await ChatHistoryTestStorage.run {
+            clearCompactionModel(contextCap: 8_192)
+            let session = makeSession(pairs: 4, charsPerTurn: 4_000)
+            session.agentId = UUID()
+            let engine = ImmediateAnswerChatEngine()
+            session.chatEngineFactory = { _ in engine }
+            let turnCountBefore = session.turns.count
+
+            session.compactionState = .failed(message: "Compaction timed out")
+            session.showCompactionDialog = false
+
+            session.input = "Continue"
+            session.sendCurrent()
+
+            try await waitUntil(timeout: Self.asyncTimeout) {
+                if case .failed(let message) = session.compactionState {
+                    return message.contains(Self.chatModel)
+                }
+                return false
+            }
+            #expect(session.showCompactionDialog)
+            #expect(session.hasPendingSendAfterCompaction)
+            #expect(session.input == "Continue")
+            #expect(session.turns.count == turnCountBefore)
+            session.cancelCompactionDialog()
+            try await waitUntil(timeout: Self.asyncTimeout) { !session.isSendActiveForComposer }
+        }
+    }
+
+    @Test("idle completed tool batch is compactable manually and via retry")
+    func completedToolBatchWithoutTrailingAssistantIsCompactable() async throws {
+        try await ChatHistoryTestStorage.run {
+            clearCompactionModel(contextCap: nil)
+            let session = makeSession(pairs: 0, charsPerTurn: 0)
+            session.turns = [ChatTurn(role: .user, content: "inspect the large file")]
+                + toolBatch(ids: ["call-1"], content: String(repeating: "data ", count: 5_000))
+            session.isStreaming = false
+
+            #expect(session.hasCompactableConversation)
+            #expect(session.canManuallyCompactConversation)
+
+            session.retryCompaction()
+            try await waitUntil(timeout: Self.asyncTimeout) {
+                if case .failed(let message) = session.compactionState {
+                    return message.contains(Self.chatModel)
+                }
+                return false
+            }
+        }
+    }
+
+    @Test("mid-task compaction failure preserves history and settles back to idle")
+    func midTaskCompactionFailurePreservesHistoryAndResetsToIdle() async throws {
+        try await ChatHistoryTestStorage.run {
+            clearCompactionModel(contextCap: 8_192)
+            let session = makeSession(pairs: 0, charsPerTurn: 0)
+            let agentId = UUID()
+            session.agentId = agentId
+            let placeholder = ChatTurn(role: .assistant, content: "")
+            session.turns = [ChatTurn(role: .user, content: "inspect the large file")]
+                + toolBatch(ids: ["call-1"], content: String(repeating: "data ", count: 5_000))
+                + [placeholder]
+            let originalTurnIds = session.turns.map(\.id)
+            let runId = UUID()
+            session.setActiveRunIdForTests(runId)
+            defer { session.setActiveRunIdForTests(nil) }
+
+            var caughtError: Error?
+            do {
+                try await session.compactBeforeToolContinuation(
+                    runId: runId,
+                    assistantTurnId: placeholder.id,
+                    historyTokens: 9_000,
+                    historyBudget: 8_000,
+                    invocation: ModelJobInvocation(parentModelName: Self.chatModel, source: .chat),
+                    agentId: agentId
+                )
+            } catch {
+                caughtError = error
+            }
+
+            #expect(caughtError != nil)
+            #expect(caughtError?.localizedDescription.contains(Self.chatModel) == true)
+            #expect(session.turns.map(\.id) == originalTurnIds)
+            #expect(session.conversationSummary == nil)
+            #expect(session.showCompactionDialog == false)
+            guard case .failed(let message) = session.compactionState else {
+                Issue.record("expected failed compaction state immediately after mid-task failure, got \(session.compactionState)")
+                return
+            }
+            #expect(message.contains(Self.chatModel))
+
+            try await waitUntil(timeout: Self.asyncTimeout) {
+                session.compactionState == .idle
+            }
+        }
+    }
+
+    @Test("mid-task compaction failure is decoupled from stale resumeSendAfterCompaction")
+    func midTaskFailureIgnoresStaleResumeSendFlag() async throws {
+        try await ChatHistoryTestStorage.run {
+            clearCompactionModel(contextCap: 8_192)
+            let session = makeSession(pairs: 0, charsPerTurn: 0)
+            let agentId = UUID()
+            session.agentId = agentId
+            let placeholder = ChatTurn(role: .assistant, content: "")
+            session.turns = [ChatTurn(role: .user, content: "inspect the large file")]
+                + toolBatch(ids: ["call-1"], content: String(repeating: "data ", count: 5_000))
+                + [placeholder]
+            let runId = UUID()
+            session.setActiveRunIdForTests(runId)
+            session.setResumeSendAfterCompactionForTests(true)
+            defer {
+                session.setActiveRunIdForTests(nil)
+                session.setResumeSendAfterCompactionForTests(false)
+            }
+
+            do {
+                try await session.compactBeforeToolContinuation(
+                    runId: runId,
+                    assistantTurnId: placeholder.id,
+                    historyTokens: 9_000,
+                    historyBudget: 8_000,
+                    invocation: ModelJobInvocation(parentModelName: Self.chatModel, source: .chat),
+                    agentId: agentId
+                )
+                Issue.record("expected mid-task compaction to throw")
+            } catch {
+                #expect(error.localizedDescription.contains(Self.chatModel))
+            }
+
+            #expect(session.showCompactionDialog == false)
+            #expect(session.hasPendingSendAfterCompaction)
+            guard case .failed(let message) = session.compactionState else {
+                Issue.record("expected failed compaction state, got \(session.compactionState)")
+                return
+            }
+            #expect(message.contains(Self.chatModel))
+
+            try await waitUntil(timeout: Self.asyncTimeout) {
+                session.compactionState == .idle
+            }
+        }
+    }
+
+    @Test("incomplete or in-flight tool batch is not compactable manually")
+    func incompleteOrStreamingToolBatchIsNotCompactable() async throws {
+        try await ChatHistoryTestStorage.run {
+            clearCompactionModel(contextCap: nil)
+            let session = makeSession(pairs: 0, charsPerTurn: 0)
+            let full = [ChatTurn(role: .user, content: "inspect the large file")]
+                + toolBatch(ids: ["call-1", "call-2"], content: String(repeating: "data ", count: 5_000))
+
+            session.turns = Array(full.dropLast())
+            session.isStreaming = false
+            #expect(!session.hasCompactableConversation)
+            #expect(!session.canManuallyCompactConversation)
+
+            session.turns = full
+            session.isStreaming = true
+            #expect(!session.hasCompactableConversation)
+            #expect(!session.canManuallyCompactConversation)
+            session.isStreaming = false
+        }
+    }
+
+    @Test("mid-task compaction failure ending with assistant error turn remains compactable")
+    func midTaskFailureWithTrailingAssistantErrorIsCompactable() async throws {
+        try await ChatHistoryTestStorage.run {
+            clearCompactionModel(contextCap: nil)
+            let session = makeSession(pairs: 0, charsPerTurn: 0)
+            session.turns = [ChatTurn(role: .user, content: "inspect the large file")]
+                + toolBatch(ids: ["call-1"], content: String(repeating: "data ", count: 5_000))
+                + [ChatTurn(role: .assistant, content: "Compaction timed out after 180s.")]
+            session.isStreaming = false
+            #expect(session.hasCompactableConversation)
+            #expect(session.canManuallyCompactConversation)
+        }
+    }
+
+    @Test("stale run ID or pre-cancelled entry guard does not leave compaction stuck in failed")
+    func staleRunAndCancelledTaskGuard() async throws {
+        try await ChatHistoryTestStorage.run {
+            clearCompactionModel(contextCap: 8_192)
+            let session = makeSession(pairs: 0, charsPerTurn: 0)
+            let agentId = UUID()
+            session.agentId = agentId
+            let placeholder = ChatTurn(role: .assistant, content: "")
+            session.turns = [ChatTurn(role: .user, content: "inspect the large file")]
+                + toolBatch(ids: ["call-1"], content: String(repeating: "data ", count: 5_000))
+                + [placeholder]
+
+            let activeRunId = UUID()
+            let staleRunId = UUID()
+            session.setActiveRunIdForTests(activeRunId)
+            defer { session.setActiveRunIdForTests(nil) }
+            session.compactionState = .failed(message: "existing failure")
+            try await session.compactBeforeToolContinuation(
+                runId: staleRunId,
+                assistantTurnId: placeholder.id,
+                historyTokens: 9_000,
+                historyBudget: 8_000,
+                invocation: ModelJobInvocation(parentModelName: Self.chatModel, source: .chat),
+                agentId: agentId
+            )
+            #expect(session.compactionState == .failed(message: "existing failure"))
+
+            // Exercises the pre-cancelled entry guard (`isRunActive` returns false
+            // before entering `do/catch`; mid-summarize cancellation is handled by
+            // `defer` because `isRunActive` also gates the `catch` block).
+            session.compactionState = .idle
+            let cancelledTask = Task { @MainActor in
+                withUnsafeCurrentTask { $0?.cancel() }
+                try await session.compactBeforeToolContinuation(
+                    runId: activeRunId,
+                    assistantTurnId: placeholder.id,
+                    historyTokens: 9_000,
+                    historyBudget: 8_000,
+                    invocation: ModelJobInvocation(parentModelName: Self.chatModel, source: .chat),
+                    agentId: agentId
+                )
+            }
+            try await cancelledTask.value
+            #expect(session.compactionState == .idle)
+        }
+    }
+
+    @Test("running, completed, or dialog-bound failed compaction does not re-enter auto-compaction")
+    func activeOrDialogBoundCompactionBlocksAutoCompactOnSend() async throws {
+        let states: [(ContextCompactionUIState, Bool)] = [
+            (.running(.summarizing), false),
+            (.completed(savedTokens: 500), false),
+            (.needsModelSelection, false),
+            (.failed(message: "showing dialog"), true),
+        ]
+        for (state, dialogOpen) in states {
+            try await ChatHistoryTestStorage.run {
+                clearCompactionModel(contextCap: 8_192)
+                let session = makeSession(pairs: 4, charsPerTurn: 4_000)
+                session.agentId = UUID()
+                let engine = ImmediateAnswerChatEngine()
+                session.chatEngineFactory = { _ in engine }
+                session.compactionState = state
+                session.showCompactionDialog = dialogOpen
+                let turnCountBefore = session.turns.count
+
+                session.input = "Continue"
+                session.sendCurrent()
+
+                try await waitUntil(timeout: Self.asyncTimeout) {
+                    session.turns.count > turnCountBefore
+                }
+                #expect(session.showCompactionDialog == dialogOpen)
+                #expect(session.hasPendingSendAfterCompaction == false)
+                #expect(session.compactionState == state)
+                try await waitUntil(timeout: Self.asyncTimeout) { !session.isSendActiveForComposer }
+            }
+        }
+    }
+
     // MARK: - Helpers
+
+    private func toolBatch(ids: [String], content: String) -> [ChatTurn] {
+        let assistant = ChatTurn(role: .assistant, content: "")
+        assistant.toolCalls = ids.map {
+            ToolCall(id: $0, type: "function", function: .init(name: "read", arguments: "{}"))
+        }
+        return [assistant] + ids.map {
+            let result = ChatTurn(role: .tool, content: content)
+            result.toolCallId = $0
+            return result
+        }
+    }
 
     private func clearCompactionModel(contextCap: Int?) {
         var cfg = ChatConfigurationStore.load()
