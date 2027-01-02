@@ -611,6 +611,10 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
             icon: "square.stack.3d.up.fill", tagline: "Search and edit Jira and Confluence content"
         ),
         .oauth(
+            "atomicmail", "Atomic Mail", "https://mcp.atomicmail.ai/mcp", .productivity,
+            icon: "envelope.fill", tagline: "Search your inbox, send email, and reply to threads"
+        ),
+        .oauth(
             "calendly", "Calendly", "https://mcp.calendly.com/", .productivity,
             icon: "calendar.badge.plus", tagline: "Scheduling links and booked meetings"
         ),
