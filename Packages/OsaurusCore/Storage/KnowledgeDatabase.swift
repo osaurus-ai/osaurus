@@ -664,6 +664,8 @@ public final class KnowledgeDatabase: @unchecked Sendable {
     /// so the caller can drop the matching vectors.
     @discardableResult
     public func deleteDocument(collectionId: String, relPath: String) throws -> Int {
+        // Delete the row however the caller spelled an accented name.
+        let relPath = try getDocument(collectionId: collectionId, relPath: relPath)?.relPath ?? relPath
         var chunkCount = 0
         try prepareAndExecute(
             """
@@ -732,7 +734,36 @@ public final class KnowledgeDatabase: @unchecked Sendable {
         )
     }
 
+    /// Look up one document by its collection-relative path.
+    ///
+    /// SQLite compares paths byte for byte, but an accented name has more than
+    /// one Unicode spelling: the index stores the decomposed one (the indexer's
+    /// `standardizedFileURL` produces it) while models write the composed one.
+    /// When the exact bytes miss, the path is compared by canonical equivalence.
+    /// Use the returned `relPath` from there on, so every spelling of a name
+    /// resolves to the one indexed document.
     public func getDocument(collectionId: String, relPath: String) throws -> KnowledgeDocument? {
+        if let exact = try exactDocument(collectionId: collectionId, relPath: relPath) { return exact }
+        // ASCII text has a single spelling, so this was a plain miss.
+        guard !relPath.utf8.allSatisfy({ $0 < 0x80 }) else { return nil }
+        var storedPath: String?
+        try prepareAndExecute(
+            "SELECT rel_path FROM documents WHERE collection_id = ?1 ORDER BY indexed_at DESC, id DESC",
+            readOnly: true,
+            bind: { stmt in Self.bindText(stmt, index: 1, value: collectionId) },
+            process: { stmt in
+                while storedPath == nil, sqlite3_step(stmt) == SQLITE_ROW {
+                    let candidate = Self.columnText(stmt, 0)
+                    // Swift's `==` is canonical equivalence.
+                    if candidate == relPath { storedPath = candidate }
+                }
+            }
+        )
+        guard let storedPath else { return nil }
+        return try exactDocument(collectionId: collectionId, relPath: storedPath)
+    }
+
+    private func exactDocument(collectionId: String, relPath: String) throws -> KnowledgeDocument? {
         var document: KnowledgeDocument?
         try prepareAndExecute(
             """
