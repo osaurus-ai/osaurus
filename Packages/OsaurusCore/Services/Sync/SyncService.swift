@@ -175,8 +175,17 @@ final class SyncService: @unchecked Sendable {
 
         let build = SyncBuildHistory.currentBuild ?? ""
         let keyStore = SyncKeyStores.make(dataDirectory: directory)
-        let needed = FileManager.default.fileExists(atPath: directory.path)
-            ? try? updateNeeded(dataDir: directory.path, keyStore: keyStore) : nil
+        var needed: UpdateNeeded?
+        // With the Keychain locked, it can't be told whether the chats need an update.
+        var couldCheck = true
+        if FileManager.default.fileExists(atPath: directory.path) {
+            do {
+                needed = try updateNeeded(dataDir: directory.path, keyStore: keyStore)
+            } catch {
+                couldCheck = false
+                Self.log.error("couldn't check for an update of the store: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+            }
+        }
         // This build tried before: the core answers at once, without trying again.
         let runsUpdate = needed.map { retryUpdate || $0.lastFailure?.build != build } ?? false
         let started = Date()
@@ -184,7 +193,8 @@ final class SyncService: @unchecked Sendable {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             // Before the open: it migrates and can rekey, and may not finish.
             if needed != nil { SyncBuildHistory.keepBuildBeforeUpdate() }
-            SyncBuildHistory.recordOpen()
+            // Recorded now, this build would pass for the earlier one at the next open.
+            if couldCheck { SyncBuildHistory.recordOpen() }
             if runsUpdate { SyncStoreUpdate.post(.running(.backingUp, fraction: nil)) }
             let progress = SyncUpdateProgress()
             let onProgress: @Sendable (UpdateStage, UInt64, UInt64) -> Void = { stage, done, total in
@@ -235,6 +245,7 @@ final class SyncService: @unchecked Sendable {
             _lastOpenAfterNewerBuild = false
             stateLock.unlock()
             PersistenceHealth.shared.clearStoreIssue(store: StorageRecoveryService.Store.sync.rawValue)
+            if !couldCheck { SyncBuildHistory.recordOpen() }
             SyncBuildHistory.updateFinished()
             if let needed { Self.reportUpdated(needed, core: core, seconds: Date().timeIntervalSince(started)) }
             core.setListener { [weak self] event in self?.handle(event) }

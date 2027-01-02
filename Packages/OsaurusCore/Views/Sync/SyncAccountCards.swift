@@ -236,6 +236,7 @@ struct SyncStartOverNotice: View {
             SyncAccountActions.startOver(reason, account: account, onError: onError)
         }
         .disabled(account.isLeaving)
+        .settingsLandingAnchor("settings.sync.startOver")
     }
 }
 
@@ -256,6 +257,7 @@ struct SyncRemovedNotice: View {
                 SyncAccountActions.leaveAfterRemoval(account: account, onError: onError)
             }
             .disabled(account.isLeaving)
+            .settingsLandingAnchor("settings.sync.leaveKeepChats")
         }
     }
 }

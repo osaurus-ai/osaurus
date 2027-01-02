@@ -17,6 +17,7 @@ enum SyncKeyStores {
     /// Unit tests get one in-memory store per data directory.
     static func make(dataDirectory: URL) -> KeyStore {
         if RuntimeEnvironment.isUnderTests {
+            if let storeForTesting { return storeForTesting }
             return memoryStore(for: dataDirectory)
         }
         if KeychainQueryHelpers.disablesKeychainForProcess {
@@ -25,6 +26,9 @@ enum SyncKeyStores {
         }
         return KeychainKeyStore(service: InstanceKeychainScope.service(keychainService), useDataProtectionKeychain: false)
     }
+
+    /// Unit tests only: stands in for every store, such as one that is locked.
+    nonisolated(unsafe) static var storeForTesting: KeyStore?
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var memoryStores: [String: MemoryKeyStore] = [:]

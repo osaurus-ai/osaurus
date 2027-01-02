@@ -45,6 +45,7 @@ Some versions of Osaurus update how your synced chats are stored the first time 
 - **Go Back…** changes nothing and says why if a person or device was removed, or a role changed, since the update: the copy would let them in again. If someone may be in again afterwards, Osaurus says to look at who is in your shared chats.
 - Use **Go Back…** rather than installing an earlier version yourself: an earlier version can't open updated chats.
 - An upgraded account (see below) can't return to the copy, so **Go Back…** isn't shown there.
+- If the Devices page says **Your Account Is From an Earlier Beta**, that account doesn't sync with this version. Choose **Start Over…** on each device and add them again; the chats stay on each one. If it asks for your recovery phrase, enter that first: starting over would lock the chats it opens.
 
 ## Account security upgrade
 

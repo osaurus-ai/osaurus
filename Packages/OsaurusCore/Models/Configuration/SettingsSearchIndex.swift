@@ -859,6 +859,30 @@ public enum SettingsSearchIndex {
                 "Shown on the Devices page for 14 days after an update changed how synced chats are stored. Puts the copy from before the update back and downloads the earlier version of Osaurus. Not shown on an upgraded account (account version 2), which can't go back. It refuses, and changes nothing, if a person or device was removed or a role changed since the update. Not Copy Earlier Chats Again, which brings in chats from before sync."
         ),
         .init(
+            id: "settings.sync.startOver",
+            tab: .devices,
+            section: "Your Account Is From an Earlier Beta",
+            title: "Start Over…",
+            keywords: [
+                "start over", "account from an earlier beta", "earlier beta", "account doesn't sync", "new sync account",
+                "adding this mac didn't finish", "pairing didn't finish",
+            ],
+            disambiguation:
+                "Shown on the Devices page only when this Mac's sync account is from an earlier beta, or when adding this Mac to an account was cut off. This Mac leaves that account and its chats stay on it; then add each device again. With chats that a recovery phrase would unlock, the phrase has to be entered first. Not Sign Out and Keep Chats, which is for an account that works."
+        ),
+        .init(
+            id: "settings.sync.leaveKeepChats",
+            tab: .devices,
+            section: "This Mac Was Removed",
+            title: "Leave and Keep Chats…",
+            keywords: [
+                "this mac was removed", "removed from account", "leave account", "chats are read-only", "read only chats",
+                "pair this mac again",
+            ],
+            disambiguation:
+                "Shown on the Devices page, and in Developer Tools ▸ Sync, only after another device removed this Mac from an upgraded account. Its chats stay to read, and it can be paired again. Not Sign Out and Keep Chats, which is for a Mac that is still in its account."
+        ),
+        .init(
             id: "settings.sync.addDevice",
             tab: .devices,
             section: "Add Device",

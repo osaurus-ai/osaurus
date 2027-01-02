@@ -69,6 +69,24 @@ struct SyncStoreUpdateTests {
         }
     }
 
+    /// As when the Keychain is locked at the first open after installing. Go Back… needs the build from before it.
+    @Test
+    func aLockedKeychainAtTheFirstOpenKeepsTheEarlierBuild() async throws {
+        try await withOldStore {
+            SyncKeyStores.storeForTesting = LockedKeyStore()
+            defer { SyncKeyStores.storeForTesting = nil }
+            #expect(throws: (any Error).self) { try SyncService.shared.open() }
+            #expect(SyncBuildHistory.newestBuild() == "1.0.25.3542")
+
+            SyncKeyStores.storeForTesting = nil
+            let core = try SyncService.shared.open()
+            await settle()
+            #expect(try core.updateBackup() != nil)
+            #expect(SyncBuildHistory.buildBeforeUpdate() == "1.0.25.3542")
+            #expect(SyncBuildHistory.newestBuild() == "1.0.26.10")
+        }
+    }
+
     @Test
     func aFailedUpdateLeavesTheChatsToReadAndCanBeTriedAgain() async throws {
         try await withOldStore {
@@ -325,4 +343,11 @@ struct SyncStoreUpdateTests {
                 == L("You went back to an earlier version. You can read your chats here, but not write."))
         #expect(SyncStoreUpdate.readOnlyNotice(failed) != SyncStoreUpdate.readOnlyNotice(back))
     }
+}
+
+private final class LockedKeyStore: KeyStore, @unchecked Sendable {
+    private let locked = SyncError.KeyStore(code: SyncErrorCode.keyStore, detail: "locked")
+    func load(name: String) throws -> Data? { throw locked }
+    func store(name: String, value: Data) throws { throw locked }
+    func delete(name: String) throws { throw locked }
 }
