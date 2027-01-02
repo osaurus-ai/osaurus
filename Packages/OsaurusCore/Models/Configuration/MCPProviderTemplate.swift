@@ -611,6 +611,10 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
             icon: "square.stack.3d.up.fill", tagline: "Search and edit Jira and Confluence content"
         ),
         .oauth(
+            "automatio", "Automatio", "https://automatio.ai/api/v1/mcp", .productivity,
+            icon: "cursorarrow.rays", tagline: "Web research, browser tasks, and chats in Automatio"
+        ),
+        .oauth(
             "calendly", "Calendly", "https://mcp.calendly.com/", .productivity,
             icon: "calendar.badge.plus", tagline: "Scheduling links and booked meetings"
         ),
