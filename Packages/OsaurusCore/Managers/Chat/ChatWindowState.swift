@@ -1527,8 +1527,8 @@ final class ChatWindowState: ObservableObject {
         showInspector(.draft)
     }
 
-    /// Count shown on the toolbar's inspector toggle: the files this chat
-    /// changed, only while the inspector is closed (open, the lens bar
+    /// Count in the tooltip of the toolbar's inspector toggle: the files this
+    /// chat changed, only while the inspector is closed (open, the Files tab
     /// carries it), only for local chats (remote agents' files live on
     /// another machine), and never zero.
     nonisolated static func inspectorBadgeCount(

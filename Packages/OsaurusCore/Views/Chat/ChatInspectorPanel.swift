@@ -5,8 +5,8 @@
 //  The chat surface's context panel. It holds the chat's File Changes and
 //  only exists once the chat has changed a file
 //  (`ChatWindowState.contextPane`); the toolbar's context button shows and
-//  hides it. A wide window docks it as a full-height pane on the window
-//  material, the sidebar's mirror at the trailing edge. Narrower windows
+//  hides it. A wide window docks it as a full-height, resizable pane beside
+//  the conversation, on the same canvas (`ChatView` draws it). Narrower windows
 //  float it as a card over the top trailing corner of the chat that hugs
 //  its content up to `maxHeight`. The Workflows and Draft panes are still
 //  drawn here for hosts that pass them, but the chat surface does not
@@ -31,8 +31,8 @@ struct ChatInspectorPanel: View {
 
     @Environment(\.theme) private var theme
 
-    /// Header and tab rows above the list, for the list's height cap.
-    private static let chromeHeight: CGFloat = 80
+    /// Header row above the list, for the list's height cap.
+    private static let chromeHeight: CGFloat = 48
 
     var body: some View {
         if isDocked {

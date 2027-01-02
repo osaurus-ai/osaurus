@@ -26,6 +26,20 @@ extension EnvironmentValues {
     }
 }
 
+/// Whether this chat has messages that haven't reached the user's other
+/// devices yet; the composer shows a small glyph for it. Delivered like
+/// `composerGeneration`, for the same reason.
+private struct ComposerSyncPendingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var composerSyncPending: Bool {
+        get { self[ComposerSyncPendingKey.self] }
+        set { self[ComposerSyncPendingKey.self] = newValue }
+    }
+}
+
 @MainActor
 final class ChatDraftStore {
     static let shared = ChatDraftStore()

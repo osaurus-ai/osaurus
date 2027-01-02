@@ -3,9 +3,9 @@
 //  osaurus
 //
 //  Session-scoped File Changes pane of the chat inspector (see
-//  `ChatInspectorPanel`, the card that holds it). The header carries the
-//  title with Revert All and Close; under it the Files | Timeline tabs
-//  (`InspectorSubTabBar`), each with its count. Row actions show on hover
+//  `ChatInspectorPanel`, the card that holds it). One header row
+//  carries the Files | Timeline tabs, Files with its count, then Revert
+//  All and Close; an empty pane shows its title there instead. Row actions show on hover
 //  (and in each row's context menu), so the list reads calm until you
 //  point at a row. The list sizes to its content up to `maxListHeight`, so
 //  a short history makes a short card. Files shows the net state of each
@@ -45,8 +45,8 @@ struct FileChangesPanel: View {
     var maxListHeight: CGFloat? = nil
     /// Hides the pane; nil drops the header's close button.
     var onClose: (() -> Void)? = nil
-    /// Docked beside the chat on the window material, like the sidebar,
-    /// rather than on a card of its own.
+    /// Docked beside the chat, on the surface the host draws, rather than
+    /// on a card of its own.
     var isDocked = false
 
     @Environment(\.theme) private var environmentTheme
@@ -93,7 +93,7 @@ struct FileChangesPanel: View {
 
     var body: some View {
         VStack(spacing: theme.space.s0) {
-            titleRow
+            header
             if isEmpty {
                 SidebarEmptyState(
                     icon: "checkmark.circle",
@@ -105,14 +105,6 @@ struct FileChangesPanel: View {
                 // "0 files changed" header before the journal answers.
                 Color.clear.frame(height: theme.space.s48)
             } else {
-                InspectorSubTabBar(
-                    selection: $tab,
-                    tabs: [
-                        .init(.files, LCached("Files"), count: net.count),
-                        .init(.timeline, LCached("Timeline"), count: changeCount),
-                    ],
-                    horizontalPadding: Self.contentInset
-                )
                 if hasActiveJob { activeJobBanner }
                 if let maxListHeight {
                     content.frame(height: min(max(listContentHeight, CGFloat(theme.space.s48)), maxListHeight))
@@ -146,15 +138,27 @@ struct FileChangesPanel: View {
 
     // MARK: - Header
 
-    /// The title, then Revert All (the one action over the whole chat)
-    /// and Close, as quiet header icons.
-    private var titleRow: some View {
+    /// The tabs, then Revert All (the one action over the whole chat) and
+    /// Close, as quiet header icons. With nothing to switch between, the
+    /// pane's title takes the tabs' place. Tab text and title both start at
+    /// `contentInset`, above the rows' tiles.
+    private var header: some View {
         HStack(alignment: .center, spacing: theme.space.s4) {
-            Text("File Changes", bundle: .module)
-                .textStyle(.label, weight: 600)
-                .foregroundStyle(theme.text.primary)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
+            if isEmpty || (isLoading && sets.isEmpty) {
+                Text("File Changes", bundle: .module)
+                    .textStyle(.label, weight: 600)
+                    .foregroundStyle(theme.text.primary)
+                    .lineLimit(1)
+                    .padding(.leading, Self.contentInset - Self.rowInset)
+                    .accessibilityAddTraits(.isHeader)
+            } else {
+                HStack(spacing: theme.space.s2) {
+                    PaneTab(title: LCached("Files"), count: net.count, isSelected: tab == .files) { tab = .files }
+                    PaneTab(title: LCached("Timeline"), isSelected: tab == .timeline) { tab = .timeline }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text("File Changes", bundle: .module))
+            }
             Spacer(minLength: theme.space.s8)
             if !net.isEmpty {
                 SidebarHeaderIconButton(icon: "arrow.uturn.backward", help: "Revert All", size: 12) {
@@ -169,14 +173,10 @@ struct FileChangesPanel: View {
             }
         }
         .frame(minHeight: theme.space.s24)
-        .padding(.leading, Self.contentInset)
+        .padding(.leading, Self.rowInset)
         .padding(.trailing, Self.contentInset - theme.space.s4)
-        .padding(.top, theme.space.s12)
-        .padding(.bottom, theme.space.s4)
-    }
-
-    private var changeCount: Int {
-        sets.filter { $0.origin != .userRevert }.count
+        .padding(.top, theme.space.s8)
+        .padding(.bottom, theme.space.s2)
     }
 
     private var activeJobBanner: some View {
@@ -825,7 +825,7 @@ private struct NetFileRow: View {
                 } label: {
                     HStack(spacing: theme.catalogLayoutMetric("component.library.38.elements.layout.netFileRow.body.horizontalGap2", inheriting: NativeComponentInspectionStyle.metric(38, "gap", theme.space.s10, theme))) {
                         FileChangeGlyphTile(
-                            icon: kindIcon, tint: kindColor(change.kind, theme), wash: kindWash(change.kind, theme))
+                            icon: kindIcon, tint: kindColor(change.kind, theme), wash: theme.surface.hover)
                             .help(Text(kindLabel))
                         VStack(alignment: .leading, spacing: theme.space.s2) {
                             Text(change.key.filename)
@@ -1167,6 +1167,43 @@ struct DiffLinesView: View {
 
 // MARK: - Small shared pieces
 
+/// A tab in the pane's header, filled when selected like the sidebar's
+/// current chat.
+private struct PaneTab: View {
+    let title: String
+    var count: Int? = nil
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: theme.space.s4) {
+                Text(verbatim: title)
+                    .textStyle(.label, weight: 500)
+                    .foregroundStyle(isSelected ? theme.text.primary : theme.text.secondary)
+                if let count {
+                    Text(verbatim: "\(count)")
+                        .textStyle(.footnote, weight: 500)
+                        .monospacedDigit()
+                        .foregroundStyle(theme.text.tertiary)
+                }
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, FileChangesPanel.contentInset - FileChangesPanel.rowInset)
+            .padding(.vertical, theme.space.s4)
+            .background(SidebarRowBackground(isSelected: isSelected, isHovered: isHovered, compactChatStyle: true))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 /// A row's leading symbol on a rounded tile: what kind of change (Files)
 /// or what made it (Timeline), the same size in both lists.
 private struct FileChangeGlyphTile: View {
@@ -1217,14 +1254,6 @@ private func kindColor(_ kind: FileChangeEntryKind, _ theme: ThemeProtocol) -> C
     case .created: return theme.status.success.foreground
     case .modified: return theme.status.info.foreground
     case .deleted: return theme.status.error.foreground
-    }
-}
-
-private func kindWash(_ kind: FileChangeEntryKind, _ theme: ThemeProtocol) -> Color {
-    switch kind {
-    case .created: return theme.status.success.background
-    case .modified: return theme.status.info.background
-    case .deleted: return theme.status.error.background
     }
 }
 

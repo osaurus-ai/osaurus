@@ -86,13 +86,8 @@ struct ChatShellLayout: Equatable, Sendable {
     static let floatingContextMaxHeight: CGFloat = 560
     /// Height kept clear under the card so it never covers the composer.
     static let floatingContextBottomClearance: CGFloat = 140
-    /// Column a wide window sets aside for the card (the card plus its
-    /// insets), so the conversation re-centers beside it instead of
-    /// running under it.
-    static let reservedContextWidth: CGFloat = floatingContextWidth + 2 * floatingContextInset
-
-    /// Whether the card takes a column of its own: only in wide windows.
-    /// Narrower ones let it float over the content.
+    /// Whether the context panel docks in a column of its own: only in wide
+    /// windows. Narrower ones let it float over the content as a card.
     static func contextReservesColumn(_ breakpoint: ChatShellBreakpoint) -> Bool {
         breakpoint == .wide
     }

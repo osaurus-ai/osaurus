@@ -11697,8 +11697,8 @@ struct ChatView: View {
         }
     }
 
-    /// Another device is replying in this chat (sending waits for it), or
-    /// messages written here haven't reached the user's other devices yet.
+    /// Another device runs this chat or is replying in it (sending waits for
+    /// it), or this Mac is answering for one.
     @ViewBuilder
     private var syncNotice: some View {
         if let host = observedSession.hostDeviceElsewhere {
@@ -11722,21 +11722,17 @@ struct ChatView: View {
                     .foregroundColor(theme.text.primary)
                     .lineLimit(1)
             }
-        } else if observedSession.syncPendingCount > 0, !observedSession.isStreaming {
-            HStack(spacing: theme.space.s6) {
-                Image(systemName: "laptopcomputer.and.iphone")
-                    .glyphSize(.footnote, weight: .medium)
-                Text(L("Saved on this Mac · syncs when another device is online"))
-                    .textStyle(.micro)
-            }
-            .foregroundStyle(theme.text.secondary)
-            .padding(.bottom, theme.space.s6)
-            .help(
-                L(
-                    "Nothing is lost. Your other devices are offline or asleep, so this chat syncs to them the next time one is reachable. Developer Tools → Sync shows what is waiting to send."
-                )
-            )
         }
+    }
+
+    /// Messages here haven't reached the user's other devices yet, and no
+    /// `syncNotice` is saying something more pressing. The composer shows it
+    /// as a small glyph (`ComposerSyncPendingGlyph`), not a row of its own.
+    private var showsSyncPending: Bool {
+        guard observedSession.syncPendingCount > 0, !observedSession.isStreaming,
+            observedSession.hostDeviceElsewhere == nil, observedSession.remoteReply == nil
+        else { return false }
+        return observedSession.sessionId.map { hostRunner.runningFor[$0] == nil } ?? true
     }
 
     /// A chat another Mac runs: its approval cards first, then whether it's
@@ -12168,12 +12164,12 @@ struct ChatView: View {
             windowWidth: windowWidth,
             sidebarRequested: sidebarRequested,
             preferredSidebarWidth: clampedSidebarWidth,
-            // Wide windows set a column aside for the File Changes card so
-            // the conversation re-centers beside it; narrower windows let
-            // the card float over the content (`floatingContextCard`).
+            // Wide windows dock the context pane beside the conversation,
+            // which re-centers; narrower windows float it over the content
+            // as a card (`floatingContextCard`).
             contextRequested: isChat && contextPane != nil
                 && ChatShellLayout.contextReservesColumn(breakpoint),
-            preferredContextWidth: ChatShellLayout.reservedContextWidth,
+            preferredContextWidth: clampedInspectorWidth,
             railWidth: railWidth
         )
     }
@@ -12202,21 +12198,44 @@ struct ChatView: View {
         )
     }
 
-    /// File Changes docked in a wide window: a full-height pane on the
-    /// window material, the sidebar's mirror. Like the sidebar it stays
-    /// mounted at its own width while the column animates open or shut,
-    /// clipped to the column, so it slides in and out at the trailing edge
-    /// instead of fading over the conversation.
+    /// The context pane docked in a wide window: the trailing part of the
+    /// conversation's own canvas, split off by a hairline that drags to
+    /// resize it. The column opens and closes in one step, because animating
+    /// its width would re-wrap the whole transcript every frame; only the
+    /// pane's opacity animates. It stays mounted while closed, so it opens
+    /// already loaded.
     private func dockedContextColumn(width: CGFloat, paneWidth: CGFloat, mounted: Bool) -> some View {
-        ZStack(alignment: .topLeading) {
+        let isOpen = width > 0
+        return ZStack(alignment: .topLeading) {
             if mounted {
                 contextPanel(pane: .fileChanges, width: paneWidth, maxHeight: .infinity, isDocked: true)
                     .padding(.top, topInset)
+                    // Scoped to the opacity: the pane must not slide to its place.
+                    .animation(theme.motion.quick) { $0.opacity(isOpen ? 1 : 0) }
             }
         }
         .frame(width: width, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
+        // Outside the fade, so the canvas never shows a hole while it opens.
+        .background { theme.surface.canvas.padding(.top, topInset) }
         .clipped()
+        .overlay(alignment: .leading) {
+            ThemeHairlineDivider(axis: .vertical)
+                .padding(.top, topInset)
+                .opacity(isOpen ? 1 : 0)
+        }
+        .overlay(alignment: .leading) {
+            if isOpen {
+                ColumnResizeHandle(
+                    edge: .leading,
+                    range: Self.inspectorWidthRange,
+                    storedWidth: $storedInspectorWidth,
+                    liveWidth: $liveInspectorWidth,
+                    onReset: { storedInspectorWidth = Self.defaultInspectorWidth }
+                )
+                .padding(.top, topInset)
+            }
+        }
         .allowsHitTesting(width > 0)
         .disabled(width == 0)
         .accessibilityHidden(width == 0)
@@ -12468,15 +12487,10 @@ struct ChatView: View {
                 // Main chat area
                 ZStack {
                     // Keep the titlebar over the window material, outside the chat canvas.
-                    // A docked File Changes pane gets the same rounded
-                    // corner the canvas shows the sidebar.
                     Group {
                         if windowState.workflowsShowsGrid || isAgentCreation { WorkflowCanvasGrid() }
                         else {
-                            UnevenRoundedRectangle(
-                                topTrailingRadius: min(theme.radius.xlarge, inspectorWidth), style: .continuous
-                            )
-                            .fill(theme.surface.canvas)
+                            Rectangle().fill(theme.surface.canvas)
                         }
                     }
                         .padding(.top, topInset)
@@ -12745,6 +12759,7 @@ struct ChatView: View {
                                 // an init argument: the initializer above is at
                                 // the type-checker's limit already.
                                 .environment(\.composerGeneration, observedSession.composerGeneration)
+                                .environment(\.composerSyncPending, showsSyncPending)
                                 .environment(\.composerAllowsWorkflowSelection, windowState.mainSurface != .workflows)
                                 .environment(\.privacyComposerContext, observedSession.privacyComposerContext)
                                 .modifier(WorkflowCreationComposerFrame(isActive: isCreationLayout))
@@ -12994,13 +13009,12 @@ struct ChatView: View {
                 // instead of squeezing it.
                 .overlay { compactSidebarOverlay(layout: layout) }
 
-                // The column a wide window sets aside for File Changes,
-                // on the window material like the sidebar.
+                // The context pane, docked in a wide window.
                 dockedContextColumn(
                     width: inspectorWidth,
                     paneWidth: ChatShellLayout.dockedContextWidth(
                         available: max(0, proxy.size.width - ChatShellLayout.railWidth),
-                        sidebarWidth: sidebarWidth, preferred: ChatShellLayout.reservedContextWidth),
+                        sidebarWidth: sidebarWidth, preferred: clampedInspectorWidth),
                     mounted: windowState.mainSurface == .chat && windowState.hasContextPanel
                         && ChatShellLayout.contextReservesColumn(layout.breakpoint))
                 }
@@ -13020,7 +13034,6 @@ struct ChatView: View {
                 floatingContextCard(
                     contentWidth: layout.contentWidth, reservedWidth: inspectorWidth, height: proxy.size.height)
             }
-            .animation(animatesShellLayout ? theme.motion.standard : nil, value: inspectorWidth)
             .animation(animatesShellLayout ? theme.motion.standard : nil, value: windowState.agentCreationHidesSidebar)
             .animation(animatesShellLayout ? theme.motion.quick : nil, value: layout.breakpoint)
             .onAppear { DispatchQueue.main.async { animatesShellLayout = true } }

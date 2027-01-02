@@ -4,8 +4,9 @@
 //
 //  Thin vertical minimap showing one tick per user message. Hovering it
 //  (after a short pause, so passing the cursor over the edge does nothing)
-//  fades a panel in over the rail: a handle and a single-line preview per
-//  message. Clicking a row scrolls the thread to that turn.
+//  fades a panel in over the rail: a single-line preview per message, in the
+//  chat's own menu style (`ChatContextMenu`), with the current turn filled.
+//  Clicking a row scrolls the thread to that turn.
 //  The rail never changes shape; only the panel comes and goes.
 //
 //  Long conversations are height-capped in both states: the rail packs its
@@ -82,12 +83,6 @@ struct ChatMinimap: View {
         static let denseTickHeight: CGFloat = 1
         static let denseMinSpacing: CGFloat = 1
 
-        static let expandedPadding: CGFloat = 6
-        static let expandedSpacing: CGFloat = 1
-        /// Row height: 14 pt handle / 12 pt text line plus 4 pt vertical
-        /// padding each side. Only decides whether the list must scroll.
-        static let expandedRowHeight: CGFloat = 23
-
         /// Hover this long before the panel opens, so crossing the edge
         /// on the way to the scroller or the window doesn't open it.
         static let openDelay: Duration = .milliseconds(140)
@@ -95,10 +90,18 @@ struct ChatMinimap: View {
         static let closeDelay: Duration = .milliseconds(220)
     }
 
-    private var expandedInset: CGFloat { NativeComponentInspectionStyle.metric(44, "padding", Metrics.expandedPadding, theme) }
-    private var expandedGap: CGFloat { NativeComponentInspectionStyle.metric(44, "gap", Metrics.expandedSpacing, theme) }
+    /// The menu's own metrics, not the find bar's (family 44), whose control
+    /// padding would make these one-line rows twice as tall.
+    private var expandedInset: CGFloat {
+        theme.inspectionNumber("component.contextMenu.container.padding", fallback: theme.space.s4)
+    }
+    private var expandedGap: CGFloat { theme.space.s2 }
+    /// Only decides whether the list must scroll.
     private var expandedRowHeight: CGFloat {
-        return max(theme.assignedMetric("component.library.44.height", fallback: Metrics.expandedRowHeight), theme.lineHeight(.caption) + 2 * theme.assignedMetric("component.library.44.padding", fallback: theme.space.s4))
+        max(
+            theme.inspectionNumber("component.contextMenu.row.height", fallback: theme.space.s24),
+            theme.lineHeight(.label)
+                + 2 * theme.inspectionNumber("component.contextMenu.row.paddingY", fallback: theme.space.s2))
     }
 
     private var heightBudget: CGFloat {
@@ -233,53 +236,34 @@ struct ChatMinimap: View {
                 }
             }
         }
-        .padding(.horizontal, theme.space.s6)
+        .padding(.horizontal, expandedInset)
         .frame(width: Self.expandedWidth)
-        .background(panelBackground)
-    }
-
-    private var panelBackground: some View {
-        let shape = RoundedRectangle(cornerRadius: NativeComponentInspectionStyle.metric(44, "radius", 10, theme), style: .continuous)
-        return
-            shape
-            .fill(theme.assignedColor("component.library.44.background", fallback: theme.surface.subtle))
-            .overlay(
-                shape.strokeBorder(
-                    theme.assignedColor("component.library.44.border", fallback: theme.surface.hover),
-                    lineWidth: theme.stroke.default
-                )
-            )
-            .themeElevation(theme.elevation.overlay)
+        .chatContextMenuSurface(usesAssignments: true)
+        .themeElevation(theme.elevation.overlay)
     }
 
     private func row(for marker: Marker) -> some View {
         let isActive = marker.id == activeMarkerId
+        let text = displayText(for: marker)
 
         return Button {
             onSelect(marker.id)
         } label: {
-            HStack(spacing: theme.catalogLayoutMetric("component.library.44.elements.layout.chatMinimap.row.horizontalGap", inheriting: NativeComponentInspectionStyle.metric(44, "gap", theme.space.s10, theme))) {
-                Capsule(style: .continuous)
-                    .fill(isActive ? theme.assignedColor("component.library.44.accent", fallback: theme.text.primary) : theme.text.tertiary)
-                    .frame(width: 3, height: 14)
-
-                Text(displayText(for: marker))
-                    .componentInspectionText(44, role: .caption, fallback: .caption, theme: theme)
-                    .foregroundColor(isActive ? theme.text.primary : theme.text.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }.catalogLayoutTarget("component.library.44.elements.layout.chatMinimap.row.horizontalGap")
-            .padding(.vertical, theme.catalogLayoutMetric("component.library.44.elements.layout.chatMinimap.expandedRow.paddingY", inheriting: NativeComponentInspectionStyle.metric(44, "padding", theme.space.s4, theme))).catalogLayoutTarget("component.library.44.elements.layout.chatMinimap.expandedRow.paddingY")
-            .padding(.horizontal, theme.catalogLayoutMetric("component.library.44.elements.layout.chatMinimap.expandedRow.paddingX", inheriting: NativeComponentInspectionStyle.metric(44, "padding", theme.space.s6, theme))).catalogLayoutTarget("component.library.44.elements.layout.chatMinimap.expandedRow.paddingX")
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: expandedRowHeight)
-            .background {
-                Color.clear.componentInspectionSurface(44, background: isActive ? theme.surface.selected : .clear, radius: theme.radius.small, selected: isActive)
-            }
-            .contentShape(Rectangle())
+            Text(text)
+                .foregroundColor(isActive ? theme.text.primary : theme.text.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                // The menu row's leading inset expects an icon gutter; text
+                // alone needs the same inset as the trailing side.
+                .padding(.leading, theme.space.s4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChatContextMenuRowStyle())
+        .background(
+            RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
+                .fill(isActive ? theme.surface.selected : .clear)
+        )
+        .help(text)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     private func displayText(for marker: Marker) -> String {

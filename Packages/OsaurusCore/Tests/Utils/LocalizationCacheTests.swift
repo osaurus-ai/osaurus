@@ -84,7 +84,7 @@ struct LocalizationCacheTests {
     }
 
     /// Static labels rendered from `FileChangesPanel` body getters
-    /// (`viewPicker`, `titleRow`, change summary; production hang APPLE-MACOS-44G).
+    /// (`header`, change summary; production hang APPLE-MACOS-44G).
     private static let fileChangesLabels = [
         "Timeline",
         "Files",

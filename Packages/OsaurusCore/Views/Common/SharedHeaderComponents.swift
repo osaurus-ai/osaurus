@@ -23,12 +23,12 @@ struct HeaderActionButton: View {
     /// pane's button reads as pressed. Default off keeps every plain action
     /// button unchanged.
     var isActive: Bool = false
-    /// Small count shown at the top-trailing corner of the circle (e.g.
-    /// files changed). Hidden when nil or zero; never changes the 28pt
-    /// footprint so neighbours keep their spacing.
-    var badge: Int? = nil
-    /// An unread dot in the same corner, for news without a count (a Help
-    /// reply). Ignored while a badge shows.
+    /// Already-localized detail added to the tooltip after `help` (e.g. how
+    /// many files changed), so the button itself stays a plain glyph.
+    var helpDetail: String? = nil
+    /// An unread dot at the top-trailing corner of the circle (a Help
+    /// reply). Never changes the 28pt footprint so neighbours keep their
+    /// spacing.
     var showsDot: Bool = false
     var glyph: ThemeGlyphSize = .caption
     /// The window's last trailing button sits in the corner, without the
@@ -45,7 +45,7 @@ struct HeaderActionButton: View {
         icon: String,
         help: String,
         isActive: Bool = false,
-        badge: Int? = nil,
+        helpDetail: String? = nil,
         showsDot: Bool = false,
         glyph: ThemeGlyphSize = .caption,
         flushTrailing: Bool = false,
@@ -54,7 +54,7 @@ struct HeaderActionButton: View {
         self.icon = icon
         self.help = help
         self.isActive = isActive
-        self.badge = badge
+        self.helpDetail = helpDetail
         self.showsDot = showsDot
         self.glyph = glyph
         self.flushTrailing = flushTrailing
@@ -71,17 +71,7 @@ struct HeaderActionButton: View {
                 .frame(width: NativeComponentInspectionStyle.metric(43, "height", 28, theme), height: NativeComponentInspectionStyle.metric(43, "height", 28, theme))
                 .componentInspectionSurface(43, background: isActive ? theme.selection.background : (isHovered ? theme.action.tertiary.hover.background : theme.action.tertiary.default.background), radius: 14, selected: isActive)
                 .overlay(alignment: .topTrailing) {
-                    if let badge, badge > 0 {
-                        Text(badge > 99 ? "99+" : "\(badge)")
-                            .componentInspectionText(43, role: .caption, fallback: .micro, weight: 700, theme: theme)
-                            .foregroundColor(theme.action.primary.default.foreground)
-                            .padding(.horizontal, badge > 9 ? theme.space.s4 : theme.space.s0)
-                            .frame(minWidth: 14, minHeight: 14)
-                            .background(Capsule().fill(theme.action.primary.default.background))
-                            .overlay(Capsule().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.knockout))
-                            .offset(x: 4, y: -3)
-                            .accessibilityHidden(true)
-                    } else if showsDot {
+                    if showsDot {
                         Circle()
                             .fill(theme.action.primary.default.background)
                             .frame(width: theme.space.s8, height: theme.space.s8)
@@ -102,8 +92,14 @@ struct HeaderActionButton: View {
                 isHovered = hovering
             }
         }
-        .help(Text(LocalizedStringKey(help), bundle: .module))
+        .help(helpText)
         .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+
+    private var helpText: Text {
+        let base = Text(LocalizedStringKey(help), bundle: .module)
+        guard let helpDetail else { return base }
+        return base + Text(verbatim: " · \(helpDetail)")
     }
 }
 

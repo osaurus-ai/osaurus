@@ -705,7 +705,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     /// which only exists on a chat that has a context panel.
     public func toggleContextPanelInFocusedWindow() {
         guard let state = keyChatWindowState, state.mainSurface == .chat, state.showsConversation, state.hasContextPanel else { return }
-        withAnimation(state.theme.motion.quick) { state.toggleContextPanel() }
+        state.toggleContextPanel()
     }
 
     /// View ▸ Back (⌘[), when no back button on screen took the key.
@@ -2504,8 +2504,8 @@ extension Notification.Name {
 /// at the other end) opens the File Changes pane or closes it, rendering
 /// active while open. Its glyph is a step under Help's because Help's
 /// symbol carries its own ring; at those sizes the two match optically. It only exists once the
-/// chat has changed a file; while closed it carries the count of files this
-/// chat changed.
+/// chat has changed a file, so its presence is the signal; while closed its
+/// tooltip says how many files changed.
 ///
 /// Must observe `windowState` directly: with a plain `let`, SwiftUI sees
 /// the unchanged object reference and skips this body when only a
@@ -2521,13 +2521,16 @@ private struct ChatToolbarTrailingView: View {
                     icon: "sidebar.right",
                     help: contextToggleHelp,
                     isActive: windowState.isContextPanelOpen,
-                    badge: windowState.inspectorBadgeCount,
+                    helpDetail: windowState.inspectorBadgeCount.map {
+                        $0 == 1 ? L("1 file changed") : L("\($0) files changed")
+                    },
                     glyph: .medium,
                     flushTrailing: true
                 ) {
-                    withAnimation(windowState.theme.motion.quick) {
-                        windowState.toggleContextPanel()
-                    }
+                    // Not animated here: the docked pane must not animate
+                    // the transcript's width, and the floating card brings
+                    // its own animation.
+                    windowState.toggleContextPanel()
                 }
                 .accessibilityLabel(contextToggleAccessibilityLabel)
             }
