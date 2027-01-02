@@ -60,12 +60,19 @@ struct SlashCommandPopup: View {
         // Size the surface as well as its content before the composer's
         // overlay proposes the (much smaller) input-card height.
         .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-            // Report the natural height even when the list is constrained,
-            // so resizing can expand it again without a feedback loop.
-            onIdealHeightChange?(height + max(0, naturalListHeight - listHeight))
+        // Report the natural height even when the list is constrained, so
+        // resizing can expand it again without a feedback loop. Observe that
+        // height, not the drawn one: when a filter is cleared the list is
+        // still held at its short size, so the drawn height does not change.
+        .onGeometryChange(for: CGFloat.self) { [hiddenListHeight] in
+            $0.size.height + hiddenListHeight
+        } action: { height in
+            onIdealHeightChange?(height)
         }
     }
+
+    /// How much of the list the presented card has no room for.
+    private var hiddenListHeight: CGFloat { max(0, naturalListHeight - listHeight) }
 
     private func performFooter() {
         if let onFooter { onFooter() }
