@@ -1307,7 +1307,10 @@ public actor WorkflowRunner {
     private func setAwaitingUser(_ id: String, waiting: Bool) async {
         if waiting {
             guard awaitingNodes.insert(id).inserted else { return }
-            run.update(id) { $0.status = .awaitingUser }
+            run.update(id) {
+                $0.status = .awaitingUser
+                $0.progress = nil
+            }
         } else {
             guard awaitingNodes.remove(id) != nil else { return }
             run.update(id) { if $0.status == .awaitingUser { $0.status = .running } }
