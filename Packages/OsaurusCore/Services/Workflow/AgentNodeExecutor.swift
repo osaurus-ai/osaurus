@@ -482,7 +482,8 @@ enum AgentNodeExecutor {
         // The shared subagent host: memory admission, the model swap
         // and restore, and the launcher's turn and token budgets. The feed is
         // keyed like a helper's, so the run card finds it.
-        let feedID = "workflow-agent-\(context.runID.uuidString)-\(context.node.id)-\(context.attempt)"
+        let feedID = WorkflowCallFeed.agentFeedID(
+            runID: context.runID, nodeID: context.node.id, attempt: context.attempt)
         let envelope = await ChatExecutionContext.$currentToolCallId.withValue(feedID) {
             await ChatExecutionContext.$currentSessionId.withValue(context.caller.sessionID ?? context.runID.uuidString) {
                 await ChatExecutionContext.$currentAgentId.withValue(context.caller.agentID ?? Agent.defaultId) {

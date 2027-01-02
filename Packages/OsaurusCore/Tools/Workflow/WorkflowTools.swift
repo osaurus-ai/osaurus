@@ -202,7 +202,10 @@ enum WorkflowToolCall {
             return refusal.envelope
         }
         let runID = await MainActor.run { WorkflowRunService.shared.startWrapper(wrapper, input: input, caller: caller) }
-        return await follow(runID, workflow: installed, caller: caller, tool: tool, routed: true)
+        // A wrapper has one `.agent` step and no dialog form; parking the chat
+        // turn on a tool approval would close its live card while the helper
+        // keeps running in Tasks.
+        return await follow(runID, workflow: installed, caller: caller, tool: tool, routed: false)
     }
 
     /// What would stop a wrapper's one step before it does any work, so the

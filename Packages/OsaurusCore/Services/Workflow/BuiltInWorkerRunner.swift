@@ -47,6 +47,7 @@ enum BuiltInWorkerRunner {
                 tool: "agent", kind: "unavailable", message: filesNeedsFolderMessage, retryable: false)
         }
         if worker == .code, !inFolder {
+            context.onProgress?(WorkflowNodeProgress(fraction: nil, detail: L("Starting the sandbox")))
             do {
                 try await SandboxToolRegistrar.shared.prepareCodeWorker()
             } catch {
@@ -55,8 +56,10 @@ enum BuiltInWorkerRunner {
                     message: L("The Code worker's sandbox could not start: \(error.localizedDescription)"),
                     retryable: true)
             }
+            context.onProgress?(WorkflowNodeProgress(fraction: nil, detail: L("Asking \(worker.displayName)")))
         }
-        let feedID = "workflow-agent-\(context.runID.uuidString)-\(context.node.id)-\(context.attempt)"
+        let feedID = WorkflowCallFeed.agentFeedID(
+            runID: context.runID, nodeID: context.node.id, attempt: context.attempt)
         let sessionID = context.caller.sessionID ?? context.runID.uuidString
         let handoff: HiddenAgentHandoffKind? =
             worker.runsOwnTool

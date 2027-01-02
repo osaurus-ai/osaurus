@@ -1226,6 +1226,261 @@ struct AgentWrapperVisibilityTests {
         }
     }
 
+    @Test func codeHelperShowsLiveStatusIsolatesChatsAndSettlesCleanly() async throws {
+        let parentSessionId = UUID().uuidString
+        let otherSessionId = UUID().uuidString
+        let previousTaskStore = WorkflowTaskRecorder.store
+        let taskStore = TaskStore(database: nil)
+        WorkflowTaskRecorder.store = taskStore
+        defer { WorkflowTaskRecorder.store = previousTaskStore }
+
+        func runCode(
+            toolCallID: String,
+            sessionID: String,
+            executor: @escaping @Sendable (WorkflowNodeContext, WorkflowAwaitingUserHandler) async throws -> WorkflowNodeOutcome
+        ) async throws -> (Task<String, Error>, SubagentFeed, UUID) {
+            let factory: @Sendable () -> WorkflowNodeExecuting = { ClosureExecutor(executor) }
+            let call = Task {
+                try await WorkflowExecutorOverride.with(factory) {
+                    try await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {
+                        try await ChatExecutionContext.$currentModelName.withValue("foundation") {
+                            try await ChatExecutionContext.$currentSessionId.withValue(sessionID) {
+                                try await ChatExecutionContext.$currentToolCallId.withValue(toolCallID) {
+                                    try await RunWorkflowTool().execute(
+                                        argumentsJSON: #"{"workflow":"Code","input":{"task":"Write hello world"}}"#)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            var feed: SubagentFeed?
+            var runID: UUID?
+            for _ in 0 ..< 500 {
+                feed = SubagentFeedRegistry.shared.feed(for: toolCallID)
+                runID = WorkflowRunService.shared.liveRunID(forToolCall: toolCallID)
+                let ready = (feed?.currentEvents().count ?? 0) >= 2
+                    && runID != nil
+                    && WorkflowRunService.shared.runningStepTimeout(sessionID: sessionID) != nil
+                if ready { break }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let live = try #require(feed, "Code tool card has a live feed")
+            let id = try #require(runID, "Code wrapper run is tracked live")
+            return (call, live, id)
+        }
+
+        // 1) Success path: live chat card + Tasks + session isolation + inner progress + stall ceiling.
+        let okLatch = Gate()
+        let okToolCallID = "call-code-ok-\(UUID().uuidString)"
+        let (okCall, okFeed, okRunID) = try await runCode(toolCallID: okToolCallID, sessionID: parentSessionId) { context, _ in
+            context.onProgress?(WorkflowNodeProgress(fraction: nil, detail: "Starting the sandbox"))
+            let innerID = WorkflowCallFeed.agentFeedID(
+                runID: context.runID, nodeID: context.node.id, attempt: context.attempt)
+            let inner = SubagentFeed(
+                toolCallId: innerID, kindId: SubagentCapabilityRegistry.worker(.code).id, title: "Code",
+                agentId: Agent.defaultId, parentSessionId: context.caller.sessionID)
+            SubagentFeedRegistry.shared.register(inner)
+            defer { SubagentFeedRegistry.shared.removeNow(toolCallId: innerID) }
+            inner.emitPhase("working")
+            inner.emitProgress("generating", step: 42, detail: "42 tokens")
+            await okLatch.wait()
+            inner.emit(SubagentActivityEvent(step: 1, kind: .outcome, title: "sandbox_exec", success: true))
+            return WorkflowNodeOutcome(
+                output: .object(["text": .string("Done."), "agent": .string("Code"), "needs_input": .bool(false)]))
+        }
+        defer { SubagentFeedRegistry.shared.removeNow(toolCallId: okToolCallID) }
+
+        #expect(okFeed.kindId == WorkflowCallFeed.kindId)
+        #expect(okFeed.title == "Code")
+        #expect(okFeed.parentSessionId == parentSessionId)
+        var sawInner = false
+        for _ in 0 ..< 500 where !sawInner {
+            let events = okFeed.currentEvents()
+            sawInner = events.contains { $0.detail == "Starting the sandbox" }
+                && events.contains { $0.title == "working" }
+                && events.contains { $0.title == "generating" && $0.detail == "42 tokens" }
+            if !sawInner { try await Task.sleep(for: .milliseconds(5)) }
+        }
+        #expect(sawInner, "events: \(okFeed.currentEvents().map { "\($0.kind):\($0.title):\($0.detail ?? "")" })")
+
+        let runningTask = try #require(taskStore.task(id: okRunID))
+        #expect(runningTask.state == .running)
+        #expect(runningTask.title == "Code")
+        #expect(runningTask.sessionId == UUID(uuidString: parentSessionId))
+        #expect(WorkflowRunService.shared.runningStepTimeout(sessionID: otherSessionId) == nil)
+        #expect(RunProgressLoadingPhase.current(agentId: Agent.defaultId, sessionId: otherSessionId) == .none)
+        #expect(
+            RunProgressLoadingPhase.current(agentId: Agent.defaultId, sessionId: parentSessionId)
+                == .workflowRun(stepTimeout: WorkflowNode.defaultCompositeTimeout))
+        // With a 300s step timeout, a quiet same-session run stays active at 120s and stalls at 420s.
+        let fiveMinuteStep = RunProgressLoadingPhase.workflowRun(stepTimeout: 300)
+        #expect(
+            RunProgressEvaluator.state(
+                idle: 120, previous: .active, isSustainedStreamBurst: false, clearsLatch: false,
+                loadingPhase: fiveMinuteStep) == .active)
+        #expect(
+            RunProgressEvaluator.state(
+                idle: 420, previous: .active, isSustainedStreamBurst: false, clearsLatch: false,
+                loadingPhase: fiveMinuteStep) == .stalled)
+
+        await okLatch.open()
+        let okResult = try await okCall.value
+        #expect(ToolEnvelope.isSuccess(okResult), "\(okResult)")
+        #expect(okFeed.currentStatus() == .finished(success: true, summary: "Finished 1 step"))
+        #expect(okFeed.currentEvents().contains { $0.title == "sandbox_exec" && $0.success == true })
+        #expect(taskStore.task(id: okRunID)?.state == .succeeded)
+        #expect(WorkflowRunService.shared.runningStepTimeout(sessionID: parentSessionId) == nil)
+
+        // 2) Failure path: settles feed and task as failed.
+        let failLatch = Gate()
+        let failToolCallID = "call-code-fail-\(UUID().uuidString)"
+        let (failCall, failFeed, failRunID) = try await runCode(toolCallID: failToolCallID, sessionID: parentSessionId) { _, _ in
+            await failLatch.wait()
+            throw WorkflowNodeError.toolFailed(
+                tool: "agent", kind: "execution_error", message: "sandbox crashed", retryable: false)
+        }
+        defer { SubagentFeedRegistry.shared.removeNow(toolCallId: failToolCallID) }
+        await failLatch.open()
+        let failResult = try await failCall.value
+        #expect(ToolEnvelope.isError(failResult), "\(failResult)")
+        guard case .finished(false, let failSummary) = failFeed.currentStatus() else {
+            Issue.record("expected failed status, got \(failFeed.currentStatus())")
+            return
+        }
+        #expect(failSummary.contains("sandbox crashed"))
+        #expect(taskStore.task(id: failRunID)?.state == .failed)
+        #expect(WorkflowRunService.shared.runningStepTimeout(sessionID: parentSessionId) == nil)
+
+        // 3) Cancel path: cancelling the caller cancels the run, feed, and task.
+        let cancelLatch = Gate()
+        let cancelToolCallID = "call-code-cancel-\(UUID().uuidString)"
+        let (cancelCall, cancelFeed, cancelRunID) = try await runCode(
+            toolCallID: cancelToolCallID, sessionID: parentSessionId
+        ) { _, _ in
+            await cancelLatch.wait()
+            return WorkflowNodeOutcome(
+                output: .object(["text": .string("Late."), "agent": .string("Code"), "needs_input": .bool(false)]))
+        }
+        defer { SubagentFeedRegistry.shared.removeNow(toolCallId: cancelToolCallID) }
+        cancelCall.cancel()
+        let cancelResult = try await cancelCall.value
+        await cancelLatch.open()
+        await WorkflowRunService.shared.drainForTesting()
+        #expect(ToolEnvelope.isError(cancelResult), "\(cancelResult)")
+        guard case .finished(false, _) = cancelFeed.currentStatus() else {
+            Issue.record("expected cancelled terminal status, got \(cancelFeed.currentStatus())")
+            return
+        }
+        #expect(taskStore.task(id: cancelRunID)?.state == .cancelled)
+        #expect(WorkflowRunService.shared.runningStepTimeout(sessionID: parentSessionId) == nil)
+    }
+
+    @Test func codeHelperApprovalWaitKeepsChatCardLiveInsteadOfParking() async throws {
+        let firstApprovalGate = Gate()
+        let secondApprovalGate = Gate()
+        let finishGate = Gate()
+        let parentSessionId = UUID().uuidString
+        let toolCallID = "call-code-approval-\(UUID().uuidString)"
+        let previousTaskStore = WorkflowTaskRecorder.store
+        let taskStore = TaskStore(database: nil)
+        WorkflowTaskRecorder.store = taskStore
+        defer {
+            WorkflowTaskRecorder.store = previousTaskStore
+            SubagentFeedRegistry.shared.removeNow(toolCallId: toolCallID)
+        }
+
+        let factory: @Sendable () -> WorkflowNodeExecuting = {
+            ClosureExecutor { context, awaiting in
+                context.onProgress?(WorkflowNodeProgress(fraction: nil, detail: "Starting the sandbox"))
+                await awaiting(true)
+                await firstApprovalGate.wait()
+                await awaiting(false)
+                await awaiting(true)
+                await secondApprovalGate.wait()
+                await awaiting(false)
+                await finishGate.wait()
+                return WorkflowNodeOutcome(
+                    output: .object(["text": .string("Done."), "agent": .string("Code"), "needs_input": .bool(false)]))
+            }
+        }
+        let call = Task {
+            try await WorkflowExecutorOverride.with(factory) {
+                try await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {
+                    try await ChatExecutionContext.$currentModelName.withValue("foundation") {
+                        try await ChatExecutionContext.$currentSessionId.withValue(parentSessionId) {
+                            try await ChatExecutionContext.$currentToolCallId.withValue(toolCallID) {
+                                try await RunWorkflowTool().execute(
+                                    argumentsJSON: #"{"workflow":"Code","input":{"task":"Run a shell command"}}"#)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        var waiting = false
+        for _ in 0 ..< 500 where !waiting {
+            waiting = WorkflowRunService.shared.isAwaitingPerson(sessionID: parentSessionId)
+            if !waiting { try await Task.sleep(for: .milliseconds(5)) }
+        }
+        let live = try #require(SubagentFeedRegistry.shared.feed(for: toolCallID))
+        #expect(waiting)
+        #expect(RunProgressLoadingPhase.current(agentId: Agent.defaultId, sessionId: parentSessionId) == .workflowAwaitingPerson)
+        #expect(live.currentStatus() == .running, "approval must not close the Code helper card")
+        var sawApprovalLabel = false
+        for _ in 0 ..< 500 where !sawApprovalLabel {
+            sawApprovalLabel = live.currentEvents().contains {
+                $0.title == "Waiting for approval" || $0.detail == "Waiting for approval"
+            }
+            if !sawApprovalLabel { try await Task.sleep(for: .milliseconds(5)) }
+        }
+        #expect(sawApprovalLabel, "events: \(live.currentEvents().map { "\($0.kind):\($0.title):\($0.detail ?? "")" })")
+        #expect(!live.currentEvents().contains { $0.title.contains("fill in a form") })
+
+        // Resume after first approval and pause again for a second approval:
+        // stale "Starting the sandbox" progress must not be re-emitted.
+        await firstApprovalGate.open()
+        var sawSecondWait = false
+        for _ in 0 ..< 500 where !sawSecondWait {
+            let approvalPhases = live.currentEvents().filter { $0.title == "Waiting for approval" }.count
+            sawSecondWait = approvalPhases >= 2 && WorkflowRunService.shared.isAwaitingPerson(sessionID: parentSessionId)
+            if !sawSecondWait { try await Task.sleep(for: .milliseconds(5)) }
+        }
+        #expect(sawSecondWait)
+        let sandboxStarts = live.currentEvents().filter { $0.detail == "Starting the sandbox" }
+        #expect(sandboxStarts.count <= 1, "stale sandbox progress re-emitted on resume: \(live.currentEvents())")
+
+        await secondApprovalGate.open()
+        await finishGate.open()
+        let result = try await call.value
+        #expect(ToolEnvelope.isSuccess(result), "\(result)")
+        #expect(!result.contains("awaiting_user"), "wrapper must wait inline instead of parking: \(result)")
+        #expect(live.currentStatus() == .finished(success: true, summary: "Finished 1 step"))
+        let runID = try #require(WorkflowToolCall.runID(inResult: result))
+        #expect(taskStore.task(id: runID)?.state == .succeeded)
+        let finalSandboxStarts = live.currentEvents().filter { $0.detail == "Starting the sandbox" }
+        #expect(finalSandboxStarts.count <= 1, "stale sandbox progress re-emitted after second resume: \(live.currentEvents())")
+    }
+
+    actor Gate {
+        private var isOpen = false
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+
+        func open() {
+            guard !isOpen else { return }
+            isOpen = true
+            let pending = waiters
+            waiters.removeAll()
+            for waiter in pending { waiter.resume() }
+        }
+
+        func wait() async {
+            if isOpen { return }
+            await withCheckedContinuation { waiters.append($0) }
+        }
+    }
+
     actor SeenContext {
         var ids: [UUID?] = []
         func record(_ id: UUID?) { ids.append(id) }
