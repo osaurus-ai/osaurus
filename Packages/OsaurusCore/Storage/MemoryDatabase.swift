@@ -2916,6 +2916,28 @@ public final class MemoryDatabase: @unchecked Sendable {
         return (maxSoFar, deadLettered)
     }
 
+    /// Put every dead-lettered signal back in the queue with a fresh set of
+    /// attempts, and return how many sessions that covers.
+    ///
+    /// Nothing else brings them back: the pending queries skip them and
+    /// backfill skips any conversation that already has signals (#3976).
+    @discardableResult
+    public func requeueDeadLettered() throws -> Int {
+        var sessions = 0
+        try prepareAndExecute(
+            "SELECT COUNT(DISTINCT conversation_id) FROM pending_signals WHERE status = 'dead_letter'",
+            bind: { _ in },
+            process: { stmt in
+                if sqlite3_step(stmt) == SQLITE_ROW { sessions = Int(sqlite3_column_int(stmt, 0)) }
+            }
+        )
+        guard sessions > 0 else { return 0 }
+        _ = try executeUpdate(
+            "UPDATE pending_signals SET status = 'pending', attempts = 0 WHERE status = 'dead_letter'"
+        ) { _ in }
+        return sessions
+    }
+
     /// Delete every pending signal for a conversation regardless of status.
     /// Used by `/memory/ingest` to make re-ingesting a `conversation_id`
     /// idempotent (issue #1632 I1) — a fresh ingest fully replaces the

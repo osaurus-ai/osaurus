@@ -122,6 +122,31 @@ struct MemoryIngestRobustnessTests {
         #expect(stillPendingConvos == false)
     }
 
+    @Test func requeueDeadLettered_restoresOnlyDeadRows_withFreshAttempts() throws {
+        let db = try makeTempDB()
+        for (conversation, text) in [("dead-1", "x"), ("dead-1", "y"), ("dead-2", "x"), ("done", "x"), ("waiting", "x")] {
+            try db.insertPendingSignal(PendingSignal(agentId: "a", conversationId: conversation, userMessage: text))
+        }
+        for conversation in ["dead-1", "dead-2"] {
+            let ids = try db.loadPendingSignals(conversationId: conversation).map(\.id)
+            _ = try db.recordDistillFailure(ids: ids, maxAttempts: 1)
+        }
+        try db.markSignalsProcessed(conversationId: "done")
+        let waiting = try db.loadPendingSignals(conversationId: "waiting").map(\.id)
+        _ = try db.recordDistillFailure(ids: waiting, maxAttempts: 3)
+
+        #expect(try db.requeueDeadLettered() == 2)
+        #expect(Set(try db.pendingConversations().map(\.conversationId)) == ["dead-1", "dead-2", "waiting"])
+        #expect(try db.loadPendingSignals(conversationId: "dead-1").count == 2)
+        #expect(try db.pendingSignalsSummary().deadLetteredSignals == 0)
+
+        // A full set of attempts again, while the waiting session keeps its count.
+        let retried = try db.loadPendingSignals(conversationId: "dead-2").map(\.id)
+        #expect(try db.recordDistillFailure(ids: retried, maxAttempts: 3).attempts == 1)
+        #expect(try db.recordDistillFailure(ids: waiting, maxAttempts: 3).attempts == 2)
+        #expect(try db.requeueDeadLettered() == 0)
+    }
+
     @Test func recordDistillFailure_emptyIds_isNoOp() throws {
         let db = try makeTempDB()
         let result = try db.recordDistillFailure(ids: [], maxAttempts: 3)
