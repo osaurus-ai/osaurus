@@ -71,10 +71,20 @@ public actor MemoryService {
     private init() {}
 
     /// Test seam for the distill model call, receiving (prompt, system
-    /// prompt). Nil in production, where `CoreModelService` answers.
-    private var distillGenerateOverride: (@Sendable (String, String) async throws -> String)?
+    /// prompt, timeout). Nil in production, where `CoreModelService` answers.
+    private var distillGenerateOverride: (@Sendable (String, String, TimeInterval) async throws -> String)?
 
     func setDistillGenerateOverrideForTests(_ override: (@Sendable (String, String) async throws -> String)?) {
+        guard let override else {
+            distillGenerateOverride = nil
+            return
+        }
+        distillGenerateOverride = { prompt, system, _ in try await override(prompt, system) }
+    }
+
+    func setTimedDistillGenerateOverrideForTests(
+        _ override: @escaping @Sendable (String, String, TimeInterval) async throws -> String
+    ) {
         distillGenerateOverride = override
     }
 
@@ -1040,12 +1050,14 @@ public actor MemoryService {
 
         do {
             let response: String
+            let timeout = TimeInterval(config.distillTimeoutSeconds)
             if let distillGenerateOverride {
-                response = try await distillGenerateOverride(prompt, systemPrompt)
+                response = try await distillGenerateOverride(prompt, systemPrompt, timeout)
             } else {
                 response = try await CoreModelService.shared.generate(
                     prompt: prompt,
                     systemPrompt: systemPrompt,
+                    timeout: timeout,
                     // Distillation is housekeeping — it runs on ingest and at launch,
                     // unprompted. It must never evict the model the user is chatting
                     // with (or cancel the one they're waiting on) to summarise history.

@@ -67,6 +67,11 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
     /// distillation.
     public var summaryDebounceSeconds: Int
 
+    /// Longest one distillation model call may take, in seconds. A failed call
+    /// is tried again within the same attempt, and a session whose attempts all
+    /// time out is dead-lettered, so a slow Mac needs room to finish (#3976).
+    public var distillTimeoutSeconds: Int
+
     /// How often the consolidator runs, in hours (decay, dedup, evict, promote).
     public var consolidationIntervalHours: Int
 
@@ -81,6 +86,9 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
 
     /// Optional second memory store on this Mac (a local MCP server).
     public var externalProvider: ExternalMemoryProviderConfiguration
+
+    public static let distillTimeoutRange = 30 ... 600
+    public static let defaultDistillTimeoutSeconds = 60
 
     // MARK: - Internal Constants (not user-configurable)
 
@@ -128,6 +136,7 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
         relevanceGateMode: MemoryRelevanceGateMode = .heuristic,
         memoryBudgetTokens: Int = 800,
         summaryDebounceSeconds: Int = 60,
+        distillTimeoutSeconds: Int = MemoryConfiguration.defaultDistillTimeoutSeconds,
         consolidationIntervalHours: Int = 24,
         salienceFloor: Double = 0.2,
         episodeRetentionDays: Int = 365,
@@ -138,6 +147,7 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
         self.relevanceGateMode = relevanceGateMode
         self.memoryBudgetTokens = memoryBudgetTokens
         self.summaryDebounceSeconds = summaryDebounceSeconds
+        self.distillTimeoutSeconds = distillTimeoutSeconds
         self.consolidationIntervalHours = consolidationIntervalHours
         self.salienceFloor = salienceFloor
         self.episodeRetentionDays = episodeRetentionDays
@@ -149,6 +159,8 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
         var c = self
         c.memoryBudgetTokens = max(100, min(c.memoryBudgetTokens, 4000))
         c.summaryDebounceSeconds = max(10, min(c.summaryDebounceSeconds, 3600))
+        c.distillTimeoutSeconds = max(
+            Self.distillTimeoutRange.lowerBound, min(c.distillTimeoutSeconds, Self.distillTimeoutRange.upperBound))
         c.consolidationIntervalHours = max(1, min(c.consolidationIntervalHours, 168))
         c.salienceFloor = max(0.0, min(c.salienceFloor, 1.0))
         c.episodeRetentionDays = max(0, min(c.episodeRetentionDays, 3650))
@@ -169,6 +181,8 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
             try c.decodeIfPresent(Int.self, forKey: .memoryBudgetTokens) ?? defaults.memoryBudgetTokens
         summaryDebounceSeconds =
             try c.decodeIfPresent(Int.self, forKey: .summaryDebounceSeconds) ?? defaults.summaryDebounceSeconds
+        distillTimeoutSeconds =
+            try c.decodeIfPresent(Int.self, forKey: .distillTimeoutSeconds) ?? defaults.distillTimeoutSeconds
         consolidationIntervalHours =
             try c.decodeIfPresent(Int.self, forKey: .consolidationIntervalHours)
             ?? defaults.consolidationIntervalHours

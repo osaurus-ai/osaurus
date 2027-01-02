@@ -1327,6 +1327,7 @@ Reverse maps from VecturaKit UUIDs to episode/transcript composite keys are buil
 | `relevanceGateMode` | `heuristic` | `off`, `heuristic`, `llm` |
 | `memoryBudgetTokens` | 800 | 100 -- 4,000 |
 | `summaryDebounceSeconds` | 60 | 10 -- 3,600 |
+| `distillTimeoutSeconds` | 60 | 30 -- 600 |
 | `consolidationIntervalHours` | 24 | 1 -- 168 |
 | `salienceFloor` | 0.2 | 0.0 -- 1.0 |
 | `episodeRetentionDays` | 365 | 0 -- 3,650 |
