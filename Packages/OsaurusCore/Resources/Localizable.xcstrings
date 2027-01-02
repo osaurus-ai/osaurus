@@ -53400,6 +53400,12 @@
             "value" : "Ein Gerät braucht ein Update"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "デバイスのアップデートが必要です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -129518,6 +129524,12 @@
             "value" : "Gerät hinzugefügt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "デバイスが追加されました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -145180,6 +145192,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wiederherstellungsphrase eingeben"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リカバリーフレーズを入力してください"
           }
         },
         "ko" : {
@@ -195484,6 +195502,12 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
+            "value" : "Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
             "value" : "Mac"
           }
         },
@@ -271228,6 +271252,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Diesen Mac von überall erreichen?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "どこからでもこのMacにアクセスできるようにしますか？"
           }
         },
         "ko" : {
@@ -356395,6 +356425,12 @@
             "value" : "Dieser Mac wurde aus deinen Geräten entfernt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacはデバイスから削除されました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -367819,6 +367855,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Überall aktivieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Anywhereをオンにする"
           }
         },
         "ko" : {
@@ -398936,6 +398978,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "dein anderer Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたのもう1台のMac"
           }
         },
         "ko" : {
