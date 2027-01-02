@@ -481,7 +481,6 @@ final class ReadKnowledgeTool: OsaurusTool, @unchecked Sendable {
 
         // Locate the document among granted collections via the index.
         var matches: [(collection: KnowledgeCollection, document: KnowledgeDocument)] = []
-        var effectivePath = relPath
         for collection in collections {
             if let document = try? KnowledgeDatabase.shared.getDocument(
                 collectionId: collection.id.uuidString,
@@ -510,7 +509,6 @@ final class ReadKnowledgeTool: OsaurusTool, @unchecked Sendable {
                 )
             {
                 matches.append((collection, document))
-                effectivePath = rest
             }
         }
         guard let match = matches.first else {
@@ -535,6 +533,10 @@ final class ReadKnowledgeTool: OsaurusTool, @unchecked Sendable {
                 tool: name
             )
         }
+
+        // The indexed spelling, which can differ from the requested one for
+        // accented names.
+        let effectivePath = match.document.relPath
 
         // Read the source of truth from disk, re-checking that the
         // resolved location is inside the collection folder. Markdown is
