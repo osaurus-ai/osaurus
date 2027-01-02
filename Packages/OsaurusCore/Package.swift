@@ -463,9 +463,11 @@ let package = Package(
         // vmlx-swift#961 adds native D3.1-nano (prefix_bidir StateOnce), NVIDIA Nemotron 3.5
         // Decision 8B (bidirectional + independent multi-question packing), and Cloudflare
         // Clef / Clef 2 (JointSchemaHead + Qwen4TikTokenTokenizer + SSD PLE) support (#3896).
+        // vmlx-swift#972 adds decoding-time tool_choice grammar enforcement (#3316) and
+        // busy-engine native MTP autoregressive fallback (#3326).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "d5a366930505e7b2c0a28af6bf263ae8de332705"
+            revision: "bb69e6b11269275df970a769c2873226b625db71"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

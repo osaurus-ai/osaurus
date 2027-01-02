@@ -3484,4 +3484,30 @@ struct MLXBatchAdapterTests {
             ModelRuntime.resolveRepetitionContextSize(repetitionPenalty: 1.05, override: 0) == 64
         )
     }
+
+    @Test func requiresSoloLease_includesNativeMTPUnderContinuousBatching() {
+        #expect(MLXBatchAdapter.requiresSoloLease(maxBatchSize: 4, draftStrategy: .nativeMTP(depth: 1)))
+        #expect(MLXBatchAdapter.requiresSoloLease(maxBatchSize: 4, draftStrategy: .nativeMTP(depth: 2)))
+        #expect(MLXBatchAdapter.requiresSoloLease(maxBatchSize: 4, draftStrategy: .nativeMTP(depth: 3)))
+        #expect(!MLXBatchAdapter.requiresSoloLease(maxBatchSize: 4, draftStrategy: nil))
+        #expect(MLXBatchAdapter.requiresSoloLease(maxBatchSize: 1, draftStrategy: nil))
+    }
+
+    @Test func makeToolChoiceConstraint_mapsOnlyRequiredAndNamedFunctions() {
+        #expect(MLXBatchAdapter.makeToolChoiceConstraint(toolChoice: nil, jsonSchema: nil) == nil)
+        #expect(MLXBatchAdapter.makeToolChoiceConstraint(toolChoice: .auto, jsonSchema: nil) == nil)
+        #expect(MLXBatchAdapter.makeToolChoiceConstraint(toolChoice: ToolChoiceOption.none, jsonSchema: nil) == nil)
+        #expect(MLXBatchAdapter.makeToolChoiceConstraint(toolChoice: .required, jsonSchema: nil) == .required)
+        let named = ToolChoiceOption.function(.init(type: "function", function: .init(name: "search_notes")))
+        #expect(
+            MLXBatchAdapter.makeToolChoiceConstraint(toolChoice: named, jsonSchema: nil)
+                == .function("search_notes"))
+        // JSON schema takes precedence; never combine with a tool-choice constraint.
+        #expect(
+            MLXBatchAdapter.makeToolChoiceConstraint(toolChoice: .required, jsonSchema: #"{"type":"object"}"#)
+                == nil)
+        #expect(
+            MLXBatchAdapter.makeToolChoiceConstraint(toolChoice: named, jsonSchema: #"{"type":"object"}"#)
+                == nil)
+    }
 }
