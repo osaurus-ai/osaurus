@@ -77,6 +77,9 @@ where nothing outside `docs/` changed since the last nightly.
   new files and removes old ones, so a cancelled build never leaves a feed
   pointing at a missing DMG. There is no GitHub release; the movable
   `nightly` tag marks the commit of the last published build.
+- **Notes.** The changes since the last stable tag. What people need to know
+  before they install goes into `docs/NIGHTLY_NOTICE.md`, which comes first
+  in the notes of every nightly for as long as the file is there.
 - **Who gets it.** Settings → General → Updates → **Update Channel** →
   **Nightly**. Only that channel reads the nightly feed. Stable and Beta read
   `appcast-next.xml`, which never holds a nightly item (`release_lane.py`

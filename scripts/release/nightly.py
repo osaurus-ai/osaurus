@@ -37,6 +37,7 @@ LATEST_DMG_NAME = "Osaurus-nightly.dmg"
 # (`SyncEarlierVersion.swift`).
 KEEP_DMGS = 5
 KEEP_DAYS = 21
+NOTICE = Path("docs/NIGHTLY_NOTICE.md")
 MAX_NOTE_LINES = 100
 _ITEM = re.compile(r"[ \t]*<item>.*?</item>", re.DOTALL)
 _NIGHTLY_DMG = re.compile(r"^Osaurus-\d+\.\d+\.\d+-nightly\.(\d+)\.dmg$")
@@ -96,8 +97,10 @@ def env_lines(resolved):
     ]
 
 
-def release_notes(stable_tag, subjects, sha):
-    lines = [f"Nightly build of `main` at {sha[:12]}. Changes since {stable_tag}:", ""]
+def release_notes(stable_tag, subjects, sha, notice=""):
+    """`notice` is what people need to know before they install, ahead of the list of changes."""
+    lines = [notice.strip(), ""] if notice.strip() else []
+    lines += [f"Nightly build of `main` at {sha[:12]}. Changes since {stable_tag}:", ""]
     shown = subjects[:MAX_NOTE_LINES]
     lines += [f"- {subject}" for subject in shown]
     if len(subjects) > len(shown):
@@ -235,6 +238,7 @@ def main(argv=None):
     export.add_argument("--ref", default="HEAD")
     notes = commands.add_parser("notes", help="write release notes: first-parent changes since the last stable tag")
     notes.add_argument("--ref", default="HEAD")
+    notes.add_argument("--notice", type=Path, default=NOTICE, help="text to put first, if the file exists")
     notes.add_argument("--output", required=True, type=Path)
     feed = commands.add_parser("feed", help="write the one-item nightly feed from generate_appcast output")
     feed.add_argument("--generated", required=True, type=Path)
@@ -267,7 +271,8 @@ def main(argv=None):
             subjects = [line for line in git("log", "--first-parent", "--pretty=%s",
                                              f"{tag}..{arguments.ref}").splitlines() if line.strip()]
             sha = git("rev-parse", arguments.ref).strip()
-            arguments.output.write_text(release_notes(tag, subjects, sha), encoding="utf-8")
+            notice = arguments.notice.read_text(encoding="utf-8") if arguments.notice.exists() else ""
+            arguments.output.write_text(release_notes(tag, subjects, sha, notice), encoding="utf-8")
         elif arguments.command == "feed":
             live = arguments.live.read_text(encoding="utf-8") if arguments.live and arguments.live.exists() else None
             text = nightly_feed(arguments.generated.read_text(encoding="utf-8"), arguments.version,

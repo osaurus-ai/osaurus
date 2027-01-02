@@ -98,6 +98,10 @@ class NightlyVersionTests(unittest.TestCase):
             self.assertEqual(nightly.main(["notes", "--output", str(notes)]), 0)
         self.assertIn("- Merge feature (#1)", notes.read_text())
         self.assertNotIn("work 0", notes.read_text())
+        (Path(directory.name) / "docs").mkdir()
+        (Path(directory.name) / nightly.NOTICE).write_text("Know this first.\n")
+        self.assertEqual(nightly.main(["notes", "--output", str(notes)]), 0)
+        self.assertTrue(notes.read_text().startswith("Know this first.\n\nNightly build"))
 
     def test_export_writes_versions_to_github_env(self):
         resolved = {"stable_tag": "1.0.17", "display": DISPLAY, "build": BUILD}
@@ -118,6 +122,12 @@ class NightlyNotesTests(unittest.TestCase):
         notes = nightly.release_notes("1.0.17", ["Fix a (#2)", "Add b (#1)"], "a" * 40)
         self.assertTrue(notes.startswith(f"Nightly build of `main` at {'a' * 12}. Changes since 1.0.17:"))
         self.assertIn("- Fix a (#2)\n- Add b (#1)\n", notes)
+
+    def test_a_notice_comes_before_the_changes(self):
+        notes = nightly.release_notes("1.0.17", ["Fix a (#2)"], "a" * 40, "**Read this**\n\n- First.\n")
+        self.assertTrue(notes.startswith("**Read this**\n\n- First.\n\nNightly build of `main`"))
+        self.assertIn("- Fix a (#2)\n", notes)
+        self.assertTrue(nightly.release_notes("1.0.17", [], "a" * 40, " \n").startswith("Nightly build"))
 
     def test_notes_cap_long_lists_and_say_when_nothing_changed(self):
         many = [f"Change {index}" for index in range(nightly.MAX_NOTE_LINES + 7)]
