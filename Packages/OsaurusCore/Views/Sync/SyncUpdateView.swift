@@ -12,7 +12,7 @@ import SwiftUI
 
 @MainActor
 enum SyncUpdateWindow {
-    private static let size = NSSize(width: 460, height: 440)
+    private static let size = NSSize(width: 440, height: 400)
     private static var window: NSWindow?
 
     static func show() {
@@ -28,6 +28,20 @@ enum SyncUpdateWindow {
     }
 
     static func close() { window?.close() }
+
+    /// As tall as what it shows, with its top edge where it was. What doesn't fit on the screen scrolls.
+    static func fit(height: CGFloat) {
+        guard let window, height > 0 else { return }
+        let titleBar = window.frame.height - window.contentLayoutRect.height
+        var frame = window.frame
+        let most = window.screen?.visibleFrame.height ?? height + titleBar
+        let new = min((height + titleBar).rounded(.up), most)
+        guard abs(new - frame.height) > 1 else { return }
+        frame.origin.y += frame.height - new
+        frame.size.height = new
+        let animates = window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        window.setFrame(frame, display: true, animate: animates)
+    }
 
     private static func make() -> NSWindow {
         let new = NSWindow(
@@ -67,36 +81,86 @@ struct SyncUpdateView: View {
     @State private var error: String?
 
     var body: some View {
+        let paragraphs = Self.paragraphs(update.state)
         ScrollView {
-            VStack(alignment: .leading, spacing: theme.space.s16) {
-                Text(verbatim: Self.title(update.state))
-                    .textStyle(.title, weight: 600)
-                    .foregroundColor(theme.text.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(Self.paragraphs(update.state), id: \.self) { text in
-                    Text(verbatim: text)
-                        .textStyle(.body)
-                        .foregroundColor(theme.text.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: theme.space.s20) {
+                mark
+                VStack(spacing: theme.space.s8) {
+                    Text(verbatim: Self.title(update.state))
+                        .font(SettingsFont.detailTitle)
+                        .foregroundColor(theme.text.primary)
+                        .accessibilityAddTraits(.isHeader)
+                    if let lead = paragraphs.first {
+                        Text(verbatim: lead)
+                            .textStyle(.body)
+                            .foregroundColor(theme.text.secondary)
+                    }
                 }
                 if case let .running(step, fraction) = update.state {
-                    SettingsProgressChecklist(items: Self.checklist(step), entrance: false)
-                    SettingsProgressBar(value: fraction)
+                    VStack(alignment: .leading, spacing: theme.space.s16) {
+                        SettingsProgressChecklist(items: Self.checklist(step), entrance: false)
+                        SettingsProgressBar(value: fraction)
+                    }
+                    .padding(theme.space.s16)
+                    .settingsChrome(.surface)
+                }
+                if paragraphs.count > 1 {
+                    VStack(spacing: theme.space.s8) {
+                        ForEach(paragraphs.dropFirst(), id: \.self) { text in
+                            Text(verbatim: text)
+                                .textStyle(.bodySmall)
+                                .foregroundColor(theme.text.secondary)
+                        }
+                    }
                 }
                 if let error {
                     Text(verbatim: error)
                         .textStyle(.body)
                         .foregroundColor(theme.status.error.foreground)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 actions
             }
-            .padding(theme.space.s24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, theme.space.s32)
+            .padding(.top, theme.space.s8)
+            .padding(.bottom, theme.space.s32)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { SyncUpdateWindow.fit(height: $0) }
         }
+        .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.surface.canvas)
+        .background(theme.surface.canvas.ignoresSafeArea())
+    }
+
+    /// How it stands, at a glance.
+    @ViewBuilder
+    private var mark: some View {
+        switch update.state {
+        case .done:
+            SettingsCompletionMark(size: Self.markSize)
+        case .none, .running:
+            symbol("arrow.triangle.2.circlepath", theme.status.info)
+        case .noRoom:
+            symbol("internaldrive", theme.status.warning)
+        case .failed(let failure):
+            if failure.wentBack {
+                symbol("clock.arrow.circlepath", theme.status.info)
+            } else {
+                symbol("exclamationmark", theme.status.warning)
+            }
+        }
+    }
+
+    private static let markSize: CGFloat = 56
+
+    private func symbol(_ name: String, _ color: ThemeStatusSet<Color>) -> some View {
+        Image(systemName: name)
+            .glyphSize(points: Self.markSize * 0.4, weight: .semibold)
+            .foregroundColor(color.foreground)
+            .frame(width: Self.markSize, height: Self.markSize)
+            .background(Circle().fill(color.background))
+            .accessibilityHidden(true)
     }
 
     // MARK: - Text
@@ -119,12 +183,18 @@ struct SyncUpdateView: View {
                 L("We make a copy of your chats first. If anything goes wrong, we put them back as they were."),
                 L("You don't need to pair your devices again."),
             ]
-        case .done(let keptUntil):
+        case .done(_, startOver: true):
+            return [
+                L("Your sync account is from an earlier beta and doesn't sync with this version of Osaurus. Your chats stay on this Mac."),
+                L("To sync again, open Settings > Devices and choose Start Over…"),
+            ]
+        case .done(let keptUntil, _):
             guard let keptUntil else { return [L("You don't need to pair your devices again.")] }
             return [
                 String(
                     format: L("A copy from before is kept on this Mac until %@."),
-                    keptUntil.formatted(date: .long, time: .omitted)),
+                    // Kept on one line.
+                    keptUntil.formatted(date: .long, time: .omitted).replacingOccurrences(of: " ", with: "\u{00A0}")),
                 L("If something looks wrong, open Settings > Devices and choose Go Back…"),
             ]
         case let .noRoom(needed, free, _):
@@ -179,26 +249,39 @@ struct SyncUpdateView: View {
         case .done:
             SettingsButton(.primary, "Done") { SyncUpdateWindow.close() }
         case .noRoom:
-            VStack(alignment: .leading, spacing: theme.space.s8) {
-                SettingsButton(.primary, "Try Again", isLoading: isRetrying) { retry() }
-                SettingsButton(.secondary, "Update Without a Copy…") { updateWithoutCopy() }
-                earlierVersionButton
+            VStack(spacing: theme.space.s8) {
+                sideBySide {
+                    SettingsButton(.secondary, "Update Without a Copy…") { updateWithoutCopy() }
+                    SettingsButton(.primary, "Try Again", isLoading: isRetrying) { retry() }
+                }
+                earlierVersionButton(.tertiary)
             }
             .disabled(isRetrying || isGoingBack)
         case .failed(let failure):
-            VStack(alignment: .leading, spacing: theme.space.s8) {
-                SettingsButton(
-                    .primary, failure.wentBack ? "Update Again" : "Try Again", isLoading: isRetrying
-                ) { retry() }
-                if failure.restored { earlierVersionButton }
+            VStack(spacing: theme.space.s8) {
+                sideBySide {
+                    if failure.restored { earlierVersionButton(.secondary) }
+                    SettingsButton(
+                        .primary, failure.wentBack ? "Update Again" : "Try Again", isLoading: isRetrying
+                    ) { retry() }
+                }
                 if !failure.wentBack { SettingsButton(.tertiary, "Send Report…") { sendReport(failure) } }
             }
             .disabled(isRetrying || isGoingBack)
         }
     }
 
-    private var earlierVersionButton: some View {
-        SettingsButton(.secondary, "Use the Earlier Version…", isLoading: isGoingBack) {
+    /// In a row, or under each other where a language needs more room.
+    private func sideBySide(@ViewBuilder _ buttons: () -> some View) -> some View {
+        let buttons = buttons()
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: theme.space.s8) { buttons }
+            VStack(spacing: theme.space.s8) { buttons }
+        }
+    }
+
+    private func earlierVersionButton(_ role: SettingsButtonRole) -> some View {
+        SettingsButton(role, "Use the Earlier Version…", isLoading: isGoingBack) {
             isGoingBack = true
             error = nil
             Task { @MainActor in

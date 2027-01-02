@@ -891,6 +891,40 @@
         }
       }
     },
+    "To sync again, open Settings > Devices and choose Start Over…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Um wieder zu synchronisieren, öffne Einstellungen > Geräte und wähle „Neu anfangen …“"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다시 동기화하려면 설정 > 기기에서 ‘새로 시작…’을 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы снова синхронизировать, откройте «Настройки» > «Устройства» и выберите «Начать заново…»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如需再次同步，请打开“设置”>“设备”，然后选择“重新开始…”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如需再次同步，請打開「設定」>「裝置」，然後選擇「重新開始⋯」"
+          }
+        }
+      }
+    },
     "Update Again" : {
       "localizations" : {
         "de" : {
@@ -7671,6 +7705,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "每台裝置將取得自己的金鑰，而不再共用一個，並且只有管理員裝置可以新增或移除裝置。你會取得一個需要寫下的新同步復原短語，舊短語將失效。無需重新配對，聊天也不會移動。"
+          }
+        }
+      }
+    },
+    "Your sync account is from an earlier beta and doesn't sync with this version of Osaurus. Your chats stay on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dein Sync-Konto stammt aus einer früheren Beta und synchronisiert nicht mit dieser Version von Osaurus. Deine Chats bleiben auf diesem Mac."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화 계정이 이전 베타에서 만들어져 이 버전의 Osaurus와 동기화되지 않습니다. 채팅은 이 Mac에 그대로 남습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваша учётная запись синхронизации создана в более ранней бета-версии и не синхронизируется с этой версией Osaurus. Чаты останутся на этом Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的同步账户来自早期测试版，无法与此版本的 Osaurus 同步。聊天会保留在这台 Mac 上。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的同步帳號來自較早的測試版，無法與此版本的 Osaurus 同步。聊天會保留在這台 Mac 上。"
           }
         }
       }

@@ -45,7 +45,9 @@ final class SyncStoreUpdate: ObservableObject {
         case none
         /// `fraction` is how much of the step is done, if that is known.
         case running(Step, fraction: Double?)
-        case done(keptUntil: Date?)
+        /// `keptUntil` is for an account that can go back to the copy. `startOver`: the account is from an earlier
+        /// beta, and doesn't sync until the person starts over.
+        case done(keptUntil: Date?, startOver: Bool = false)
         /// There is no room for the copy, so nothing was changed.
         case noRoom(needed: UInt64, free: UInt64, canRead: Bool)
         case failed(Failure)
@@ -54,6 +56,12 @@ final class SyncStoreUpdate: ObservableObject {
     @Published private(set) var state: State = .none
     /// What a report about it says (`SupportReportExtras`).
     private(set) var report: Report?
+
+    /// How an update ended that went through. An account on version 2 can't go back, so its copy isn't mentioned.
+    nonisolated static func done(backupExpiresMs: UInt64?, isVersion2: Bool, needsReset: Bool) -> State {
+        let keptUntil = isVersion2 ? nil : backupExpiresMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+        return .done(keptUntil: keptUntil, startOver: needsReset)
+    }
 
     /// The chats can be read and not written: they wait for the update.
     var isWaiting: Bool {

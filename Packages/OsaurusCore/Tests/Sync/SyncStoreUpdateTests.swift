@@ -56,7 +56,7 @@ struct SyncStoreUpdateTests {
         try await withOldStore {
             let core = try SyncService.shared.open()
             await settle()
-            guard case .done(let keptUntil?) = SyncStoreUpdate.shared.state else {
+            guard case .done(let keptUntil?, startOver: false) = SyncStoreUpdate.shared.state else {
                 Issue.record("\(SyncStoreUpdate.shared.state)")
                 return
             }
@@ -285,6 +285,21 @@ struct SyncStoreUpdateTests {
         #expect(event.fingerprint == ["sync-store-problem", "update-failed", "views", "105"])
         #expect(event.tags?["sync.update_step"] == "views")
         #expect(event.tags?["sync.update_restored"] == "yes")
+    }
+
+    @Test
+    func theWindowOffersGoingBackOnlyWhereItIsPossible() {
+        typealias Update = SyncStoreUpdate
+        func text(_ state: Update.State) -> String { SyncUpdateView.paragraphs(state).joined(separator: " ") }
+        let usual = Update.done(backupExpiresMs: 1_800_000_000_000, isVersion2: false, needsReset: false)
+        #expect(text(usual).contains("Go Back…"))
+        #expect(!text(usual).contains("Start Over…"))
+        let earlierBeta = Update.done(backupExpiresMs: 1_800_000_000_000, isVersion2: true, needsReset: true)
+        #expect(!text(earlierBeta).contains("Go Back…"))
+        #expect(text(earlierBeta).contains("Start Over…"))
+        let version2 = Update.done(backupExpiresMs: 1_800_000_000_000, isVersion2: true, needsReset: false)
+        #expect(version2 == .done(keptUntil: nil))
+        #expect(!text(version2).contains("Go Back…"))
     }
 
     @Test

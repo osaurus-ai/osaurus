@@ -285,7 +285,10 @@ final class SyncService: @unchecked Sendable {
         report.failedViews = backup?.failedViews
         report.previousBuild = SyncBuildHistory.buildBeforeUpdate()
         SyncStoreUpdate.post(
-            .done(keptUntil: backup.map { Date(timeIntervalSince1970: Double($0.expiresMs) / 1000) }), report: report)
+            SyncStoreUpdate.done(
+                backupExpiresMs: backup?.expiresMs, isVersion2: ((try? core.accountVersion()) ?? 1) >= 2,
+                needsReset: (try? core.accountStatus())?.needsReset == true),
+            report: report)
     }
 
     /// An update of the store that didn't go through: the chats are as they were, so they are shown from there, and
