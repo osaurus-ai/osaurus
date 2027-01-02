@@ -24,6 +24,8 @@ struct SyncChatsUnavailableNotice: View {
         case updating
         /// Their update didn't go through: they can only be read.
         case notUpdated
+        /// The person went back to an earlier version, and opened this one again: they can only be read.
+        case wentBack
         /// A database of chats waits for its recovery phrase (the Devices page asks for it).
         case setAside
     }
@@ -33,7 +35,8 @@ struct SyncChatsUnavailableNotice: View {
     ) -> Problem? {
         switch update {
         case .running: return .updating
-        case .failed, .noRoom: return .notUpdated
+        case .failed(let failure): return failure.wentBack ? .wentBack : .notUpdated
+        case .noRoom: return .notUpdated
         case .none, .done: break
         }
         if openError != nil { return needsUpdate ? .needsUpdate : .notOpened }
@@ -59,7 +62,7 @@ struct SyncChatsUnavailableNotice: View {
         case .notOpened: L("Your chats couldn't be opened")
         case .needsUpdate: L("Update Osaurus to open your chats")
         case .updating: L("Updating your chats")
-        case .notUpdated: L("Your chats can only be read for now")
+        case .notUpdated, .wentBack: L("Your chats can only be read for now")
         case .setAside: L("Some chats are waiting for a recovery phrase")
         }
     }
@@ -70,6 +73,7 @@ struct SyncChatsUnavailableNotice: View {
         case .needsUpdate: L("A newer version saved them. Nothing was deleted. Click to update.")
         case .updating: L("They show when it's done. Click to see how far it is.")
         case .notUpdated: L("Their update didn't finish. Click to see what you can do.")
+        case .wentBack: L("You went back to an earlier version. Click to see what you can do.")
         case .setAside: L("Nothing was deleted. Open Devices to unlock them.")
         }
     }
@@ -81,7 +85,7 @@ struct SyncChatsUnavailableNotice: View {
             AppDelegate.shared?.showManagementWindow(initialTab: .privacy)
         case .needsUpdate:
             AppDelegate.shared?.checkForUpdates()
-        case .updating, .notUpdated:
+        case .updating, .notUpdated, .wentBack:
             SyncUpdateWindow.show()
         case .setAside:
             AppDelegate.shared?.showManagementWindow(initialTab: .devices)

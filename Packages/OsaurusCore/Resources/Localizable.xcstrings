@@ -3791,6 +3791,74 @@
         }
       }
     },
+    "You went back to an earlier version. Click to see what you can do." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Du bist zu einer früheren Version zurückgekehrt. Klicke, um zu sehen, was du tun kannst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 버전으로 돌아갔습니다. 클릭하여 할 수 있는 일을 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вы вернулись к предыдущей версии. Нажмите, чтобы узнать, что можно сделать."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你已返回旧版本。点按查看你可以执行的操作。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你已返回舊版本。按一下查看你可以執行的操作。"
+          }
+        }
+      }
+    },
+    "You went back to an earlier version. You can read your chats here, but not write." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Du bist zu einer früheren Version zurückgekehrt. Du kannst deine Chats hier lesen, aber nicht schreiben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 버전으로 돌아갔습니다. 여기서 채팅을 읽을 수는 있지만 쓸 수는 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вы вернулись к предыдущей версии. Чаты можно читать здесь, но писать нельзя."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你已返回旧版本。你可以在此阅读聊天，但无法发送消息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你已返回舊版本。你可以在此閱讀聊天，但無法傳送訊息。"
+          }
+        }
+      }
+    },
     "Your Account Removed This Mac" : {
       "localizations" : {
         "de" : {

@@ -296,4 +296,18 @@ struct SyncStoreUpdateTests {
                 openError: nil, waitingDatabases: 0, update: .running(.updating, fraction: nil)) == .updating)
         #expect(SyncChatsUnavailableNotice.problem(openError: nil, waitingDatabases: 0, update: .done(keptUntil: nil)) == nil)
     }
+
+    @Test
+    func afterGoingBackNothingSaysTheUpdateFailed() {
+        let back = SyncStoreUpdate.State.failed(.init(step: "went_back", cause: 0, restored: true, canRead: true))
+        let failed = SyncStoreUpdate.State.failed(.init(step: "check", cause: 1, restored: true, canRead: true))
+        #expect(SyncChatsUnavailableNotice.problem(openError: "x", waitingDatabases: 0, update: back) == .wentBack)
+        #expect(
+            SyncChatsUnavailableNotice.caption(.wentBack)
+                == L("You went back to an earlier version. Click to see what you can do."))
+        #expect(
+            SyncStoreUpdate.readOnlyNotice(back)
+                == L("You went back to an earlier version. You can read your chats here, but not write."))
+        #expect(SyncStoreUpdate.readOnlyNotice(failed) != SyncStoreUpdate.readOnlyNotice(back))
+    }
 }

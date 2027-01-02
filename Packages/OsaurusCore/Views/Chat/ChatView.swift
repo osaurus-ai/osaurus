@@ -11494,7 +11494,7 @@ struct ChatView: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .glyphSize(.caption, weight: .semibold)
                     .foregroundColor(theme.status.warning.foreground)
-                Text(L("The update of your chats didn't finish. You can read them here, but not write."))
+                Text(SyncStoreUpdate.shared.readOnlyNotice)
                     .textStyle(.caption, weight: 500)
                     .foregroundColor(theme.text.primary)
                     .lineLimit(2)

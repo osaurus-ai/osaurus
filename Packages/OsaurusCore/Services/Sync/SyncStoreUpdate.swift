@@ -63,6 +63,16 @@ final class SyncStoreUpdate: ObservableObject {
         }
     }
 
+    /// What the composer says while `isWaiting`.
+    var readOnlyNotice: String { Self.readOnlyNotice(state) }
+
+    nonisolated static func readOnlyNotice(_ state: State) -> String {
+        if case .failed(let failure) = state, failure.wentBack {
+            return L("You went back to an earlier version. You can read your chats here, but not write.")
+        }
+        return L("The update of your chats didn't finish. You can read them here, but not write.")
+    }
+
     /// Whether `next` opens the window by itself: when an update starts, and when one didn't go through.
     nonisolated static func opensWindow(from old: State, to next: State) -> Bool {
         switch (old, next) {
