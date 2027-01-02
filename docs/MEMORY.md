@@ -206,6 +206,7 @@ The full configuration lives in `~/.osaurus/config/memory.json` and is editable 
 | `relevanceGateMode` | `heuristic` | `off` / `heuristic` | How the read path weighs the memory lanes (`off` injects without the query gate). A saved `llm` from older builds reads as `heuristic`. |
 | `memoryBudgetTokens` | `800` | 100 – 4,000 | Single overall budget for the dynamic section |
 | `summaryDebounceSeconds` | `60` | 10 – 3,600 | Inactivity period before distillation |
+| `distillTimeoutSeconds` | `60` | 30 – 600 | Longest one distillation model call may take (Memory → Settings → **Distillation Timeout**). Raise it when sessions are dead-lettered with `timed_out` |
 | `consolidationIntervalHours` | `24` | 1 – 168 | How often the consolidator runs |
 | `salienceFloor` | `0.2` | 0.0 – 1.0 | Pinned facts below this and idle 30+ days are evicted |
 | `episodeRetentionDays` | `365` | 0 – 3,650 | How long episodes/transcript are kept (0 = forever) |

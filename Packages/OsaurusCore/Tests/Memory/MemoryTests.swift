@@ -55,6 +55,7 @@ struct MemoryConfigurationTests {
         #expect(config.salienceFloor == 0.2)
         #expect(config.episodeRetentionDays == 365)
         #expect(config.consolidationIntervalHours == 24)
+        #expect(config.distillTimeoutSeconds == 60)
     }
 
     @Test func decodesWithMissingKeys() throws {
@@ -117,21 +118,25 @@ struct MemoryConfigurationTests {
         config.summaryDebounceSeconds = -5
         config.salienceFloor = -1.0
         config.consolidationIntervalHours = -1
+        config.distillTimeoutSeconds = 0
         let validated = config.validated()
         #expect(validated.memoryBudgetTokens == 100)
         #expect(validated.summaryDebounceSeconds == 10)
         #expect(validated.salienceFloor == 0.0)
         #expect(validated.consolidationIntervalHours == 1)
+        #expect(validated.distillTimeoutSeconds == 30)
     }
 
     @Test func validationClampsExcessiveValues() {
         var config = MemoryConfiguration()
         config.memoryBudgetTokens = 999_999
         config.consolidationIntervalHours = 999_999
+        config.distillTimeoutSeconds = 999_999
         config.episodeRetentionDays = 999_999
         let validated = config.validated()
         #expect(validated.memoryBudgetTokens == 4000)
         #expect(validated.consolidationIntervalHours == 168)
+        #expect(validated.distillTimeoutSeconds == 600)
         #expect(validated.episodeRetentionDays == 3650)
     }
 }

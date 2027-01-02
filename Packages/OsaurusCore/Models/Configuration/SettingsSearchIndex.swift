@@ -3977,6 +3977,14 @@ public enum SettingsSearchIndex {
             declarativeSection: "memory"
         ),
         .init(
+            id: "memory.settings.distillTimeout",
+            tab: .memory,
+            section: "Configuration",
+            title: "Distillation Timeout",
+            keywords: ["distill timeout", "memory timed out", "distillation timed out", "slow core model"],
+            subTab: "settings"
+        ),
+        .init(
             id: "memory.settings.consolidation",
             tab: .memory,
             section: "Configuration",

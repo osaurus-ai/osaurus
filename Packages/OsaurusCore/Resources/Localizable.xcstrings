@@ -132748,6 +132748,41 @@
         }
       }
     },
+    "Distillation Timeout" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zeitlimit für die Destillation"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "증류 시간 제한"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Тайм-аут дистилляции"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "提炼超时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "提煉逾時"
+          }
+        }
+      }
+    },
     "Distilling..." : {
       "localizations" : {
         "de" : {
@@ -308374,6 +308409,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自動關閉前幾秒。空值使用默認5秒"
+          }
+        }
+      }
+    },
+    "Seconds the core model may take per try. Raise it if distillation times out on this Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sekunden, die das Kernmodell pro Versuch benötigen darf. Erhöhen, wenn die Destillation auf diesem Mac das Zeitlimit überschreitet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "코어 모델이 시도마다 사용할 수 있는 시간(초)입니다. 이 Mac에서 증류 시간이 초과되면 늘리세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сколько секунд основная модель может работать за одну попытку. Увеличьте, если на этом Mac дистилляция не успевает завершиться"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "核心模型每次尝试可用的秒数。如果在此 Mac 上提炼超时，请调高"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "核心模型每次嘗試可用的秒數。如果在此 Mac 上提煉逾時，請調高"
           }
         }
       }

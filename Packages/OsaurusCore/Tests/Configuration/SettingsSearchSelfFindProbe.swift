@@ -692,6 +692,7 @@ struct SettingsSearchSelfFindProbe {
             ("Technical name", "workflows.moreOptions"),
             ("Try It Now", "workflows.recentRuns"),
             ("consolidation interval", "memory.settings.consolidation"),
+            ("Distillation Timeout", "memory.settings.distillTimeout"),
             ("share my models", "server.peerInference"),
             ("use with codex", "server.codexCLI"),
             ("codex cli", "server.codexCLI"),

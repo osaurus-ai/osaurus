@@ -154,6 +154,7 @@ struct MemoryView: View {
     @State private var tempMemoryBudget: String = ""
     @State private var tempEpisodeRetention: String = ""
     @State private var tempConsolidationInterval: String = ""
+    @State private var tempDistillTimeout: String = ""
     @State private var isLoading = true
     @State private var isRefreshing = false
     @State private var isSyncing = false
@@ -831,6 +832,20 @@ struct MemoryView: View {
                     applyConfigEdit(newValue, range: 0 ... 3650, keyPath: \.episodeRetentionDays)
                 }
 
+                SettingsStepperRow(
+                    label: "Distillation Timeout",
+                    help: "Seconds the core model may take per try. Raise it if distillation times out on this Mac",
+                    text: $tempDistillTimeout,
+                    range: MemoryConfiguration.distillTimeoutRange,
+                    step: 30,
+                    defaultValue: MemoryConfiguration.defaultDistillTimeoutSeconds,
+                    anchorId: "memory.settings.distillTimeout"
+                )
+                .onChange(of: tempDistillTimeout) { _, newValue in
+                    applyConfigEdit(
+                        newValue, range: MemoryConfiguration.distillTimeoutRange, keyPath: \.distillTimeoutSeconds)
+                }
+
                 HStack(alignment: .bottom, spacing: theme.space.s12) {
                     SettingsStepperRow(
                         label: "Consolidation Interval",
@@ -958,6 +973,7 @@ struct MemoryView: View {
         tempMemoryBudget = String(config.memoryBudgetTokens)
         tempEpisodeRetention = String(config.episodeRetentionDays)
         tempConsolidationInterval = String(config.consolidationIntervalHours)
+        tempDistillTimeout = String(config.distillTimeoutSeconds)
         Task.detached(priority: .userInitiated) {
             let db = MemoryDatabase.shared
             if !db.isOpen {
