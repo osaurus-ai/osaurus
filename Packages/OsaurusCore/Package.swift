@@ -465,14 +465,14 @@ let package = Package(
         // Clef / Clef 2 (JointSchemaHead + Qwen4TikTokenTokenizer + SSD PLE) support (#3896).
         // vmlx-swift#972 adds decoding-time tool_choice grammar enforcement (#3316) and
         // busy-engine native MTP autoregressive fallback (#3326).
-        // vmlx-swift Wave 1 (72e0bb8f): 25 verified engine/cache/specdec PRs (#787, #788, #793,
+        // vmlx-swift X-Ray Waves 1–4 + 47 verified @rcfa PRs + #767/#749 (0fc35af6): universal M1–M5 Metal kernels,
         // #815, #841, #903-#905, #908, #914, #923-#926, #950, #951, #953, #958, #962, #963,
         // #966-#969, #971): sliding-window growing-chat cache reuse (#950), DSpark Q8 KV (#905),
         // Qwen4Exp BF16 affine OOB fix (#815), M1-M4 prefill chunks (#951), GLM-5.3 DSA cache
         // (#787/#793), DiffusionGemma tied-embed fix (#788), and DFlash2 prompt-cut parity (#925).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "72e0bb8fb80481b4b3b5af58ab99a424103658fd"
+            revision: "0fc35af61ea9f935d6a1eff5e2a34fd86ae4bae5"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

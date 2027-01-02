@@ -44,11 +44,14 @@ final class SwiftTransformersTokenizerIncrementalTests: XCTestCase {
         return result
     }
 
-    private func diskFixture(cleanup: Bool? = false, decoder: String = "ByteLevel") throws -> URL {
+    private func diskFixture(
+        cleanup: Bool? = false, forced: Bool = false, decoder: String = "ByteLevel"
+    ) throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var config: [String: Any] = ["tokenizer_class": "GPT2Tokenizer"]
         if let cleanup { config["clean_up_tokenization_spaces"] = cleanup }
+        if forced { config["clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output"] = true }
         let tok = try fixture(cleanup: cleanup, decoder: decoder)
         var vocab: [String: Int] = [:]
         for id in 0..<256 { vocab[tok.convertIdToToken(id)!] = id }
@@ -65,21 +68,28 @@ final class SwiftTransformersTokenizerIncrementalTests: XCTestCase {
     }
 
     func testPublicLoaderForwardsByteLevelCapabilityAndPreservesExactStream() async throws {
-        let dir = try diskFixture()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let tokenizer = try await SwiftTransformersTokenizerLoader().load(from: dir)
-        let upstream = try await AutoTokenizer.from(modelFolder: dir)
-        XCTAssertNotNil(upstream.incrementalByteLevelDecoder)
-        XCTAssertNotNil(tokenizer.incrementalByteLevelDecoder)
-        let ids = Array(String(repeating: "ASCII 🇺🇸 👩🏽‍💻 e\u{301} newline\n", count: 5).utf8).map(Int.init)
-            + [256, 0xE2, 0x82, 257, 0xAC, Int.max] + Array(" tool: {\"account\":\"00123\"} end".utf8).map(Int.init)
-        let expected = upstream.decode(tokens: ids, skipSpecialTokens: false)
-        XCTAssertEqual(stream(ids, tokenizer), expected)
+        // Since vmlx-swift#922, BPE models keep their spaces unless forced to clean up, so plain ByteLevel
+        // models with cleanup false/true/nil all forward the incremental decoder.
+        for cleanup in [false, true, nil] as [Bool?] {
+            let dir = try diskFixture(cleanup: cleanup)
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let tokenizer = try await SwiftTransformersTokenizerLoader().load(from: dir)
+            let upstream = try await AutoTokenizer.from(modelFolder: dir)
+            XCTAssertNotNil(upstream.incrementalByteLevelDecoder)
+            XCTAssertNotNil(tokenizer.incrementalByteLevelDecoder)
+            let ids = Array(String(repeating: "ASCII 🇺🇸 👩🏽‍💻 e\u{301} newline\n", count: 5).utf8).map(Int.init)
+                + [256, 0xE2, 0x82, 257, 0xAC, Int.max] + Array(" tool: {\"account\":\"00123\"} end".utf8).map(Int.init)
+            let expected = upstream.decode(tokens: ids, skipSpecialTokens: false)
+            XCTAssertEqual(stream(ids, tokenizer), expected)
+        }
     }
 
     func testPublicLoaderPreservesStrictDecoderFallback() async throws {
-        for (cleanup, decoder) in [(true as Bool?, "ByteLevel"), (nil, "ByteLevel"), (false, "Sequence"), (false, "Fuse")] {
-            let dir = try diskFixture(cleanup: cleanup, decoder: decoder)
+        let cases: [(Bool?, Bool, String)] = [
+            (true, true, "ByteLevel"), (false, false, "Sequence"), (false, false, "Fuse"),
+        ]
+        for (cleanup, forced, decoder) in cases {
+            let dir = try diskFixture(cleanup: cleanup, forced: forced, decoder: decoder)
             defer { try? FileManager.default.removeItem(at: dir) }
             let tokenizer = try await SwiftTransformersTokenizerLoader().load(from: dir)
             XCTAssertNil(tokenizer.incrementalByteLevelDecoder)
