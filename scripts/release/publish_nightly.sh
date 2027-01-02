@@ -104,8 +104,11 @@ from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi
 repo_id, stage, version, nightly_py = sys.argv[1:5]
 api = HfApi(token=os.environ["HF_TOKEN"])
 staged = sorted(path for path in Path(stage).rglob("*") if path.is_file())
-existing = [path for path in api.list_repo_files(repo_id, repo_type="dataset") if path.startswith("nightly/")]
-candidates = sorted(set(existing) | {str(path.relative_to(stage)) for path in staged})
+# With the commit that last changed each file, whose date says how long a DMG has been out.
+existing = {entry.path: entry.last_commit for entry in
+            api.list_repo_tree(repo_id, "nightly", repo_type="dataset", expand=True, recursive=True)}
+candidates = [f"{path}\t{commit.date.isoformat() if commit else ''}" for path, commit in existing.items()]
+candidates += [str(path.relative_to(stage)) for path in staged]
 stale = subprocess.run([sys.executable, nightly_py, "prune"], input="\n".join(candidates), text=True,
                        capture_output=True, check=True).stdout.split()
 operations = [CommitOperationAdd(path_in_repo=str(path.relative_to(stage)), path_or_fileobj=str(path))

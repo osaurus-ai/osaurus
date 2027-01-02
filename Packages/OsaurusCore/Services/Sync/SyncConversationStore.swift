@@ -607,6 +607,8 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
 
     private func updateMetadata(of session: ChatSessionData, scope: String, core: SyncCore) throws {
         guard let conversation = try core.conversation(scope: scope) else { return }
+        // Kept from an account this Mac left: every write is refused, and reading it needs none.
+        guard !conversation.readOnly else { return }
         var wrote = false
         if conversation.title != session.title {
             try core.renameConversation(scope: scope, title: session.title)
@@ -634,7 +636,8 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
             try core.setConversationAppData(scope: scope, namespace: SyncConversationMapper.sessionNamespace, bytes: bytes)
             wrote = true
         }
-        if session.source.syncsAcrossDevices, conversation.replication == .deviceLocal {
+        // One still owned by an account this Mac left stays on this Mac; the core refuses to sync it.
+        if session.source.syncsAcrossDevices, conversation.replication == .deviceLocal, !conversation.fromLeftAccount {
             try core.promoteToSynced(scope: scope)
             wrote = true
         }
@@ -872,8 +875,8 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
 
     private func loadSessionNow(id: UUID) -> ChatSessionData? {
         if let draft = lock.withLock({ drafts[id] }) { return draft }
-        guard let core = currentCore(), let scope = scope(for: id, core: core),
-            let conversation = try? core.conversation(scope: scope)
+        guard let core = currentCore() else { return SyncOldChats.shared.session(id: id) }
+        guard let scope = scope(for: id, core: core), let conversation = try? core.conversation(scope: scope)
         else { return nil }
         let local = SyncLocalSessionStore.load(id)
         var session = SyncConversationMapper.session(from: conversation, local: local)
@@ -1004,7 +1007,10 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
 
     private func loadMetadataNow(ids: [UUID]) -> [ChatSessionData] {
         guard !ids.isEmpty else { return [] }
-        guard let core = currentCore() else { return lock.withLock { ids.compactMap { drafts[$0] } } }
+        guard let core = currentCore() else {
+            let old = Dictionary(SyncOldChats.shared.sessions().map { ($0.id, $0) }) { first, _ in first }
+            return lock.withLock { ids.compactMap { drafts[$0] ?? old[$0] } }
+        }
         return ids.compactMap { id in
             if let draft = lock.withLock({ drafts[id] }) { return draft }
             guard let scope = scope(for: id, core: core), let conversation = try? core.conversation(scope: scope)
@@ -1018,7 +1024,7 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
     }
 
     private func turnCountsNow(forAgent agentId: UUID?) -> [UUID: Int] {
-        guard let core = currentCore() else { return [:] }
+        guard let core = currentCore() else { return SyncOldChats.shared.turnCounts(forAgent: agentId) }
         var counts: [UUID: Int] = [:]
         for conversation in (try? core.conversations()) ?? []
         where conversation.kind == .conversation && !SyncConversationMapper.isAppInternal(conversation) {
@@ -1111,12 +1117,13 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
             lock.withLock { scopes[session.id] = conversation.scope }
             return session
         }
-        return sessions.filter(matches).max { $0.updatedAt < $1.updatedAt }
+        // A chat kept from an account this Mac left can't be continued: whoever asks starts a new chat.
+        return sessions.filter { !$0.isReadOnlyArchive && matches($0) }.max { $0.updatedAt < $1.updatedAt }
     }
 
     /// Sessions for every conversation, optionally filtered.
     private func conversationSessions(_ filter: ConversationFilter?) -> [ChatSessionData] {
-        guard let core = currentCore() else { return [] }
+        guard let core = currentCore() else { return filter == nil ? SyncOldChats.shared.sessions() : [] }
         let conversations: [Conversation]
         if let filter {
             conversations = (try? core.conversationsFiltered(filter: filter)) ?? []

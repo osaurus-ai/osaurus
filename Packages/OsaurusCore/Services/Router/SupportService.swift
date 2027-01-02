@@ -20,6 +20,7 @@
 //    be able to say so.
 //
 
+import Combine
 import Foundation
 
 @MainActor
@@ -113,6 +114,18 @@ final class SupportService: ObservableObject {
         draft.select(category: category)
         pendingCategory = category
     }
+
+    /// Starts a report about an update of the synced chats, filled in for the person to read, change and send.
+    func prefillSyncUpdate(description: String, report: SyncStoreUpdate.Report?) {
+        draft = SupportReportDraft(category: .bug)
+        draft.problemId = "error"
+        draft.description = description
+        draft.syncUpdate = report?.json
+        draftReplaced.send()
+    }
+
+    /// The draft was filled in from outside the form, for one already on screen.
+    let draftReplaced = PassthroughSubject<Void, Never>()
 
     /// Image bytes already fetched, by attachment id. Attachments never
     /// change, so a hit is always current; the cap keeps a long session

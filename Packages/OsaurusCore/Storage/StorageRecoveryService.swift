@@ -114,7 +114,11 @@ public actor StorageRecoveryService {
             case .fileHistory:
                 try FileHistoryDatabase.shared.open()
             case .sync:
-                try SyncService.shared.open()
+                if SyncService.shared.updateDidntFinish {
+                    try SyncService.shared.retryUpdate()
+                } else {
+                    try SyncService.shared.open()
+                }
             case .method:
                 try MethodDatabase.shared.open()
             case .tool:

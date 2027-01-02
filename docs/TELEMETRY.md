@@ -447,6 +447,7 @@ No device name, key, or id is attached.
 | `phone_unpaired` | `via`: `mac` (removed here) or `phone` (the phone unpaired itself) |
 | `sync_device_paired` | `platform`: `iphone` or `other` — a device joined this Mac's Sync account |
 | `sync_device_removed` | `rotated_keys`: bool, whether the account's keys were replaced with the removal |
+| `sync_store_update` | The one-time update of how synced chats are stored ended. `outcome`: `updated`, `failed`, `no_room`, or `went_back` (the person returned to the earlier version); `restored`: whether the chats are back as they were (not for `updated`) |
 
 ### Templates
 

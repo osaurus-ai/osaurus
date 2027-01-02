@@ -203,7 +203,7 @@ shows depends on the account's version (`accountVersion()`), not on the app's ve
 confirmed it asks for Touch ID or the login password (`SyncAccountActions.remove`).
 
 **Account version 2** (device grants). A plain confirm, **Remove <device name>?**, "It stops
-receiving your chats and erases its copy the next time it connects.", with **Remove** (the
+receiving your chats. It keeps the chats it already has.", with **Remove** (the
 default, destructive) and **Cancel**. Remove calls `removeDevices`: each removed device's grant is
 revoked in every synced conversation and the conversations' keys rotate once. The recovery
 phrase, the user key and the wallet link (`walletLinked`, `walletUserKey`) don't change, so there
@@ -215,11 +215,8 @@ version 2.
   adds "If you no longer control this device, also remove anything it added that you don't
   recognise." Ticked devices go in the same `removeDevices` call; the others stay, granted again
   by this Mac. With nothing added, there is no list.
-- **Wipe status.** A removed device erases its synced data the next time it connects and sends
-  a receipt signed with its device key. Its row reads **Removed, wipe confirmed** once that
-  receipt has arrived and **Removed, wipe not confirmed** until then (`Device.wipe`). A device
-  waiting for an admin's approval or the recovery delay (`Device.pending`) shows **Waiting for
-  Approval**.
+- **The removed device keeps what it has.** It stops syncing when it hears of the removal and
+  nothing on it is deleted. A device on an earlier 0.2.0 beta core still deletes its synced chats.
 - **This Mac removed.** See [Account version 2 → This Mac removed](#this-mac-removed).
 
 **Account version 1.** The confirmation offers two choices, unchanged until the version 1 path
@@ -250,6 +247,16 @@ from `accountVersion()`, read when the screen opens, never from the app's versio
 `SyncAccountModel` holds what the Devices page shows about it; `SyncAddDevice` is the pairing
 state machine; `SyncVersion2` holds the switch, the upgrade card's rules and the root.
 
+**Starting over** (`SyncStartOverNotice`, `SyncAccountModel.startOver`). An account made with an
+earlier beta of version 2 has no account log (`accountStatus().needsReset`): nothing syncs, no device
+can be added, and every chat stays readable. The page says so and offers **Start Over…**, which asks,
+checks the owner and calls the core's `startOver()`. This Mac then has a new identity in no account and
+its own recovery phrase, shown as after leaving a removed account. Chats that synced stay as read-only
+archives. Nothing starts over by itself, and each device does it on its own. While a recovery phrase
+would unlock chats here (`recoveryAvailable`), the page asks for that first and has no button. The same
+card, less urgent, covers adding this Mac to an account when that was cut off (`pairingUnfinished`):
+add it again first, and start over only if that keeps failing.
+
 ### The switch
 
 No build offers the upgrade for now (`SyncVersion2.offeredByDefault`). Nightly builds did until
@@ -257,10 +264,13 @@ osaurus-sync 0.2.0-beta.10; accounts upgraded then stay on version 2 and work as
 Developer Tools → Sync → Account → **Offer Account Version 2** overrides it either way
 (`SyncConfiguration.offersAccountVersion2`, absent from `sync.json` unless set). With the switch
 off, a version 1 account looks exactly as before: no card, the version 1 Add Device and Remove
-Device. The switch gates only the offer: the account moves to version 2 only when the user
+Device. The core is opened with the same answer (`allowVersion2`, and again when the setting changes): off,
+this Mac can't upgrade or join an account on version 2 (`version2Off`), and the account's other
+devices list it among what holds up their upgrade. The account moves to version 2 only when the user
 chooses **Upgrade** on the card (`SyncAccountModel.upgrade`), never when the switch turns on. An
 account another device already upgraded is version 2 on every build, and a Mac holding an
-unsaved new phrase shows it whatever the switch says.
+unsaved new phrase shows it whatever the switch says, unless the account is from an earlier beta and
+this Mac has to start over.
 
 Version 2 has osaurus-sync 0.2.0-beta.2's accepted limitations (its
 changelog and upstream `docs/security/device-grants.md`). The main one: the removal fix
@@ -282,7 +292,7 @@ The upgrade is one-way, so what matters is which devices can still join or sync 
   for 30 days gets **Remove…**; removing it is what cuts it off, and it can join again only
   with a build that joins version 2 accounts.
 - **Joining after the upgrade takes a version 2 build.** An upgraded account's Add Device shows
-  only `osaurus-pair:3:` codes. An iPhone build that turns those down (iOSaurus before it
+  only `osaurus-pair:4:` codes. An iPhone build that turns those down (iOSaurus before it
   enabled version 2 in App Store builds), can't read them (TestFlight 1.0 (17) and 1.0 (18),
   on cores beta.7 and beta.11) or has no Sync (App Store 1.0(11)) can't be added, nor can a
   reinstalled or reset iPhone on such a build. A Mac on 1.0.21 or earlier can't either.
@@ -319,9 +329,8 @@ On a version 1 account with the switch on, the Devices page shows **Upgrade Acco
 - **The phrase.** After the upgrade the card becomes **Write Down Your New Recovery Phrase** with
   the 24 words. **I Saved It** stays disabled until the user ticks "I wrote down all 24 words",
   then calls `confirmPhraseSaved()`. Until then this Mac holds the root: after a relaunch the
-  card comes back with **Show Phrase**, behind the owner check. Changing the phrase from
-  Developer Tools → Sync → Recovery → **Change Recovery Phrase** (`rotateRoot(oldPhrase:)`, admin
-  devices only) ends on the same card, and clears the wallet link.
+  card comes back with **Show Phrase**, behind the owner check. The core can't change the phrase of a
+  version 2 account yet (`rotateRoot` always fails), so nothing offers it.
 - **Failures.** A device that showed up between the list and the upgrade gets "A device still
   needs the latest Osaurus"; anything else is the core's error. An upgrade interrupted between
   key writes is finished or undone by the core when it opens next.
@@ -332,7 +341,7 @@ On a version 1 account with the switch on, the Devices page shows **Upgrade Acco
 (`osaurus-pair:2:`, the version 1 Devices page and onboarding) is the raw payload: iPhone builds
 before iOSaurus #23 (TestFlight 1.0 (17)) read only text that starts with `osaurus-pair:` and
 silently ignore the https link, so Osaurus 1.0.21's link left them with no way to pair. A
-version 2 offer (`osaurus-pair:3:`) is the https link: only iPhone builds that read the link can
+version 2 offer (`osaurus-pair:4:`) is the https link: only iPhone builds that read the link can
 join a version 2 account, and the Camera opens the app with it. Without a camera that scans, the
 iPhone's **Enter Link from Mac** takes the raw payload (version 2: the sheet's pairing link;
 version 1: **Adding a Mac?** → **Show Pairing Link**), and on version 2 the typed code works on
@@ -354,7 +363,7 @@ button is disabled. The screens follow the core's client guide ("Pairing into a 
 account"):
 
 - **Offer.** `pairingOffer(ttlMs: 120_000)`. The QR code (`PhonePairingLink.qrText`: the
-  `osaurus-pair:3:` payload as `https://osaurus.ai/pair#…`, which the iPhone's Camera opens in
+  `osaurus-pair:4:` payload as `https://osaurus.ai/pair#…`, which the iPhone's Camera opens in
   the app), the typed code grouped "123 456", "Scan this code with the new device. Or,
   on the same network, choose <this Mac's name> on it and type these digits.", a two-minute
   countdown, and the payload
@@ -383,27 +392,15 @@ account"):
   too, and the sheet says "Typed codes work only on the same network, not over a VPN. Scan the QR
   code instead." The QR code works over any network. A beta.1 device still joins over the QR code:
   this Mac's user types the digits it shows.
-- **This Mac joining.** The version 1 sheet's paste field still joins. For an `osaurus-pair:3:`
+- **This Mac joining.** The version 1 sheet's paste field still joins. For an `osaurus-pair:4:`
   link the number screen reads "Type these digits on <name>" with **Join <name>** and Cancel,
   since the other device shows no number, and keeps the digits up after joining. This Mac can't
   yet pick a device nearby and type its code (route B as the new device).
 
-### Pending devices and root resets
+### Devices a removed device added
 
-- **Waiting for approval.** A device that recovered with the phrase, or holds a grant from the
-  root alone, waits 72 hours before it gets any keys (`Device.pending`, `pendingDevices()`). The
-  Devices page lists it in its own **Waiting for Approval** section, not with the user's
-  devices, with how it came and when it gets the chats. An admin Mac shows **Allow**
-  (`approveDevice`) and **Remove Device…**. A recovered one adds "A Device Used Your Recovery
-  Phrase": if the user doesn't recognise it, remove it and change the phrase. `devicePending`
-  also raises a toast.
-- **Root resets.** A phrase-signed reset that removes devices, held back because a waiting device
-  sent it (`rootResetPending`, `pendingRootResets()`), shows a callout naming the devices it
-  would remove, who sent it and when it takes effect. **Confirm** (`confirmRootReset`, after a
-  second confirm) publishes it now; **Ignore** hides it until the page reloads. The app never
-  confirms one by itself.
 - **Devices a removed device still vouches for.** `removeDevices` re-grants, as this Mac, only the
-  devices a removed admin added that have no other chain; a root reset re-grants none. A device
+  devices a removed admin added that have no other chain. A device
   still in the account whose `addedBy` is a removed device (`SyncVersion2.notRegranted`) kept
   another chain's role, which may be lower than its row shows, or may miss new chats. On an admin
   Mac the Devices page names these devices in **Check Devices Added by a Removed Device**, with
@@ -411,14 +408,25 @@ account"):
   devices (`sync.notRegrantedDismissed`). The core gives neither the new role nor a way to raise
   it, so the answer is to remove the device and add it again after reinstalling Osaurus on it.
 
+### The recovery phrase, asked again
+
+`SyncOldPhrase` handles the phrase for chats the core set aside (`lockedDatabases()`) when their key was lost. An Osaurus
+wallet's phrase is taken for the account it made. When the phrase turns out to be the root of a version 2 account
+(`startOverFromPhrase`), nothing is changed: a question says what it opens and what that costs, and only then does
+`openOldChats` run. A Mac that was signed out is `SyncWayBack`'s (below).
+
+### An update is needed
+
+- **The chats are from a newer version** (`SyncStatusModel.openNeedsUpdate`: `newerDatabase`, `incompatibleVersion`, and
+  `corrupt` after a newer build). The sidebar and the Devices page offer the update, and nothing offers a reset.
+- **A device doesn't fully sync with this version** (`incompatiblePeer`, once per device until the app starts again). One
+  toast names all of them (`SyncUpdateNotice`).
+
 ### This Mac removed
 
-When an admin removes this Mac, the core erases the account's data and makes a new device key,
-then delivers `selfRevoked` and `wiped`. By then `accountVersion()` reads 1, so
-`SyncAccountModel` picks the notice by the version it knew before: it doesn't take a drop from 2
-to 1 on the same core, and says it once for both events. On a version 1 account `selfRevoked`
-alone gets version 1's toast, "This Mac was removed from your devices": its chats stay readable,
-and **Sign Out and Keep Chats** is off with the reason, since the core refuses it on a removed Mac.
+When another device removes this Mac, the core delivers `selfRevoked`, stops syncing and keeps
+everything it holds, read-only: the same on version 1 and version 2 accounts. A toast says "This
+Mac was removed from your devices", and the Devices page says so until the Mac leaves the account.
 
 A signed-out version 1 Mac asks **Did You Remove This Mac?** on the Devices page and in Developer
 Tools → Sync (`SyncWayBackNotice`, words and phrase in `SyncWayBack`). **Restore From Phrase…** and
@@ -434,12 +442,22 @@ own devices removed it. The core doesn't say which it is beforehand:
 - A Mac that never synced with the account's devices isn't found by the phrase alone and has to be
   paired as well.
 
-On version 2 `SyncService` closes the
-core, posts `didReplaceIdentity` (so caches and chat lists drop what they held) and opens it again
-under the new key, off the listener's thread. Chats that were only on this Mac stay, and from
-osaurus-sync 0.2.0-beta.3 so do databases waiting in `locked/` for their recovery phrase. The Devices page shows **This Mac Was Removed From Your
-Osaurus Account** until dismissed, across relaunches (`SyncRemovedNotice`), and a toast says the
-same. To sync again, add the Mac from another device.
+On version 2 (`SyncAccountModel.isRemoved`, from this Mac's own entry in `devices()`):
+
+- Chats show without a way to write: `ComposerLock.removedFromAccount` disables the composer and
+  points to Devices, and renaming, pinning, archiving or moving a chat says why it can't
+  (`ChatSessionsManager.refusesChanges`). The core refuses every write until the Mac leaves.
+- **Leave and Keep Chats…** (`SyncRemovedNotice`, on the Devices page and in Developer Tools →
+  Sync) says what it does, checks the owner and calls `signOut(keepConversations: true)`
+  (`SyncAccountModel.leaveAfterRemoval`). Nothing is sent to the account. The Mac gets a new device
+  key, belongs to no account, forgets the wallet link and shows its own recovery phrase
+  (`SyncPhraseAfterLeaving`). To sync again, add it from the account's main device.
+- Chats that synced, and chats started here while in the account, stay as archives
+  (`Conversation.readOnly`, `ChatSessionData.isReadOnlyArchive`): read and deleted, never written,
+  with no input card (`ComposerLock.keptFromLeftAccount`). They stay archives after pairing into the
+  same account again. Chats from before this Mac joined that never synced stay writable, and on a Mac
+  that joined as an admin so do the ones started while in the account and never synced. The core
+  never syncs a chat with `Conversation.fromLeftAccount`, so saving one doesn't try to.
 
 ### Push
 
@@ -585,7 +603,7 @@ From osaurus-sync 0.2.0-beta.1:
   pairing without the confirmation number. Anyone who saw such a link could have answered in
   that Mac's place.
 - **Account version 2 is in the core, switched off.** No account moves to it until the app calls
-  `upgradeAccount` or `recoverAccount`. The app offers that behind a switch (see Account version
+  `upgradeAccount`. The app offers that behind a switch (see Account version
   2 → The switch). Every version 2 screen is picked by `accountVersion()`, so version 1 accounts
   keep the old ones.
 - **Going back to an older build.** The core's store version is now 8. An older Osaurus refuses
@@ -608,9 +626,9 @@ From osaurus-sync 0.2.0-beta.2:
   network, and localized digits count; see Account version 2 → Add Device. Upstream accepts the
   removal gap (#41, open point 15) as a known limitation of version 2; see Account version 2 →
   The switch.
-- **Removed devices.** `selfRevoked` and `wiped` arrive after the core wiped this Mac, and
+- **Removed devices.** Until the core on `main`, a removed Mac erased its synced chats (`wiped`), and
   devices a removed admin added may not be re-granted; see Account version 2 → This Mac removed
-  and Pending devices and root resets.
+  and Devices a removed device added.
 
 From osaurus-sync 0.2.0-beta.3:
 
@@ -924,8 +942,10 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncControlListTests` | Devices that can use this Mac: an invalid signature counts for nothing, values and attention answers only from devices on the list, seeding from the account's devices, a device off the list declined over loopback. |
 | `SyncServedChatsTests` | The `servedBy` tag and promotion, authors, which owner turns are delivered, delivery once across a restart and approvals answered from another device over loopback, mirrors on the other device. |
 | `SyncHostPathsTests` | No Mac path in any synced byte for shared files, `/screenshot` captures, share and image tool results and generated image links; this Mac reads its turns back with their paths and re-saves without writing; artifacts still open without the local record; an old turn's paths leave its current copy on the next save; streams hold back partial paths. |
-| `SyncRemoveDeviceTests` | Remove Device by account version, the admin's added-devices list, wipe status from the removed device's receipt. |
+| `SyncRemoveDeviceTests` | Remove Device by account version, the admin's added-devices list, and a removed device keeping its chats. |
+| `SyncOldPhraseTests` | Chats set aside opened again with the phrase, on version 1 and, only when asked, on version 2; the wallet's phrase taken for the account it made. |
+| `SyncUpdateNoticeTests` | Who is named when versions differ, and which failed opens offer the update instead of a reset. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
-| `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code and both roles, approving a recovered device (found by its mDNS beacon, so it runs only with `OSAURUS_SYNC_MDNS_TESTS=1`), this Mac reopening after an admin removed it. |
+| `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code and both roles, this Mac reopening after an admin removed it. |
 
 Run them with the targeted filter from `.cursor/rules/testing-workflow.mdc`.

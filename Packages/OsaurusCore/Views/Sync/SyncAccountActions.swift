@@ -32,6 +32,51 @@ enum SyncAccountActions {
         }
     }
 
+    /// Leaving a version 2 account after this Mac was removed: says what it does, checks the owner,
+    /// then leaves. The new phrase shows on the page (`SyncPhraseAfterLeaving`).
+    static func leaveAfterRemoval(account: SyncAccountModel, onError: @escaping @MainActor (String) -> Void) {
+        guard
+            confirm(
+                L("Leave this account?"),
+                L("This Mac leaves the account and keeps its chats to read. Some chats that never synced can still be continued. Kept chats don't sync again, even if you pair this Mac with the same account. This Mac gets its own recovery phrase to write down. This can't be undone."),
+                action: L("Leave and Keep Chats")
+            )
+        else { return }
+        asOwner(L("leave your sync account")) {
+            Task { @MainActor in
+                do {
+                    try await account.leaveAfterRemoval()
+                } catch {
+                    onError(error.syncUserMessage)
+                }
+            }
+        }
+    }
+
+    /// Starting over: says what it does for `reason`, checks the owner, then does it. The new phrase shows
+    /// on the page (`SyncPhraseAfterLeaving`).
+    static func startOver(
+        _ reason: SyncVersion2.StartOver, account: SyncAccountModel, onError: @escaping @MainActor (String) -> Void
+    ) {
+        let message =
+            switch reason {
+            case .earlierBeta:
+                L("This Mac leaves the account and keeps its chats. The ones that synced can be read but not continued, and don't sync again. This Mac gets its own recovery phrase to write down. Do the same on each of your devices, then add them to each other again. This can't be undone.")
+            case .pairingUnfinished:
+                L("This Mac keeps its chats and gets a new identity and its own recovery phrase to write down. Chats other devices shared with it can be read but not continued. Then add it again. If your account lists this Mac twice afterwards, remove the older one. This can't be undone.")
+            }
+        guard confirm(L("Start over on this Mac?"), message, action: L("Start Over")) else { return }
+        asOwner(L("start over with your sync account")) {
+            Task { @MainActor in
+                do {
+                    try await account.startOver()
+                } catch {
+                    onError(error.syncUserMessage)
+                }
+            }
+        }
+    }
+
     /// One flow for every removal, with the dialog the account's version
     /// calls for. Returns the new phrase when it changed; throws what went
     /// wrong; `nil` when the person said no.
@@ -110,7 +155,7 @@ enum SyncAccountActions {
     static func grantAlert(for device: Device, checklist: SyncRemovalChecklist) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = String(format: L("Remove %@?"), device.name)
-        var message = L("It stops receiving your chats and erases its copy the next time it connects.")
+        var message = L("It stops receiving your chats. It keeps the chats it already has.")
         if !checklist.devices.isEmpty {
             message += "\n\n" + L("If you no longer control this device, also remove anything it added that you don't recognise.")
             alert.accessoryView = SyncRemovalChecklistView.hosted(checklist)
@@ -149,11 +194,44 @@ enum SyncAccountActions {
         asOwner(wasRemoved ? L("bring this Mac back into your sync account") : L("move this Mac to another sync account")) {
             do {
                 let result = try model.recover(phrase: phrase)
-                if wasRemoved { announce(result, knowsOtherDevices: model.otherDeviceCount > 0) }
+                if result == .opensOldChats {
+                    return openOldChats(onDone: onDone, onError: onError) { phrase }
+                }
+                if wasRemoved || result == .stillRemoved {
+                    announce(result, knowsOtherDevices: model.otherDeviceCount > 0)
+                }
                 onDone()
             } catch {
                 onError(error.syncUserMessage)
             }
+        }
+    }
+
+    /// Says what the phrase of a version 2 account can't do and what opening its old chats costs.
+    private static func agreesToOldChats() -> Bool {
+        confirm(
+            L("Open the Old Chats?"),
+            SyncOldPhrase.warning(inAccount: SyncStatusModel.shared.otherDeviceCount > 0),
+            action: L("Open the Old Chats"))
+    }
+
+    private static func openOldChats(
+        onDone: @escaping @MainActor () -> Void, onError: @escaping @MainActor (String) -> Void,
+        phrase: () throws -> String
+    ) {
+        guard agreesToOldChats() else { return }
+        do {
+            let phrase = try phrase()
+            Task { @MainActor in
+                do {
+                    try await SyncAccountModel.shared.openOldChats(phrase: phrase)
+                    onDone()
+                } catch {
+                    onError(error.syncUserMessage)
+                }
+            }
+        } catch {
+            onError(error.syncUserMessage)
         }
     }
 
@@ -166,14 +244,27 @@ enum SyncAccountActions {
             ToastManager.shared.warning(
                 L("Your Account Removed This Mac"),
                 message: L("The phrase can't bring it back. Its chats are still here to read."))
+        case .opensOldChats:
+            // The user is asked first, in a window of its own.
+            break
         }
     }
 
     /// Sync takes the Osaurus recovery phrase: no confirmation, for a notice
     /// that already asked.
-    static func useWalletPhrase(model: SyncStatusModel) throws {
-        try SyncWalletLink.useWalletPhrase()
-        model.refresh()
+    static func useWalletPhrase(
+        model: SyncStatusModel, onDone: @escaping @MainActor () -> Void,
+        onError: @escaping @MainActor (String) -> Void
+    ) {
+        do {
+            try SyncWalletLink.useWalletPhrase()
+            model.refresh()
+            onDone()
+        } catch let error as SyncError where error.code == SyncErrorCode.startOverFromPhrase {
+            openOldChats(onDone: onDone, onError: onError) { try SyncWalletLink.rootPhrase() }
+        } catch {
+            onError(error.syncUserMessage)
+        }
     }
 }
 

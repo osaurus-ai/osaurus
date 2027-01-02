@@ -1,3 +1,4 @@
+import datetime
 import importlib.util
 import os
 from pathlib import Path
@@ -97,6 +98,10 @@ class NightlyVersionTests(unittest.TestCase):
             self.assertEqual(nightly.main(["notes", "--output", str(notes)]), 0)
         self.assertIn("- Merge feature (#1)", notes.read_text())
         self.assertNotIn("work 0", notes.read_text())
+        (Path(directory.name) / "docs").mkdir()
+        (Path(directory.name) / nightly.NOTICE).write_text("Know this first.\n")
+        self.assertEqual(nightly.main(["notes", "--output", str(notes)]), 0)
+        self.assertTrue(notes.read_text().startswith("Know this first.\n\nNightly build"))
 
     def test_export_writes_versions_to_github_env(self):
         resolved = {"stable_tag": "1.0.17", "display": DISPLAY, "build": BUILD}
@@ -117,6 +122,12 @@ class NightlyNotesTests(unittest.TestCase):
         notes = nightly.release_notes("1.0.17", ["Fix a (#2)", "Add b (#1)"], "a" * 40)
         self.assertTrue(notes.startswith(f"Nightly build of `main` at {'a' * 12}. Changes since 1.0.17:"))
         self.assertIn("- Fix a (#2)\n- Add b (#1)\n", notes)
+
+    def test_a_notice_comes_before_the_changes(self):
+        notes = nightly.release_notes("1.0.17", ["Fix a (#2)"], "a" * 40, "**Read this**\n\n- First.\n")
+        self.assertTrue(notes.startswith("**Read this**\n\n- First.\n\nNightly build of `main`"))
+        self.assertIn("- Fix a (#2)\n", notes)
+        self.assertTrue(nightly.release_notes("1.0.17", [], "a" * 40, " \n").startswith("Nightly build"))
 
     def test_notes_cap_long_lists_and_say_when_nothing_changed(self):
         many = [f"Change {index}" for index in range(nightly.MAX_NOTE_LINES + 7)]
@@ -184,12 +195,32 @@ class NightlyRetentionTests(unittest.TestCase):
     def test_prune_keeps_the_newest_dmgs_and_never_the_stable_link(self):
         paths = [f"nightly/Osaurus-1.0.{17 + (n > 4305)}-nightly.{n}.dmg" for n in range(4300, 4312)]
         paths += ["nightly/Osaurus-nightly.dmg", "nightly/appcast.xml", "nightly/latest.json", "1.0.17/Osaurus.dmg"]
-        stale = nightly.stale_dmgs(paths, keep=5)
+        now = datetime.datetime(2027, 1, 31, tzinfo=datetime.timezone.utc)
+        published = dict.fromkeys(paths, now - datetime.timedelta(days=30))
+        stale = nightly.stale_dmgs(published, keep=5, now=now)
         self.assertEqual(len(stale), 7)
         self.assertNotIn("nightly/Osaurus-nightly.dmg", stale)
         self.assertNotIn("nightly/Osaurus-1.0.18-nightly.4311.dmg", stale)
         self.assertIn("nightly/Osaurus-1.0.17-nightly.4300.dmg", stale)
-        self.assertEqual(nightly.stale_dmgs(paths[:3], keep=5), [])
+        self.assertEqual(nightly.stale_dmgs(dict.fromkeys(paths[:3], published[paths[0]]), keep=5, now=now), [])
+
+    def test_prune_keeps_every_dmg_for_three_weeks(self):
+        """However many come out: a person can go back to the one they had for 14 days."""
+        now = datetime.datetime(2027, 1, 31, tzinfo=datetime.timezone.utc)
+        path = "nightly/Osaurus-1.0.26-nightly.{}.dmg".format
+        published = {path(4199 - n): now - datetime.timedelta(hours=4 * n) for n in range(200)}
+        stale = nightly.stale_dmgs(published, now=now)
+        self.assertEqual(len(stale), 200 - 21 * 6 - 1)
+        self.assertTrue(all(now - published[name] > datetime.timedelta(days=21) for name in stale))
+        published[path(3000)] = None
+        self.assertNotIn(path(3000), nightly.stale_dmgs(published, now=now))
+
+    def test_prune_reads_paths_with_their_times(self):
+        lines = ["nightly/a.dmg\t2027-01-01T18:14:34+00:00\n", "nightly/b.dmg\n", "\n"]
+        times = nightly.published_times(lines)
+        self.assertEqual(times["nightly/a.dmg"].day, 1)
+        self.assertIsNone(times["nightly/b.dmg"])
+        self.assertEqual(len(times), 2)
 
 
 if __name__ == "__main__":

@@ -292,6 +292,7 @@ enum SyncConversationMapper {
         }
         session.folderBookmark = local?.folderBookmark
         session.servedBy = conversation.tag(TagKey.servedBy)
+        session.isReadOnlyArchive = conversation.readOnly
         return session
     }
 

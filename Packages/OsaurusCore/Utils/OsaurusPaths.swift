@@ -748,6 +748,8 @@ public enum OsaurusPaths {
     public static func syncNetworkFile() -> URL { config().appendingPathComponent("sync-network.json") }
     /// The newest Osaurus build that opened sync on this Mac (`SyncBuildHistory`).
     public static func syncOpenedByFile() -> URL { config().appendingPathComponent("sync-opened-by") }
+    /// The build that opened sync before the one that updated its store (`SyncBuildHistory`).
+    public static func syncBuildBeforeUpdateFile() -> URL { config().appendingPathComponent("sync-build-before-update") }
     public static func modelSharingConfigFile() -> URL { config().appendingPathComponent("model-sharing.json") }
     /// SHA-256 of shared model files, keyed by path, size and modification time.
     public static func modelSharingHashCacheFile() -> URL {

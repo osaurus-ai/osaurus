@@ -312,7 +312,7 @@ final class SyncServedChats: ObservableObject {
             )
             let me = core.deviceKey()
             var count = 0
-            for conversation in try core.conversationsFiltered(filter: filter) {
+            for conversation in try core.conversationsFiltered(filter: filter) where !conversation.fromLeftAccount {
                 if conversation.tag(SyncConversationMapper.TagKey.servedBy) == nil {
                     let tags = conversation.tags + [Tag(key: SyncConversationMapper.TagKey.servedBy, value: me)]
                     try core.setConversationTags(scope: conversation.scope, tags: tags.sorted { $0.key < $1.key })

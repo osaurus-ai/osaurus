@@ -119,7 +119,7 @@ enum ChatSessionStore {
     static func loadAsync(id: UUID) async -> ChatSessionData? {
         ensureOpen()
         if let pending = pendingSaves[id] { return pending }
-        guard didOpen else { return nil }
+        guard didOpen || SyncOldChats.shared.isOpen else { return nil }
         let db = store
         return await Task.detached(priority: .userInitiated, operation: { db.loadSession(id: id) }).value
     }

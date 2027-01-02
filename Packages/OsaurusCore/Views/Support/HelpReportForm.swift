@@ -73,6 +73,10 @@ struct HelpReportForm: View {
             support.draft = value
             sendError = nil
         }
+        .onReceive(support.draftReplaced) {
+            sentThreadId = nil
+            draft = support.draft
+        }
         .onChange(of: support.pendingCategory, initial: true) { _, category in
             guard let category else { return }
             // Before the first load, the kept draft already has it.

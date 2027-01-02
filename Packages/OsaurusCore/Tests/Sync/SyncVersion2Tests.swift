@@ -55,12 +55,12 @@ struct SyncVersion2Tests {
     private let oldMac = UpgradeBlocker(device: "a", name: "Old Mac", platform: "macOS", lastSeenMs: nil)
 
     private func card(
-        offered: Bool = true, isOpen: Bool = true, revoked: Bool = false, version: UInt32? = 1,
+        offered: Bool = true, isOpen: Bool = true, revoked: Bool = false, needsReset: Bool = false, version: UInt32? = 1,
         blockers: [UpgradeBlocker] = [], holds: Bool = false, revealed: [String] = []
     ) -> SyncVersion2.Card {
         SyncVersion2.card(
-            offered: offered, isOpen: isOpen, revoked: revoked, accountVersion: version, blockers: blockers,
-            holdsUnsavedPhrase: holds, revealed: revealed)
+            offered: offered, isOpen: isOpen, revoked: revoked, needsReset: needsReset, accountVersion: version,
+            blockers: blockers, holdsUnsavedPhrase: holds, revealed: revealed)
     }
 
     @Test
@@ -94,6 +94,13 @@ struct SyncVersion2Tests {
         #expect(card(offered: false, version: 2, holds: true) == .savePhrase([]))
         #expect(card(version: 2) == .hidden)
         #expect(card(offered: false, version: 2) == .hidden)
+    }
+
+    @Test
+    func anAccountToStartOverFromDoesNotAskToSaveItsPhrase() {
+        let words = (1...24).map { "word\($0)" }
+        #expect(card(needsReset: true, version: 2, holds: true) == .hidden)
+        #expect(card(needsReset: true, version: 2, holds: true, revealed: words) == .hidden)
     }
 
     @Test
@@ -163,7 +170,7 @@ struct SyncVersion2Tests {
     // MARK: - Add Device
 
     private static let qr = PairingOffer(
-        payload: "osaurus-pair:3:host:secret", code: "secret", device: "host", typedCode: "482913")
+        payload: "osaurus-pair:4:host:secret", code: "secret", device: "host", typedCode: "482913")
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func offering() -> SyncAddDevice {
@@ -467,7 +474,7 @@ struct SyncVersion2Tests {
 
     @Test @MainActor
     func aVersion2CodeIsTypedOnTheOtherDevice() {
-        #expect(SyncStatusModel.isGrantPairing("osaurus-pair:3:abc:def"))
+        #expect(SyncStatusModel.isGrantPairing("osaurus-pair:4:abc:def"))
         #expect(!SyncStatusModel.isGrantPairing("osaurus-pair:2:abc:def"))
         #expect(
             SyncStatusModel.pairingFailureMessage("the digits typed don't match the new device's")
@@ -477,6 +484,22 @@ struct SyncVersion2Tests {
     // MARK: - Push
 
     @Test
+    func startingOverIsOfferedOnlyWhenTheCoreSaysSo() {
+        var status = SyncAccountStatusSample.status
+        #expect(SyncVersion2.startOver(nil, isPairing: false) == nil)
+        #expect(SyncVersion2.startOver(status, isPairing: false) == nil)
+        // A list that didn't load isn't an account without one.
+        status.log = .failed
+        #expect(SyncVersion2.startOver(status, isPairing: false) == nil)
+        status.log = .missing
+        status.pairingUnfinished = true
+        #expect(SyncVersion2.startOver(status, isPairing: false) == .pairingUnfinished)
+        #expect(SyncVersion2.startOver(status, isPairing: true) == nil)
+        status.needsReset = true
+        #expect(SyncVersion2.startOver(status, isPairing: false) == .earlierBeta)
+    }
+
+    @Test
     func pushGoesToTheVersionsPath() {
         #expect(SyncWorkflowPush.sendPath(accountVersion: 1) == "v1/send")
         #expect(SyncWorkflowPush.sendPath(accountVersion: 2) == "v2/send")
@@ -484,12 +507,12 @@ struct SyncVersion2Tests {
 
     // MARK: - After a removal
 
-    private func device(_ id: String, addedBy: String? = nil, revoked: Bool = false, pending: Bool = false, isSelf: Bool = false)
+    private func device(_ id: String, addedBy: String? = nil, revoked: Bool = false, isSelf: Bool = false)
         -> Device
     {
         Device(
             id: id, user: "u", name: id, platform: "iOS", lastSeenMs: nil, revoked: revoked, isSelf: isSelf,
-            role: .member, addedBy: addedBy, addedMs: nil, wipe: revoked ? .unconfirmed : .notRemoved, pending: pending)
+            role: .member, addedBy: addedBy, addedMs: nil)
     }
 
     @Test
@@ -500,7 +523,6 @@ struct SyncVersion2Tests {
             device("phone", addedBy: "pc"),
             device("pad", addedBy: "mac"),
             device("watch", addedBy: "pc", revoked: true),
-            device("waiting", addedBy: "pc", pending: true),
             device("legacy"),
         ]
         #expect(SyncVersion2.notRegranted(devices).map(\.id) == ["phone"])
@@ -514,21 +536,12 @@ struct SyncVersion2Tests {
             SyncVersion2.notRegrantedMessage(["Tom's iPhone", "iPad"])
                 .hasPrefix("Tom's iPhone and iPad were added by a device you removed."))
     }
+}
 
-    // MARK: - Pending devices
-
-    @Test
-    func aRecoveredDeviceSaysWhenItGetsTheChats() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let device = Device(
-            id: "p", user: "u", name: "Unknown iPad", platform: "iOS", lastSeenMs: nil, revoked: false, isSelf: false,
-            role: .member, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: true)
-        let pending = PendingDevice(
-            device: "p", name: "Unknown iPad", platform: .ios, role: .member, recovery: true,
-            firstSeenMs: UInt64(now.timeIntervalSince1970 * 1000),
-            untilMs: UInt64((now.timeIntervalSince1970 + 72 * 3600) * 1000))
-        let detail = SyncPendingSection.detail(device, pending: pending, now: now)
-        #expect(detail.hasPrefix("iPhone · Recovered with your recovery phrase · Gets your chats "))
-        #expect(SyncPendingSection.detail(device, pending: nil, now: now).hasSuffix("Waiting for approval"))
+enum SyncAccountStatusSample {
+    static var status: AccountStatus {
+        AccountStatus(
+            log: .loaded, needsReset: false, pairingUnfinished: false, standing: .active, admin: "me",
+            members: [], inConflict: false, branches: [], conflictCanEnd: true, conflict: nil, unseenRemovals: [], unseenAdmissions: [], unlisted: [], checkpoint: nil, behind: nil)
     }
 }

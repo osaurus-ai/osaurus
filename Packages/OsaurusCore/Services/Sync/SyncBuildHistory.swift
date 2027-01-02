@@ -34,6 +34,62 @@ enum SyncBuildHistory {
         }
     }
 
+    /// Before an update of the store: remembers the build that ran until now, which `recordOpen` is about to
+    /// replace. A later start of the same update leaves it, also one in a newer build: the build `recordOpen`
+    /// noted then is the one whose update didn't finish, and it would only ask for the update again.
+    static func keepBuildBeforeUpdate(
+        build: String? = currentBuild, file: URL = OsaurusPaths.syncOpenedByFile(),
+        before: URL = OsaurusPaths.syncBuildBeforeUpdateFile()
+    ) {
+        guard let build else { return }
+        let previous = newestBuild(file: file)
+        guard previous != build else { return }
+        let last = updateRecord(before)
+        let earlier = previous != nil && previous == last.updating ? last.earlier : previous
+        // What `recordOpen` leaves in `file`.
+        let updating = previous.map { isNewer($0, than: build) ? $0 : build } ?? build
+        write(earlier: earlier, updating: updating, to: before)
+    }
+
+    /// The store is updated, so the next update of it is another one.
+    static func updateFinished(before: URL = OsaurusPaths.syncBuildBeforeUpdateFile()) {
+        let record = updateRecord(before)
+        if record.updating != nil { write(earlier: record.earlier, updating: nil, to: before) }
+    }
+
+    static func buildBeforeUpdate(before: URL = OsaurusPaths.syncBuildBeforeUpdateFile()) -> String? {
+        updateRecord(before).earlier
+    }
+
+    /// The build before the update on the first line, empty if it isn't known. On the second, until the update is
+    /// done, the build that runs it.
+    private static func updateRecord(_ file: URL) -> (earlier: String?, updating: String?) {
+        guard let data = try? Data(contentsOf: file), let text = String(bytes: data, encoding: .utf8) else {
+            return (nil, nil)
+        }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        func build(_ index: Int) -> String? {
+            lines.indices.contains(index) && components(lines[index]) != nil ? lines[index] : nil
+        }
+        return (build(0), build(1))
+    }
+
+    private static func write(earlier: String?, updating: String?, to file: URL) {
+        let text = [earlier ?? "", updating].compactMap { $0 }.joined(separator: "\n")
+        try? Data(text.utf8).write(to: file, options: .atomic)
+    }
+
+    /// The store is as that build left it again, so that build must not ask for an update.
+    static func putBackBuildBeforeUpdate(
+        file: URL = OsaurusPaths.syncOpenedByFile(), before: URL = OsaurusPaths.syncBuildBeforeUpdateFile()
+    ) {
+        guard let previous = buildBeforeUpdate(before: before) else {
+            try? FileManager.default.removeItem(at: file)
+            return
+        }
+        try? Data(previous.utf8).write(to: file, options: .atomic)
+    }
+
     /// Whether a build newer than `build` opened sync on this Mac.
     static func newerBuildOpened(
         than build: String? = currentBuild,

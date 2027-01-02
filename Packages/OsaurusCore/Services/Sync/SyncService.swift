@@ -44,6 +44,8 @@ final class SyncService: @unchecked Sendable {
     private var _lastOpenError: Error?
     private var _lastOpenAfterNewerBuild = false
     private var _opening = false
+    /// The update of the store that didn't go through. Nothing opens until the person tries again.
+    private var _updateError: Error?
     private var lifecycle: Lifecycle?
     private var _devices: [Device] = []
 
@@ -89,6 +91,13 @@ final class SyncService: @unchecked Sendable {
         return _lastOpenError
     }
 
+    /// Whether the last open failed because this version of Osaurus is too old for the chats.
+    var openNeedsUpdate: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _lastOpenError?.syncOpenIssueKind(afterNewerBuild: _lastOpenAfterNewerBuild) == .forwardVersion
+    }
+
     /// Copy for `lastOpenError` (`SyncError.openUserMessage`).
     var lastOpenErrorMessage: String? {
         stateLock.lock()
@@ -108,7 +117,51 @@ final class SyncService: @unchecked Sendable {
         return try openLocked()
     }
 
-    private func openLocked() throws -> SyncCore {
+    /// Opens after the person asked to try the update of the store again. `withoutBackup` goes ahead where there is
+    /// no room for the copy.
+    @discardableResult
+    func retryUpdate(withoutBackup: Bool = false) throws -> SyncCore {
+        openLock.lock()
+        defer { openLock.unlock() }
+        stateLock.withLock { _updateError = nil }
+        return try openLocked(retryUpdate: true, withoutBackup: withoutBackup)
+    }
+
+    /// Whether the chats wait for an update that didn't go through.
+    var updateDidntFinish: Bool { stateLock.withLock { _updateError != nil } }
+
+    /// Puts the store from before the update back for the earlier version of Osaurus, which opens it next. What was
+    /// written since stays beside it. Nothing opens here afterwards until the person asks. False if someone who
+    /// left or was removed since may be back in.
+    @discardableResult
+    func goBackToEarlierStore() throws -> Bool {
+        openLock.lock()
+        defer { openLock.unlock() }
+        let directory = OsaurusPaths.sync()
+        // After an update that failed the store is back already, and being able to read it shows that.
+        if let waiting = stateLock.withLock({ _updateError }) {
+            if !SyncOldChats.shared.isOpen { throw waiting }
+            SyncBuildHistory.putBackBuildBeforeUpdate()
+            return true
+        }
+        closeLocked()
+        let everyoneOutStaysOut: Bool
+        do {
+            everyoneOutStaysOut = try restoreUpdateBackup(
+                dataDir: directory.path, build: SyncBuildHistory.currentBuild ?? "",
+                keyStore: SyncKeyStores.make(dataDirectory: directory))
+        } catch {
+            Self.log.error("the store from before the update didn't go back: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+            _ = try? openLocked()
+            throw error
+        }
+        SyncBuildHistory.putBackBuildBeforeUpdate()
+        // Opening reports that the person went back, and shows the chats as they were.
+        _ = try? openLocked()
+        return everyoneOutStaysOut
+    }
+
+    private func openLocked(retryUpdate: Bool = false, withoutBackup: Bool = false) throws -> SyncCore {
         let directory = OsaurusPaths.sync()
         try TestProcessIsolation.refuseRealData(directory)
         stateLock.lock()
@@ -117,19 +170,54 @@ final class SyncService: @unchecked Sendable {
         stateLock.unlock()
         if let existing, existingDirectory == directory.path { return existing }
         if existing != nil { closeLocked() }
+        if let waiting = stateLock.withLock({ _updateError }) { throw waiting }
+        SyncOldChats.shared.close()
 
+        let build = SyncBuildHistory.currentBuild ?? ""
+        let keyStore = SyncKeyStores.make(dataDirectory: directory)
+        var needed: UpdateNeeded?
+        // With the Keychain locked, it can't be told whether the chats need an update.
+        var couldCheck = true
+        if FileManager.default.fileExists(atPath: directory.path) {
+            do {
+                needed = try updateNeeded(dataDir: directory.path, keyStore: keyStore)
+            } catch {
+                couldCheck = false
+                Self.log.error("couldn't check for an update of the store: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+            }
+        }
+        // This build tried before: the core answers at once, without trying again.
+        let runsUpdate = needed.map { retryUpdate || $0.lastFailure?.build != build } ?? false
+        let started = Date()
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             // Before the open: it migrates and can rekey, and may not finish.
-            SyncBuildHistory.recordOpen()
-            var network = Self.networkConfig(for: SyncConfigurationStore.load())
+            if needed != nil { SyncBuildHistory.keepBuildBeforeUpdate() }
+            // Recorded now, this build would pass for the earlier one at the next open.
+            if couldCheck { SyncBuildHistory.recordOpen() }
+            if runsUpdate { SyncStoreUpdate.post(.running(.backingUp, fraction: nil)) }
+            let progress = SyncUpdateProgress()
+            let onProgress: @Sendable (UpdateStage, UInt64, UInt64) -> Void = { stage, done, total in
+                if runsUpdate { progress.report(stage, done, total) }
+            }
+            let failsForTest = runsUpdate && Self.takeFailNextUpdate()
+            let configuration = SyncConfigurationStore.load()
+            var network = Self.networkConfig(for: configuration)
+            // Off, this Mac can't make or join an account on version 2; one it is already in goes on.
+            let allowVersion2 = SyncVersion2.isOffered(configuration)
             let core: SyncCore
             do {
                 core = try SyncCore.open(
                     dataDirectory: directory,
                     deviceName: Self.deviceName,
                     network: network,
-                    keyStore: SyncKeyStores.make(dataDirectory: directory)
+                    allowVersion2: allowVersion2,
+                    build: build,
+                    retryUpdate: retryUpdate,
+                    updateWithoutBackup: withoutBackup,
+                    failUpdateForTest: failsForTest,
+                    keyStore: keyStore,
+                    updateProgress: onProgress
                 )
             } catch let error as SyncError where error.code == SyncErrorCode.invalidInput && network.irohServicesApiKey != nil {
                 // A bad published metrics key mustn't stop sync.
@@ -140,7 +228,13 @@ final class SyncService: @unchecked Sendable {
                     dataDirectory: directory,
                     deviceName: Self.deviceName,
                     network: network,
-                    keyStore: SyncKeyStores.make(dataDirectory: directory)
+                    allowVersion2: allowVersion2,
+                    build: build,
+                    retryUpdate: retryUpdate,
+                    updateWithoutBackup: withoutBackup,
+                    failUpdateForTest: failsForTest,
+                    keyStore: keyStore,
+                    updateProgress: onProgress
                 )
             }
             stateLock.lock()
@@ -151,6 +245,9 @@ final class SyncService: @unchecked Sendable {
             _lastOpenAfterNewerBuild = false
             stateLock.unlock()
             PersistenceHealth.shared.clearStoreIssue(store: StorageRecoveryService.Store.sync.rawValue)
+            if !couldCheck { SyncBuildHistory.recordOpen() }
+            SyncBuildHistory.updateFinished()
+            if let needed { Self.reportUpdated(needed, core: core, seconds: Date().timeIntervalSince(started)) }
             core.setListener { [weak self] event in self?.handle(event) }
             refreshDevices(core)
             startLifecycle(core)
@@ -159,6 +256,9 @@ final class SyncService: @unchecked Sendable {
             postOnMain(Self.didOpenNotification)
             return core
         } catch {
+            noteUpdateFailure(
+                error, needed: needed, directory: directory, keyStore: keyStore,
+                seconds: runsUpdate ? Date().timeIntervalSince(started) : nil)
             let afterNewerBuild = SyncBuildHistory.newerBuildOpened()
             stateLock.lock()
             _lastOpenError = error
@@ -174,11 +274,86 @@ final class SyncService: @unchecked Sendable {
                 message: error.syncOpenUserMessage(afterNewerBuild: afterNewerBuild),
                 path: directory.path
             )
-            CrashReportingService.recordSyncStoreProblem(
-                .openFailed(code: (error as? SyncError)?.code, afterNewerBuild: afterNewerBuild))
+            if case let .UpdateFailed(_, _, step, cause, restored)? = error as? SyncError {
+                if runsUpdate {
+                    CrashReportingService.recordSyncStoreProblem(.updateFailed(step: step, cause: cause, restored: restored))
+                }
+            } else {
+                CrashReportingService.recordSyncStoreProblem(
+                    .openFailed(code: (error as? SyncError)?.code, afterNewerBuild: afterNewerBuild))
+            }
             postOnMain(Self.didOpenNotification)
             throw error
         }
+    }
+
+    /// The store was updated: says so, and keeps the numbers for a report.
+    private static func reportUpdated(_ needed: UpdateNeeded, core: SyncCore, seconds: TimeInterval) {
+        let backup = try? core.updateBackup()
+        var report = SyncStoreUpdate.Report(needed, result: "updated")
+        report.seconds = seconds
+        report.fewerListed = backup?.fewerListed
+        report.failedViews = backup?.failedViews
+        report.previousBuild = SyncBuildHistory.buildBeforeUpdate()
+        SyncStoreUpdate.post(
+            SyncStoreUpdate.done(
+                backupExpiresMs: backup?.expiresMs, isVersion2: ((try? core.accountVersion()) ?? 1) >= 2,
+                needsReset: (try? core.accountStatus())?.needsReset == true),
+            report: report)
+    }
+
+    /// An update of the store that didn't go through: the chats are as they were, so they are shown from there, and
+    /// nothing opens again until the person asks. Any other error is left alone.
+    private func noteUpdateFailure(
+        _ error: Error, needed: UpdateNeeded?, directory: URL, keyStore: KeyStore, seconds: TimeInterval?
+    ) {
+        guard let needed else { return }
+        var report = SyncStoreUpdate.Report(needed, result: "failed")
+        report.seconds = seconds
+        report.previousBuild = SyncBuildHistory.buildBeforeUpdate()
+        let blocks: Bool
+        switch error as? SyncError {
+        case .UpdateFailed?, .UpdateNeedsSpace?: blocks = true
+        default: blocks = false
+        }
+        guard blocks else {
+            // Locked Keychain, another copy running: the update didn't start, or goes on at the next open.
+            if seconds != nil { SyncStoreUpdate.post(.none) }
+            return
+        }
+        stateLock.withLock { _updateError = error }
+        do {
+            try SyncOldChats.shared.open(directory: directory, keyStore: keyStore)
+        } catch {
+            Self.log.error("the chats from before the update can't be read: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+        }
+        let canRead = SyncOldChats.shared.isOpen
+        switch error as? SyncError {
+        case let .UpdateNeedsSpace(_, _, neededBytes, freeBytes)?:
+            SyncBuildHistory.putBackBuildBeforeUpdate()
+            report.result = "no_room"
+            SyncStoreUpdate.post(.noRoom(needed: neededBytes, free: freeBytes, canRead: canRead), report: report)
+        case let .UpdateFailed(_, _, step, cause, restored)?:
+            // Opening the old chats finishes putting them back.
+            let restored = restored || canRead
+            if restored { SyncBuildHistory.putBackBuildBeforeUpdate() }
+            (report.step, report.cause, report.restored) = (step, cause, restored)
+            if step == "went_back" { report.result = "went_back" }
+            SyncStoreUpdate.post(
+                .failed(.init(step: step, cause: cause, restored: restored, canRead: canRead)), report: report)
+        default:
+            break
+        }
+    }
+
+    /// Makes the next update fail once, to try the screens and the way back:
+    /// `defaults write com.dinoki.osaurus syncFailNextUpdate -bool YES`. The chats go back as they were.
+    static let failNextUpdateKey = "syncFailNextUpdate"
+
+    private static func takeFailNextUpdate(in defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.bool(forKey: failNextUpdateKey) else { return false }
+        defaults.removeObject(forKey: failNextUpdateKey)
+        return true
     }
 
     /// Waits before each automatic retry of an open that failed for a reason
@@ -190,7 +365,7 @@ final class SyncService: @unchecked Sendable {
     /// fires after each attempt.
     func openInBackground() {
         stateLock.lock()
-        if _core != nil || _opening {
+        if _core != nil || _opening || _updateError != nil {
             stateLock.unlock()
             return
         }
@@ -221,6 +396,7 @@ final class SyncService: @unchecked Sendable {
     }
 
     private func closeLocked() {
+        SyncOldChats.shared.close()
         stateLock.lock()
         let core = _core
         _core = nil
@@ -306,10 +482,12 @@ final class SyncService: @unchecked Sendable {
         SyncConfigurationStore.save(configuration)
         guard previous != configuration else { return }
         postOnMain(Self.didChangeConfigurationNotification)
+        // Given to the core when it opens.
+        let changesVersion2 = SyncVersion2.isOffered(previous) != SyncVersion2.isOffered(configuration)
         guard previous.networkEnabled != configuration.networkEnabled
-            || previous.networkMode != configuration.networkMode
+            || previous.networkMode != configuration.networkMode || changesVersion2
         else { return }
-        if previous.networkMode != configuration.networkMode {
+        if previous.networkMode != configuration.networkMode || changesVersion2 {
             reopen()
             return
         }
@@ -337,14 +515,37 @@ final class SyncService: @unchecked Sendable {
     /// conversations under a new identity; otherwise this Mac's sync data and
     /// keys are deleted. Opens a fresh core afterwards.
     func signOut(keepConversations: Bool) async throws {
+        try await replaceIdentity { core in
+            if keepConversations {
+                try await core.signOut(keepConversations: true)
+            } else {
+                try await core.reset()
+            }
+        }
+    }
+
+    /// Moves this Mac to a new identity in no account, keeping its chats, for an account the core says
+    /// can't go on or a pairing that didn't finish (`AccountStatus.needsReset`, `pairingUnfinished`).
+    /// The core refuses it otherwise. Opens a fresh core afterwards.
+    func startOver() async throws {
+        try await replaceIdentity { try await $0.startOver() }
+    }
+
+    /// Opens the old chats of the version 2 account whose recovery phrase this is, and moves this Mac to a new identity
+    /// in no account with them. Opens a fresh core afterwards.
+    func openOldChats(phrase: String) async throws {
+        try await replaceIdentity { try await $0.startOverFromPhrase(phrase: phrase) }
+    }
+
+    private func replaceIdentity(_ leave: @escaping @Sendable (SyncCore) async throws -> Void) async throws {
         try await Task.detached(priority: .userInitiated) { [self] in
-            try openLock.withLock { try signOutLocked(keepConversations: keepConversations) }
+            try openLock.withLock { try replaceIdentityLocked(leave) }
         }.value
     }
 
     /// Holds `openLock` throughout, so a settings reopen or launch open can't
     /// land between the sign-out and the fresh core.
-    private func signOutLocked(keepConversations: Bool) throws {
+    private func replaceIdentityLocked(_ leave: @escaping @Sendable (SyncCore) async throws -> Void) throws {
         guard let core else { return }
         stopLifecycle()
         core.setListener(listener: nil)
@@ -353,38 +554,16 @@ final class SyncService: @unchecked Sendable {
             _openDirectory = nil
         }
         postOnMain(Self.didCloseNotification)
-        let result = Self.blocking {
-            if keepConversations {
-                try await core.signOut(keepConversations: true)
-            } else {
-                try await core.reset()
-            }
-        }
+        let result = Self.blocking { try await leave(core) }
         if case .failure(let error)? = result {
-            Self.log.error("sign out failed: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+            Self.log.error("leaving the account failed: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+            // A refusal can leave the core open, and an open one locks its folder.
+            _ = Self.blocking { try await core.close() }
             _ = try? openLocked()
             throw error
         }
         postOnMain(Self.didReplaceIdentityNotification)
         _ = try openLocked()
-    }
-
-    /// Account version 2: an admin removed this Mac, and the core erased the account's data and
-    /// made a new device key, but runs under the old key until it opens again. Reopens it the way
-    /// sign-out does, off the listener's thread (closing from inside a callback would wait on
-    /// itself). Chats that were only on this Mac stay.
-    private func reopenAfterWipe() {
-        Task.detached(priority: .userInitiated) { [self] in
-            openLock.withLock {
-                closeLocked()
-                postOnMain(Self.didReplaceIdentityNotification)
-                do {
-                    _ = try openLocked()
-                } catch {
-                    Self.log.error("reopen after wipe failed: \(error.syncLogDetail, privacy: .public)")
-                }
-            }
-        }
     }
 
     // MARK: - Events
@@ -397,10 +576,6 @@ final class SyncService: @unchecked Sendable {
             Self.log.notice("peer runs incompatible protocol version \(version)")
         case .selfRevoked:
             Self.log.notice("this device was revoked")
-        case .wiped:
-            Self.log.notice("this device was removed and erased the account's data")
-            SyncRemovedNotice.record()
-            reopenAfterWipe()
         default:
             break
         }
@@ -571,6 +746,7 @@ final class SyncService: @unchecked Sendable {
             close()
             stateLock.lock()
             _lastOpenError = nil
+            _updateError = nil
             stateLock.unlock()
         }
     #endif

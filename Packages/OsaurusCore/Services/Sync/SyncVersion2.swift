@@ -5,7 +5,8 @@
 //  Account version 2 (device grants) on this Mac: whether it offers the
 //  upgrade, what the Devices page's upgrade card shows, and where the new
 //  root comes from. No build offers the upgrade for now. Developer Tools →
-//  Sync overrides that. An account that is already upgraded is version 2
+//  Sync overrides that, and the core is opened with the same answer
+//  (`allowVersion2`): off, it makes and joins no version 2 account. An account that is already upgraded is version 2
 //  whatever this says: the screens follow `SyncCore.accountVersion()`, never this switch.
 //
 
@@ -59,17 +60,19 @@ enum SyncVersion2 {
     }
 
     /// The phrase step outranks the switch: once this Mac holds a root, it shows it until the user
-    /// confirms, on any build.
+    /// confirms, on any build. Not on an account from an earlier beta: this Mac is about to leave it
+    /// (`startOver`) and gets another phrase then.
     static func card(
         offered: Bool,
         isOpen: Bool,
         revoked: Bool,
+        needsReset: Bool,
         accountVersion: UInt32?,
         blockers: [UpgradeBlocker],
         holdsUnsavedPhrase: Bool,
         revealed: [String]
     ) -> Card {
-        guard isOpen, !revoked, let accountVersion else { return .hidden }
+        guard isOpen, !revoked, !needsReset, let accountVersion else { return .hidden }
         if accountVersion >= 2 { return holdsUnsavedPhrase ? .savePhrase(revealed) : .hidden }
         guard offered else { return .hidden }
         return blockers.isEmpty ? .ready : .blocked(blockers)
@@ -114,6 +117,21 @@ enum SyncVersion2 {
 
     // MARK: - After a removal
 
+    /// Why this Mac may start over with a new identity, as the core reports it.
+    enum StartOver: Equatable {
+        /// The account is from an earlier beta of version 2: nothing syncs until each device starts over.
+        case earlierBeta
+        /// Adding this Mac to an account was cut off. Adding it again usually finishes it.
+        case pairingUnfinished
+    }
+
+    /// Nil when there is nothing to start over from, and while a pairing is still under way.
+    static func startOver(_ status: AccountStatus?, isPairing: Bool) -> StartOver? {
+        guard let status else { return nil }
+        if status.needsReset { return .earlierBeta }
+        return status.pairingUnfinished && !isPairing ? .pairingUnfinished : nil
+    }
+
     /// Devices still in the account whose grant a removed device signed. `removeDevices` re-grants,
     /// as the remover, only the devices a removed admin added that have no other chain, so these
     /// keep another chain's role, which may be lower than `devices()` shows, or miss new
@@ -121,7 +139,7 @@ enum SyncVersion2 {
     static func notRegranted(_ devices: [Device]) -> [Device] {
         let removed = Set(devices.filter(\.revoked).map(\.id))
         return devices.filter { device in
-            !device.isSelf && !device.revoked && !device.pending && device.addedBy.map(removed.contains) == true
+            !device.isSelf && !device.revoked && device.addedBy.map(removed.contains) == true
         }
     }
 

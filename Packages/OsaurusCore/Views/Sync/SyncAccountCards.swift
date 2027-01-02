@@ -3,9 +3,8 @@
 //  osaurus
 //
 //  The Devices page's account version 2 cards: the upgrade (and the devices
-//  holding it up), the new phrase to write down, a phrase-signed request to
-//  remove devices that waits before it takes effect, and the notice after
-//  an admin removed this Mac.
+//  holding it up), the new phrase to write down, and the notice after an
+//  admin's removal.
 //
 
 import OsaurusSync
@@ -156,99 +155,6 @@ struct SyncUpgradeCard: View {
     }
 }
 
-/// Devices waiting for approval: recovered with the phrase, or added by the root alone. Each waits
-/// 72 hours before it gets any keys, unless an admin device lets it in sooner.
-struct SyncPendingSection: View {
-    @Environment(\.theme) private var theme
-    @ObservedObject var account: SyncAccountModel
-    @ObservedObject var status: SyncStatusModel
-    let onRemove: (Device) -> Void
-    let onError: (String) -> Void
-    @State private var approving: String?
-
-    private var waiting: [Device] {
-        status.devices.filter { $0.pending && !$0.revoked && !$0.isSelf }
-    }
-
-    var body: some View {
-        if !waiting.isEmpty {
-            SettingsSection(title: "Waiting for Approval", anchorId: "settings.sync.pending", layout: .plain) {
-                if waiting.contains(where: { account.pendingDevice(for: $0)?.recovery == true }) {
-                    SettingsCallout(
-                        icon: "exclamationmark.shield.fill",
-                        title: "A Device Used Your Recovery Phrase",
-                        message: account.isAdmin
-                            ? "If it's yours, allow it. If you don't recognise it, someone has your recovery phrase: remove the device, then change your phrase in Advanced Sync Settings."
-                            : "If it's yours, allow it on an admin device. If you don't recognise it, someone has your recovery phrase: remove it from an admin device and change your phrase.",
-                        tone: .warning
-                    )
-                }
-                SettingsGroup {
-                    ForEach(waiting, id: \.id) { device in
-                        row(device)
-                    }
-                }
-            }
-        }
-    }
-
-    private func row(_ device: Device) -> some View {
-        SettingsRow(
-            title: device.name,
-            description: Self.detail(device, pending: account.pendingDevice(for: device)),
-            verbatimTitle: true,
-            verbatimDescription: true,
-            leading: { SettingsIconTile(icon: device.devicePlatform.symbol) }
-        ) {
-            HStack(spacing: theme.space.s8) {
-                if account.isAdmin {
-                    SettingsButton(.primary, "Allow", isLoading: approving == device.id, size: .compact) {
-                        approve(device)
-                    }
-                    .disabled(approving != nil)
-                    SettingsOverflowMenu(help: "Device actions") {
-                        Button(role: .destructive) { onRemove(device) } label: {
-                            Label(L("Remove Device…"), systemImage: "trash")
-                        }
-                    }
-                } else {
-                    StatusChip(L("Waiting for Approval"), tone: .warning)
-                }
-            }
-        }
-    }
-
-    /// How it came, and when it gets the chats if nobody acts.
-    static func detail(_ device: Device, pending: PendingDevice?, now: Date = Date()) -> String {
-        let kind = device.devicePlatform.kindLabel
-        let how = pending?.recovery == true ? L("Recovered with your recovery phrase") : L("Waiting for approval")
-        guard let until = pending?.untilMs else { return "\(kind) · \(how)" }
-        let date = Date(timeIntervalSince1970: Double(until) / 1000)
-        guard date > now else { return "\(kind) · \(how)" }
-        let relative = RelativeDateTimeFormatter().localizedString(for: date, relativeTo: now)
-        return String(format: L("%@ · %@ · Gets your chats %@"), kind, how, relative)
-    }
-
-    private func approve(_ device: Device) {
-        guard
-            SyncAccountActions.confirm(
-                String(format: L("Allow %@?"), device.name),
-                L("It gets your chats and agents now instead of after the wait. Only allow a device you recognise."),
-                action: L("Allow")
-            )
-        else { return }
-        approving = device.id
-        Task { @MainActor in
-            defer { approving = nil }
-            do {
-                try await account.approveDevice(device.id)
-            } catch {
-                onError(error.syncUserMessage)
-            }
-        }
-    }
-}
-
 /// After removing an admin: the devices it added that the removal didn't re-grant
 /// (`SyncVersion2.notRegranted`), with a way to remove each.
 struct SyncNotRegrantedNotice: View {
@@ -289,66 +195,90 @@ struct SyncNotRegrantedNotice: View {
     }
 }
 
-/// Phrase-signed requests to remove devices, held back because a waiting device sent them.
-struct SyncRootResetNotices: View {
-    @Environment(\.theme) private var theme
+/// An account from an earlier beta, or adding this Mac to one that was cut off: what happened, and Start
+/// Over, which keeps this Mac's chats. With chats a recovery phrase would unlock, the phrase comes first.
+struct SyncStartOverNotice: View {
     @ObservedObject var account: SyncAccountModel
     @ObservedObject var status: SyncStatusModel
-    let onError: (String) -> Void
-    @State private var ignored: Set<String> = []
-    @State private var confirming: String?
+    let onError: @MainActor (String) -> Void
 
     var body: some View {
-        ForEach(account.pendingRootResets.filter { !ignored.contains($0.hash) }, id: \.hash) { reset in
+        switch SyncVersion2.startOver(account.accountStatus, isPairing: status.pairing == .joining) {
+        case nil:
+            EmptyView()
+        case .earlierBeta?:
             SettingsCallout(
-                icon: "exclamationmark.octagon.fill",
-                title: "Your Recovery Phrase Was Used to Remove Devices",
-                message: Self.message(reset, names: names(reset.revoke), presenter: name(reset.presentedBy)),
-                verbatimMessage: true,
-                tone: .error
+                icon: "arrow.counterclockwise.circle.fill",
+                title: "Your Account Is From an Earlier Beta",
+                message: status.recoveryAvailable
+                    ? "It doesn't sync with this version of Osaurus, so each of your devices has to start over. Your chats stay on each one. Enter your recovery phrase first: starting over would lock the chats it opens."
+                    : "It doesn't sync with this version of Osaurus, so each of your devices has to start over. Your chats stay on each one.",
+                tone: .warning
             ) {
-                HStack(spacing: theme.space.s8) {
-                    SettingsButton(.destructive, "Confirm", isLoading: confirming == reset.hash) { confirm(reset) }
-                        .disabled(confirming != nil)
-                    SettingsButton(.tertiary, "Ignore") { ignored.insert(reset.hash) }
-                }
+                if !status.recoveryAvailable { button(.earlierBeta, role: .primary) }
+            }
+        case .pairingUnfinished?:
+            SettingsCallout(
+                icon: "link.badge.plus",
+                title: "Adding This Mac Didn't Finish",
+                message: status.recoveryAvailable
+                    ? "Add it again with the same device, which usually finishes it."
+                    : "Add it again with the same device, which usually finishes it. If that keeps failing, start over on this Mac and then add it.",
+                tone: .info
+            ) {
+                if !status.recoveryAvailable { button(.pairingUnfinished, role: .secondary) }
             }
         }
     }
 
-    static func message(_ reset: PendingRootReset, names: [String], presenter: String, now: Date = Date()) -> String {
-        let date = Date(timeIntervalSince1970: Double(reset.untilMs) / 1000)
-        let when = RelativeDateTimeFormatter().localizedString(for: date, relativeTo: now)
-        return String(
-            format: L("%@ asked to remove %@. It takes effect %@. Confirm only if you did this. If you didn't, someone has your recovery phrase: change it from an admin device before then."),
-            presenter, names.formatted(.list(type: .and)), when)
+    private func button(_ reason: SyncVersion2.StartOver, role: SettingsButtonRole) -> some View {
+        SettingsButton(role, "Start Over…", isLoading: account.isLeaving) {
+            SyncAccountActions.startOver(reason, account: account, onError: onError)
+        }
+        .disabled(account.isLeaving)
+        .settingsLandingAnchor("settings.sync.startOver")
     }
+}
 
-    private func names(_ keys: [String]) -> [String] {
-        keys.map(name)
+/// On a Mac removed from its version 2 account: what happened, that its chats are read-only, and the
+/// way out that keeps them.
+struct SyncRemovedNotice: View {
+    @ObservedObject var account: SyncAccountModel
+    let onError: @MainActor (String) -> Void
+
+    var body: some View {
+        SettingsCallout(
+            icon: "iphone.slash",
+            title: "This Mac Was Removed",
+            message: "Another of your devices removed it, so it no longer syncs. Its chats are still here to read. To write chats or pair this Mac again, leave the account first.",
+            tone: .warning
+        ) {
+            SettingsButton(.primary, "Leave and Keep Chats…", isLoading: account.isLeaving) {
+                SyncAccountActions.leaveAfterRemoval(account: account, onError: onError)
+            }
+            .disabled(account.isLeaving)
+            .settingsLandingAnchor("settings.sync.leaveKeepChats")
+        }
     }
+}
 
-    private func name(_ key: String) -> String {
-        status.devices.first { $0.id == key }?.name ?? L("an unknown device")
-    }
+/// This Mac's own recovery phrase, after it left the account it was removed from.
+struct SyncPhraseAfterLeaving: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject var account: SyncAccountModel
 
-    private func confirm(_ reset: PendingRootReset) {
-        guard
-            SyncAccountActions.confirm(
-                L("Remove these devices now?"),
-                String(
-                    format: L("%@ will be removed from your account. Do this only if you asked for it."),
-                    names(reset.revoke).formatted(.list(type: .and))),
-                action: L("Remove Now")
-            )
-        else { return }
-        confirming = reset.hash
-        Task { @MainActor in
-            defer { confirming = nil }
-            do {
-                try await account.confirmRootReset(reset.hash)
-            } catch {
-                onError(error.syncUserMessage)
+    var body: some View {
+        if !account.phraseAfterLeaving.isEmpty {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                SettingsCallout(
+                    icon: "key.horizontal.fill",
+                    title: "Write Down Your New Recovery Phrase",
+                    message: "This Mac left the account and has its own recovery phrase. These 24 words open its chats if its sync keys are ever lost. To see them again, go to Developer Tools → Sync.",
+                    tone: .warning
+                ) {
+                    SettingsButton(.secondary, "I Wrote It Down") { account.dismissPhraseAfterLeaving() }
+                }
+                SyncPhraseGrid(words: account.phraseAfterLeaving)
             }
         }
     }

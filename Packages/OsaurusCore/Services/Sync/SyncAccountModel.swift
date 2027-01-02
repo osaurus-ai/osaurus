@@ -4,8 +4,8 @@
 //
 //  Account version 2 on the Devices page: the account's version and this
 //  Mac's role, the upgrade and its new phrase, Add a Device by grant
-//  (`SyncAddDevice`), devices waiting for approval, held-back root resets,
-//  and the notice after this Mac was removed. `SyncStatusModel` keeps the
+//  (`SyncAddDevice`), devices waiting for approval and held-back root
+//  resets, and leaving after this Mac was removed. `SyncStatusModel` keeps the
 //  rest (devices, connections, version 1 pairing).
 //
 
@@ -19,6 +19,8 @@ final class SyncAccountModel: ObservableObject {
 
     /// 1 or 2 as this Mac knows the account; nil until sync opens.
     @Published private(set) var accountVersion: UInt32?
+    /// What the core reports about the account and where this Mac stands in it. Nil until read.
+    @Published private(set) var accountStatus: AccountStatus?
     /// This Mac's role on version 2; nil on version 1.
     @Published private(set) var role: DeviceRole?
     @Published private(set) var blockers: [UpgradeBlocker] = []
@@ -31,23 +33,19 @@ final class SyncAccountModel: ObservableObject {
     /// Where this launch's upgrade took its root from, for the phrase step's wording. After a
     /// relaunch it's nil and the stored wallet link decides.
     @Published private(set) var rootSource: SyncVersion2.RootSource?
-    @Published private(set) var pendingDevices: [PendingDevice] = []
-    @Published private(set) var pendingRootResets: [PendingRootReset] = []
     @Published private(set) var addDevice: SyncAddDevice?
     @Published private(set) var isApproving = false
-    @Published private(set) var removedFromAccount = SyncRemovedNotice.isShown
+    /// The core says this Mac was removed from its version 2 account: everything it holds is
+    /// read-only until it leaves.
+    @Published private(set) var isRemoved = false
+    @Published private(set) var isLeaving = false
+    /// This Mac's own recovery phrase after it left an account, until the user wrote it down.
+    @Published private(set) var phraseAfterLeaving: [String] = []
 
     nonisolated private static let log = Logger(subsystem: "ai.osaurus", category: "sync.account")
     private var observers: [NSObjectProtocol] = []
     private var offerAttempt = 0
     private var offerExpiry: Task<Void, Never>?
-    /// The core `accountVersion` was read from.
-    private weak var versionCore: SyncCore?
-    /// One removal sends `selfRevoked`, and on version 2 `wiped` too: one notice for both.
-    private var removalAnnounced = false
-    /// The version last read from an open core. Unlike `accountVersion` it outlives the core closing,
-    /// as it does while a removed Mac reopens, so the removal notice goes by it.
-    private var knownVersion: UInt32 = 1
 
     private init() {}
 
@@ -57,7 +55,6 @@ final class SyncAccountModel: ObservableObject {
         for name in [
             SyncService.didOpenNotification, SyncService.didReplaceIdentityNotification,
             SyncService.devicesDidChangeNotification, SyncService.didChangeConfigurationNotification,
-            SyncRemovedNotice.didChangeNotification,
         ] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { SyncAccountModel.shared.refresh() }
@@ -75,50 +72,50 @@ final class SyncAccountModel: ObservableObject {
 
     private struct Snapshot: Sendable {
         var version: UInt32 = 1
+        var status: AccountStatus?
         var role: DeviceRole?
+        var removed = false
         var blockers: [UpgradeBlocker] = []
         var holdsPhrase = false
-        var pending: [PendingDevice] = []
-        var resets: [PendingRootReset] = []
     }
 
     var isOffered: Bool { SyncVersion2.isOffered(SyncConfigurationStore.load()) }
     var isVersion2: Bool { (accountVersion ?? 1) >= 2 }
     /// On version 2 only an admin device adds or approves devices.
     var isAdmin: Bool { role == .admin }
+    /// The account is from an earlier beta: nothing syncs and no device can be added until this Mac
+    /// starts over (`startOver`).
+    var needsReset: Bool { accountStatus?.needsReset == true }
 
     var card: SyncVersion2.Card {
         let status = SyncStatusModel.shared
         return SyncVersion2.card(
-            offered: isOffered, isOpen: status.isOpen, revoked: status.revoked,
+            offered: isOffered, isOpen: status.isOpen, revoked: status.revoked, needsReset: needsReset,
             accountVersion: accountVersion, blockers: blockers,
             holdsUnsavedPhrase: holdsUnsavedPhrase, revealed: revealedPhrase)
     }
 
     func refresh() {
-        removedFromAccount = SyncRemovedNotice.isShown
         guard let core = SyncService.shared.core else {
             accountVersion = nil
+            accountStatus = nil
             role = nil
+            isRemoved = false
             blockers = []
             holdsUnsavedPhrase = false
-            pendingDevices = []
-            pendingRootResets = []
             return
         }
         let offered = isOffered
         Task {
             let snapshot = await Task.detached(priority: .utility) { Self.read(core, offered: offered) }.value
-            guard SyncService.shared.core === core, !self.readsAsRemoved(snapshot.version, core: core) else { return }
-            self.versionCore = core
+            guard SyncService.shared.core === core else { return }
             self.accountVersion = snapshot.version
-            self.knownVersion = snapshot.version
+            if self.accountStatus != snapshot.status { self.accountStatus = snapshot.status }
             self.role = snapshot.role
+            if self.isRemoved != snapshot.removed { self.isRemoved = snapshot.removed }
             self.blockers = snapshot.blockers
             self.holdsUnsavedPhrase = snapshot.holdsPhrase
             if !snapshot.holdsPhrase { self.revealedPhrase = [] }
-            self.pendingDevices = snapshot.pending
-            self.pendingRootResets = snapshot.resets
         }
     }
 
@@ -126,79 +123,42 @@ final class SyncAccountModel: ObservableObject {
     nonisolated private static func read(_ core: SyncCore, offered: Bool) -> Snapshot {
         var snapshot = Snapshot()
         snapshot.version = (try? core.accountVersion()) ?? 1
+        snapshot.status = try? core.accountStatus()
         if snapshot.version >= 2 {
-            snapshot.role = (try? core.devices())?.first(where: \.isSelf)?.role
+            let me = (try? core.devices())?.first(where: \.isSelf)
+            snapshot.role = me?.role
+            snapshot.removed = me?.revoked == true
             // On version 2 the phrase is there only while this Mac holds the root unconfirmed.
             snapshot.holdsPhrase = !((try? core.recoveryPhrase()) ?? []).isEmpty
-            snapshot.pending = (try? core.pendingDevices()) ?? []
-            snapshot.resets = (try? core.pendingRootResets()) ?? []
         } else if offered {
             snapshot.blockers = (try? core.upgradeBlockers()) ?? []
         }
         return snapshot
     }
 
-    /// On version 2 the core wipes this Mac before it says it was removed, and reads version 1 from
-    /// then until it reopens. Until then the version known before stands: it picks the notice.
-    private func readsAsRemoved(_ version: UInt32, core: SyncCore) -> Bool {
-        versionCore === core && isVersion2 && version < 2
-    }
-
     private func handle(_ event: CoreEvent) {
         switch event {
         case .pairingApproval, .pairingFailed, .pairingOfferClosed, .paired:
-            if case .paired = event {
-                removalAnnounced = false
-                if removedFromAccount { dismissRemovedNotice() }
-            }
             guard var flow = addDevice else { break }
             flow.apply(event) { SyncService.shared.deviceName(forKey: $0) }
             addDevice = flow
             if !flow.isOfferOpen { offerExpiry?.cancel() }
-        case let .devicePending(_, name, _, recovery, untilMs):
-            let until = Date(timeIntervalSince1970: Double(untilMs) / 1000)
-            let when = until.formatted(date: .abbreviated, time: .shortened)
-            ToastManager.shared.warning(
-                recovery ? L("A device recovered your account") : L("A device is waiting for approval"),
-                message: String(
-                    format: L("%@ gets your chats on %@ unless you remove it. If it's yours, allow it on the Devices page."),
-                    name, when))
-        case let .rootResetPending(_, revoke, _, _):
-            ToastManager.shared.warning(
-                L("Someone used your recovery phrase"),
-                message: String(
-                    format: L("A device asked to remove %lld of your devices with your recovery phrase. Check the Devices page."),
-                    revoke.count))
         case .selfRevoked:
-            announceRemoval(wiped: false)
-        case .wiped:
-            announceRemoval(wiped: true)
+            // Either version: the core stops syncing and keeps every chat, read-only.
+            ToastManager.shared.warning(
+                L("This Mac was removed from your devices"),
+                message: isVersion2
+                    ? L("Its chats are still here to read. Open Devices to leave the account.")
+                    : L("Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to bring it back."))
         default:
             break
         }
         switch event {
-        case .identityChanged, .devicesChanged, .devicePending, .rootResetPending, .deviceAdded, .peerRevoked, .wiped:
+        case .identityChanged, .devicesChanged, .deviceAdded, .peerRevoked, .selfRevoked,
+            .accountStatusChanged:
             refresh()
         default:
             break
-        }
-    }
-
-    /// Removed from a version 2 account, the core has already wiped this Mac when either event
-    /// arrives, so the notice goes by the version known before (`readsAsRemoved`, `knownVersion`).
-    private func announceRemoval(wiped: Bool) {
-        guard !removalAnnounced else { return }
-        removalAnnounced = true
-        if knownVersion >= 2 || wiped {
-            removedFromAccount = true
-            SyncRemovedNotice.record()
-            ToastManager.shared.warning(
-                L("This Mac was removed from your Osaurus account"),
-                message: L("Its synced chats were erased from this Mac. Chats that were only on this Mac are still here."))
-        } else {
-            ToastManager.shared.warning(
-                L("This Mac was removed from your devices"),
-                message: L("Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to bring it back."))
         }
     }
 
@@ -210,8 +170,6 @@ final class SyncAccountModel: ObservableObject {
             guard version >= 2 else { return (version, nil) }
             return (version, (try? core.devices())?.first(where: \.isSelf)?.role)
         }.value
-        guard !readsAsRemoved(version, core: core) else { return accountVersion ?? version }
-        versionCore = core
         accountVersion = version
         self.role = role
         return version
@@ -237,7 +195,9 @@ final class SyncAccountModel: ObservableObject {
                 defer { entropy.zeroOut() }
                 let root = entropy
                 let words = try await Task.detached(priority: .userInitiated) { () throws -> [String] in
-                    let rotation = try core.upgradeAccount(rootEntropy: root)
+                    // A device left out is cut off, so every one goes in.
+                    let devices = try core.upgradeCandidates().map(\.device)
+                    let rotation = try core.upgradeAccount(rootEntropy: root, devices: devices)
                     Self.log.notice("account upgraded to version 2, \(rotation.rotated.count, privacy: .public) conversations rotated")
                     return try core.recoveryPhrase()
                 }.value
@@ -297,22 +257,42 @@ final class SyncAccountModel: ObservableObject {
 
     func dismissUpgradeError() { upgradeError = nil }
 
-    /// From an admin device: a new root the core makes, so the wallet no longer derives it.
-    /// The new phrase waits on the Devices page until the user says they saved it.
-    func changePhrase(oldPhrase: String) async throws {
-        guard let core = SyncService.shared.core else { return }
-        let words = oldPhrase.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-        let phrase = try await Task.detached(priority: .userInitiated) { () throws -> [String] in
-            _ = try core.rotateRoot(oldPhrase: words)
-            return try core.recoveryPhrase()
-        }.value
+    // MARK: - Leaving after a removal, and starting over
+
+    /// Leaves the account this Mac was removed from and keeps its chats, read-only except some
+    /// that never synced (docs/SYNC.md). This Mac is then a new device in no account, with
+    /// its own recovery phrase to write down. Nothing is sent to the old account.
+    func leaveAfterRemoval() async throws {
+        try await leave { try await SyncStatusModel.shared.signOut(keepConversations: true) }
+    }
+
+    /// Starts this Mac over in no account, keeping its chats. Only on the user's say-so, on each device
+    /// by itself; the core refuses it when there is nothing to start over from.
+    func startOver() async throws {
+        try await leave { try await SyncStatusModel.shared.startOver() }
+    }
+
+    /// The old chats of a version 2 account, opened with its phrase (`SyncWayBack.PhraseResult.opensOldChats`).
+    func openOldChats(phrase: String) async throws {
+        try await leave { try await SyncStatusModel.shared.openOldChats(phrase: phrase) }
+    }
+
+    private func leave(_ action: @MainActor () async throws -> Void) async throws {
+        guard !isLeaving else { return }
+        isLeaving = true
+        defer { isLeaving = false }
+        try await action()
         SyncWalletLink.clear()
-        rootSource = .random
-        revealedPhrase = phrase
-        holdsUnsavedPhrase = !phrase.isEmpty
-        SyncStatusModel.shared.refresh()
+        isRemoved = false
+        if let core = SyncService.shared.core {
+            // This Mac has left either way; without the words here they're in Developer Tools → Sync.
+            phraseAfterLeaving =
+                await Task.detached(priority: .userInitiated) { (try? core.recoveryPhrase()) ?? [] }.value
+        }
         refresh()
     }
+
+    func dismissPhraseAfterLeaving() { phraseAfterLeaving = [] }
 
     // MARK: - Add a Device
 
@@ -388,52 +368,5 @@ final class SyncAccountModel: ObservableObject {
         offerExpiry?.cancel()
         addDevice?.declined()
         Task.detached(priority: .userInitiated) { try? core.rejectPairing(device: approval.device) }
-    }
-
-    // MARK: - Pending devices and root resets
-
-    /// Lets a waiting device in now instead of at its `untilMs`.
-    func approveDevice(_ device: String) async throws {
-        guard let core = SyncService.shared.core else { return }
-        _ = try await Task.detached(priority: .userInitiated) { try core.approveDevice(device: device) }.value
-        refresh()
-        SyncStatusModel.shared.refresh()
-    }
-
-    /// Publishes a held-back root reset now. Only on the user's say-so: it removes devices.
-    func confirmRootReset(_ hash: String) async throws {
-        guard let core = SyncService.shared.core else { return }
-        try await Task.detached(priority: .userInitiated) { try core.confirmRootReset(hash: hash) }.value
-        refresh()
-        SyncStatusModel.shared.refresh()
-    }
-
-    func pendingDevice(for device: Device) -> PendingDevice? {
-        pendingDevices.first { $0.device == device.id }
-    }
-
-    func dismissRemovedNotice() {
-        SyncRemovedNotice.dismiss()
-        removedFromAccount = false
-        removalAnnounced = false
-    }
-}
-
-/// "This Mac was removed from your Osaurus account": kept until dismissed, across relaunches, since
-/// the removal can land while nobody is looking.
-enum SyncRemovedNotice {
-    static let defaultsKey = "sync.removedFromAccount"
-    static let didChangeNotification = Notification.Name("SyncRemovedNotice.didChange")
-
-    static var isShown: Bool { UserDefaults.standard.bool(forKey: defaultsKey) }
-
-    /// From the core's listener thread.
-    static func record() {
-        UserDefaults.standard.set(true, forKey: defaultsKey)
-        DispatchQueue.main.async { NotificationCenter.default.post(name: didChangeNotification, object: nil) }
-    }
-
-    static func dismiss() {
-        UserDefaults.standard.removeObject(forKey: defaultsKey)
     }
 }

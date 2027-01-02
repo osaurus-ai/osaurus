@@ -847,6 +847,42 @@ public enum SettingsSearchIndex {
                 "Each other device's ⋯ menu has Can Use This Mac (whether it may run agents here, answer this Mac's approvals and secret prompts, and manage its agents and workflows; a device this Mac pairs is allowed, one added through another Mac starts off) and Remove Device…."
         ),
         .init(
+            id: "settings.sync.goBack",
+            tab: .devices,
+            section: "Your Chats Were Updated",
+            title: "Go Back…",
+            keywords: [
+                "go back", "earlier version", "previous version", "older version", "downgrade", "roll back", "rollback",
+                "undo update", "chats were updated", "copy from before", "restore chats from before the update",
+            ],
+            disambiguation:
+                "Shown on the Devices page for 14 days after an update changed how synced chats are stored. Puts the copy from before the update back and downloads the earlier version of Osaurus. Not shown on an upgraded account (account version 2), which can't go back. It refuses, and changes nothing, if a person or device was removed or a role changed since the update. Not Copy Earlier Chats Again, which brings in chats from before sync."
+        ),
+        .init(
+            id: "settings.sync.startOver",
+            tab: .devices,
+            section: "Your Account Is From an Earlier Beta",
+            title: "Start Over…",
+            keywords: [
+                "start over", "account from an earlier beta", "earlier beta", "account doesn't sync", "new sync account",
+                "adding this mac didn't finish", "pairing didn't finish",
+            ],
+            disambiguation:
+                "Shown on the Devices page only when this Mac's sync account is from an earlier beta, or when adding this Mac to an account was cut off. This Mac leaves that account and its chats stay on it; then add each device again. With chats that a recovery phrase would unlock, the phrase has to be entered first. Not Sign Out and Keep Chats, which is for an account that works."
+        ),
+        .init(
+            id: "settings.sync.leaveKeepChats",
+            tab: .devices,
+            section: "This Mac Was Removed",
+            title: "Leave and Keep Chats…",
+            keywords: [
+                "this mac was removed", "removed from account", "leave account", "chats are read-only", "read only chats",
+                "pair this mac again",
+            ],
+            disambiguation:
+                "Shown on the Devices page, and in Developer Tools ▸ Sync, only after another device removed this Mac from an upgraded account. Its chats stay to read, and it can be paired again. Not Sign Out and Keep Chats, which is for a Mac that is still in its account."
+        ),
+        .init(
             id: "settings.sync.addDevice",
             tab: .devices,
             section: "Add Device",
@@ -864,18 +900,6 @@ public enum SettingsSearchIndex {
             section: "Add Device",
             title: "Adding a Mac?",
             keywords: ["pairing link", "join account", "join another device", "paste pairing link", "another mac"]
-        ),
-        .init(
-            id: "settings.sync.pending",
-            tab: .devices,
-            section: "Waiting for Approval",
-            title: "Waiting for Approval",
-            keywords: [
-                "pending device", "approve device", "allow device", "recovered device", "used my recovery phrase",
-                "unknown device", "72 hours",
-            ],
-            disambiguation:
-                "Shown on account version 2 when a device recovered with the recovery phrase, or was added without an admin device, and waits before it gets your chats. An admin Mac can Allow it or Remove Device…."
         ),
         .init(
             id: "settings.devices.iPhoneApp",
@@ -977,15 +1001,6 @@ public enum SettingsSearchIndex {
             ],
             disambiguation:
                 "Shown when this Mac still has the chat history from before sync (~/.osaurus/chat-history). Copies those chats back in; chats already here and chats you deleted are skipped. Chats made after the move to sync aren't in it: Restore From Phrase or the Devices page brings those back."
-        ),
-        .init(
-            id: "settings.sync.changePhrase",
-            tab: .syncAdvanced,
-            section: "Recovery",
-            title: "Change Recovery Phrase",
-            keywords: ["new recovery phrase", "rotate phrase", "leaked phrase", "someone has my phrase", "replace phrase"],
-            disambiguation:
-                "Account version 2, admin devices only: enter the current phrase, then write down the new one. The old phrase stops working."
         ),
         .init(
             id: "settings.sync.accountVersion2",

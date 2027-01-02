@@ -261,12 +261,15 @@ public final class CrashReportingService {
         /// The sync store didn't open; `code` is the `SyncErrorCode`, nil for
         /// an error that isn't a `SyncError`.
         case openFailed(code: UInt32?, afterNewerBuild: Bool)
+        /// The update of the store's format stopped at `step` with the error `cause`. `restored`: it is as it was.
+        case updateFailed(step: String, cause: UInt32, restored: Bool)
         /// Databases of chats set aside to wait for a recovery phrase.
         case setAside(count: Int)
 
         var reportKey: String {
             switch self {
             case let .openFailed(code, _): "open-failed-\(code.map(String.init) ?? "other")"
+            case let .updateFailed(step, cause, restored): "update-failed-\(step)-\(cause)-\(restored)"
             case .setAside: "set-aside"
             }
         }
@@ -298,6 +301,17 @@ public final class CrashReportingService {
                 "sync.problem": "open_failed",
                 "sync.error_code": codeTag,
                 "sync.after_newer_build": afterNewerBuild ? "yes" : "no",
+            ]
+            return event
+        case let .updateFailed(step, cause, restored):
+            let event = Event(level: .error)
+            event.message = SentryMessage(formatted: "Sync store update failed: \(step), code \(cause)")
+            event.fingerprint = ["sync-store-problem", "update-failed", step, String(cause)]
+            event.tags = [
+                "sync.problem": "update_failed",
+                "sync.update_step": step,
+                "sync.error_code": String(cause),
+                "sync.update_restored": restored ? "yes" : "no",
             ]
             return event
         case let .setAside(count):

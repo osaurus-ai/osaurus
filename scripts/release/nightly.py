@@ -32,7 +32,12 @@ NIGHTLY_FOLDER = "nightly"
 DOWNLOAD_PREFIX = f"https://huggingface.co/datasets/{HF_RELEASES_REPO}/resolve/main/{NIGHTLY_FOLDER}/"
 FEED_URL = DOWNLOAD_PREFIX + "appcast.xml"
 LATEST_DMG_NAME = "Osaurus-nightly.dmg"
+# The newest DMGs are always kept, and every one for three weeks. That is more than the 14 days the sync core keeps
+# the copy from before a store update: Osaurus installs the nightly the person had before when they go back
+# (`SyncEarlierVersion.swift`).
 KEEP_DMGS = 5
+KEEP_DAYS = 21
+NOTICE = Path("docs/NIGHTLY_NOTICE.md")
 MAX_NOTE_LINES = 100
 _ITEM = re.compile(r"[ \t]*<item>.*?</item>", re.DOTALL)
 _NIGHTLY_DMG = re.compile(r"^Osaurus-\d+\.\d+\.\d+-nightly\.(\d+)\.dmg$")
@@ -92,8 +97,10 @@ def env_lines(resolved):
     ]
 
 
-def release_notes(stable_tag, subjects, sha):
-    lines = [f"Nightly build of `main` at {sha[:12]}. Changes since {stable_tag}:", ""]
+def release_notes(stable_tag, subjects, sha, notice=""):
+    """`notice` is what people need to know before they install, ahead of the list of changes."""
+    lines = [notice.strip(), ""] if notice.strip() else []
+    lines += [f"Nightly build of `main` at {sha[:12]}. Changes since {stable_tag}:", ""]
     shown = subjects[:MAX_NOTE_LINES]
     lines += [f"- {subject}" for subject in shown]
     if len(subjects) > len(shown):
@@ -185,16 +192,28 @@ def _feed_versions(text):
     return versions
 
 
-def stale_dmgs(paths, keep=KEEP_DMGS):
-    """Versioned nightly DMGs beyond the newest `keep`; the stable link and other files are never listed."""
+def stale_dmgs(published, keep=KEEP_DMGS, days=KEEP_DAYS, now=None):
+    """Versioned nightly DMGs beyond the newest `keep` and published more than `days` ago. `published` has the time of
+    each path, or None where it isn't known, which keeps it. The stable link and other files are never listed."""
+    oldest = (now or datetime.datetime.now(datetime.timezone.utc)) - datetime.timedelta(days=days)
     dmgs = []
-    for path in paths:
+    for path in published:
         name = path.rsplit("/", 1)[-1]
         match = _NIGHTLY_DMG.match(name)
         if match:
             dmgs.append((int(match.group(1)), path))
     dmgs.sort(reverse=True)
-    return [path for _, path in dmgs[keep:]]
+    return [path for _, path in dmgs[keep:] if published[path] is not None and published[path] < oldest]
+
+
+def published_times(lines):
+    """`path<TAB>ISO time` lines, the time left out where it isn't known."""
+    times = {}
+    for line in lines:
+        path, _, time = line.strip().partition("\t")
+        if path:
+            times[path] = datetime.datetime.fromisoformat(time) if time else None
+    return times
 
 
 def manifest(display, build, sha, dmg_name, size, digest):
@@ -219,6 +238,7 @@ def main(argv=None):
     export.add_argument("--ref", default="HEAD")
     notes = commands.add_parser("notes", help="write release notes: first-parent changes since the last stable tag")
     notes.add_argument("--ref", default="HEAD")
+    notes.add_argument("--notice", type=Path, default=NOTICE, help="text to put first, if the file exists")
     notes.add_argument("--output", required=True, type=Path)
     feed = commands.add_parser("feed", help="write the one-item nightly feed from generate_appcast output")
     feed.add_argument("--generated", required=True, type=Path)
@@ -228,7 +248,7 @@ def main(argv=None):
     feed.add_argument("--signature", required=True, type=Path, help="`sign_update <dmg>` output")
     feed.add_argument("--live", type=Path, help="the currently published nightly feed, if any")
     feed.add_argument("--output", required=True, type=Path)
-    prune = commands.add_parser("prune", help="print nightly DMG paths (one per stdin line) to delete")
+    prune = commands.add_parser("prune", help="print nightly DMG paths to delete; stdin has `path<TAB>ISO time` lines")
     prune.add_argument("--keep", type=int, default=KEEP_DMGS)
     latest = commands.add_parser("manifest", help="write latest.json for a nightly DMG")
     latest.add_argument("--version", required=True)
@@ -251,7 +271,8 @@ def main(argv=None):
             subjects = [line for line in git("log", "--first-parent", "--pretty=%s",
                                              f"{tag}..{arguments.ref}").splitlines() if line.strip()]
             sha = git("rev-parse", arguments.ref).strip()
-            arguments.output.write_text(release_notes(tag, subjects, sha), encoding="utf-8")
+            notice = arguments.notice.read_text(encoding="utf-8") if arguments.notice.exists() else ""
+            arguments.output.write_text(release_notes(tag, subjects, sha, notice), encoding="utf-8")
         elif arguments.command == "feed":
             live = arguments.live.read_text(encoding="utf-8") if arguments.live and arguments.live.exists() else None
             text = nightly_feed(arguments.generated.read_text(encoding="utf-8"), arguments.version,
@@ -260,7 +281,7 @@ def main(argv=None):
             arguments.output.write_text(text, encoding="utf-8")
             print(f"nightly feed offers {arguments.version} ({arguments.build_version})")
         elif arguments.command == "prune":
-            for path in stale_dmgs([line.strip() for line in sys.stdin if line.strip()], arguments.keep):
+            for path in stale_dmgs(published_times(sys.stdin), arguments.keep):
                 print(path)
         else:
             payload = manifest(arguments.version, arguments.build_version, arguments.commit, arguments.dmg.name,

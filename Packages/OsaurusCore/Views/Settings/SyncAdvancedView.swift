@@ -27,8 +27,6 @@ struct SyncAdvancedView: View {
     @State private var phrase: [String]?
     @State private var restoreText = ""
     @State private var isRestoring = false
-    @State private var isChangingPhrase = false
-    @State private var oldPhraseText = ""
     @State private var isSigningOut = false
     @State private var actionError: String?
 
@@ -70,13 +68,14 @@ struct SyncAdvancedView: View {
     @ViewBuilder
     private var notices: some View {
         if let error = model.openError {
-            SettingsCallout(icon: "exclamationmark.triangle.fill", title: "Sync Isn't Running", message: error, tone: .error) {
-                SettingsButton(.secondary, "Try again") { model.retryOpen() }
-            }
+            SyncNotRunningNotice(error: error, needsUpdate: model.openNeedsUpdate) { model.retryOpen() }
         }
-        if model.revoked, !account.isVersion2 {
+        if account.isRemoved {
+            SyncRemovedNotice(account: account, onError: { actionError = $0 })
+        } else if model.revoked, !account.isVersion2 {
             SyncWayBackNotice(model: model, onPair: DevicesPage.requestAdd, onError: { actionError = $0 })
         }
+        SyncPhraseAfterLeaving(account: account)
         SyncLocalNetworkCallout(model: model)
         if let actionError {
             SettingsCallout(icon: "exclamationmark.circle.fill", title: "That Didn't Work", message: actionError, tone: .error) {
@@ -296,7 +295,7 @@ struct SyncAdvancedView: View {
             )
             SettingsPickerRow(
                 title: "Offer Account Version 2",
-                description: "Whether the Devices page offers to upgrade a version 1 account to device grants. Osaurus doesn't offer it for now. An account that's already upgraded stays upgraded.",
+                description: "Whether the Devices page offers to upgrade a version 1 account to device grants, and whether this Mac can join an upgraded account. Osaurus doesn't offer it for now. An account that's already upgraded stays upgraded.",
                 anchorId: "settings.sync.accountVersion2",
                 style: .menu,
                 selection: Binding(
@@ -386,7 +385,7 @@ struct SyncAdvancedView: View {
         }
     }
 
-    /// Version 2: no device keeps the phrase once it's saved; an admin device can replace it.
+    /// Version 2: no device keeps the phrase once it's saved, and the core can't change it yet.
     @ViewBuilder
     private var version2Recovery: some View {
         SettingsRow(
@@ -397,38 +396,6 @@ struct SyncAdvancedView: View {
             anchorId: "settings.sync.recoveryPhrase"
         ) {
             EmptyView()
-        }
-        if account.isAdmin {
-            SettingsRow(
-                title: "Change Recovery Phrase",
-                description: "If someone else has your phrase, replace it. Enter the current phrase, then write down the new one. The old phrase stops working.",
-                anchorId: "settings.sync.changePhrase"
-            ) {
-                SettingsButton(.secondary, isChangingPhrase ? "Cancel" : "Change…") {
-                    isChangingPhrase.toggle()
-                    oldPhraseText = ""
-                }
-                .disabled(!model.isOpen)
-            }
-            if isChangingPhrase {
-                SyncRestoreForm(text: $oldPhraseText) { changePhrase() }
-            }
-        }
-    }
-
-    private func changePhrase() {
-        let old = oldPhraseText
-        SyncAccountActions.asOwner(L("change your sync recovery phrase")) {
-            Task { @MainActor in
-                do {
-                    try await account.changePhrase(oldPhrase: old)
-                    isChangingPhrase = false
-                    oldPhraseText = ""
-                    AppDelegate.shared?.showManagementWindow(initialTab: .devices)
-                } catch {
-                    actionError = error.syncUserMessage
-                }
-            }
         }
     }
 
@@ -454,13 +421,12 @@ struct SyncAdvancedView: View {
         guard SyncAccountActions.confirm(L("Use your Osaurus recovery phrase for sync?"), message, action: L("Use Phrase"))
         else { return }
         SyncAccountActions.asOwner(L("change your sync recovery phrase")) {
-            do {
-                try SyncAccountActions.useWalletPhrase(model: model)
-                phrase = nil
-                isRestoring = false
-            } catch {
-                actionError = error.syncUserMessage
-            }
+            SyncAccountActions.useWalletPhrase(
+                model: model,
+                onDone: {
+                    phrase = nil
+                    isRestoring = false
+                }, onError: { actionError = $0 })
         }
     }
 
@@ -499,15 +465,18 @@ struct SyncAdvancedView: View {
         SettingsDestructiveZone(title: "Sign Out") {
             SettingsDestructiveRow(
                 title: "Sign Out and Keep Chats",
-                description: SyncWayBack.keepChatsDescription(removed: model.revoked),
+                description: SyncWayBack.keepChatsDescription(removed: cannotKeepChats),
                 actionTitle: "Sign Out…",
                 severity: .warning,
                 anchorId: "settings.sync.signOutKeep"
             ) {
-                confirmSignOut(keepConversations: true)
+                if account.isRemoved {
+                    SyncAccountActions.leaveAfterRemoval(account: account, onError: { actionError = $0 })
+                } else {
+                    confirmSignOut(keepConversations: true)
+                }
             }
-            // The core refuses it once this Mac was removed.
-            .disabled(!model.isOpen || isSigningOut || model.revoked)
+            .disabled(!model.isOpen || isSigningOut || cannotKeepChats)
             SettingsDestructiveRow(
                 title: "Sign Out and Remove Chats",
                 description: SyncWayBack.removeChatsDescription(removed: model.revoked),
@@ -519,6 +488,9 @@ struct SyncAdvancedView: View {
             .disabled(!model.isOpen || isSigningOut)
         }
     }
+
+    /// The core won't sign a Mac out with its chats once it was removed from a version 1 account.
+    private var cannotKeepChats: Bool { model.revoked && !account.isVersion2 }
 
     private func confirmSignOut(keepConversations: Bool) {
         let confirmed =
