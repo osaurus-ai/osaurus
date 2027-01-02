@@ -1084,10 +1084,12 @@ struct MLXBatchAdapter {
     /// requests take no lease and still share the engine; the engine decodes a drafted request
     /// autoregressively if it arrives while batched slots are active.
     ///
-    /// Covers DFlash 2 (including MiniCPM's DSpark drafter, which runs on the DFlash 2 path) and
-    /// DeepSeek-V4.1's bundled dSpark head (`DraftStrategy.dspark`, a separate strategy).
+    /// Covers native MTP, DFlash 2 (including MiniCPM's DSpark drafter, which runs on the
+    /// DFlash 2 path), DeepSeek-V4.1's bundled dSpark head (`DraftStrategy.dspark`), Uno,
+    /// and block diffusion — all of which execute on `BatchEngine`'s exclusive solo path.
     static func requiresSoloLease(maxBatchSize: Int, draftStrategy: MLXLMCommon.DraftStrategy?) -> Bool {
         maxBatchSize == 1
+            || draftStrategy?.usesNativeMTP == true
             || draftStrategy?.usesDFlash2 == true
             || draftStrategy?.usesDSpark == true
             || draftStrategy?.usesUno == true
@@ -1668,6 +1670,25 @@ struct MLXBatchAdapter {
         return context
     }
 
+    /// Build the request-local decoding-time tool-choice constraint for vmlx-swift.
+    /// Returns `nil` for `auto`, `none`, omitted `tool_choice`, or when `jsonSchema`
+    /// is active so ordinary generation remains untouched.
+    static func makeToolChoiceConstraint(
+        toolChoice: ToolChoiceOption?,
+        jsonSchema: String?
+    ) -> MLXLMCommon.ToolChoiceConstraint? {
+        guard jsonSchema == nil, let toolChoice else { return nil }
+        switch toolChoice {
+        case .required:
+            return .required
+        case .function(let target):
+            let name = target.function.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? nil : .function(name)
+        case .auto, .none:
+            return nil
+        }
+    }
+
     private static func toolChoiceRequiresLocalCall(_ toolChoice: ToolChoiceOption?) -> Bool {
         guard let toolChoice else { return false }
         switch toolChoice {
@@ -2139,6 +2160,8 @@ struct MLXBatchAdapter {
             throw error
         }
         mlxParams.jsonSchema = generation.jsonSchema
+        mlxParams.toolChoiceConstraint = Self.makeToolChoiceConstraint(
+            toolChoice: toolChoice, jsonSchema: generation.jsonSchema)
         let upstream = await engine.generate(
             input: prepared.input,
             parameters: mlxParams

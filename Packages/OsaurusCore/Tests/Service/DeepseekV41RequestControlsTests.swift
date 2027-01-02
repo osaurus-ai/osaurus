@@ -141,16 +141,16 @@ struct DeepseekV41RequestControlsTests {
                 as? Bool == false)
     }
 
-    /// V4.1 dSpark drafts only on the engine's exclusive solo path, so under continuous batching a
-    /// second dSpark request must queue on the solo lease (as DFlash 2 does) instead of running
-    /// without speculation. Ordinary and native-MTP requests keep sharing the batched engine.
+    /// V4.1 dSpark, DFlash 2, and native MTP all draft on the engine's exclusive solo path, so
+    /// under continuous batching concurrent requests must queue on the solo lease instead of
+    /// colliding or losing speculation. Ordinary AR requests keep sharing the batched engine.
     @Test func v41DSparkTakesTheSoloLeaseUnderContinuousBatching() {
         let drafter = FileManager.default.temporaryDirectory.appendingPathComponent(
             "dspark", isDirectory: true)
         #expect(MLXBatchAdapter.requiresSoloLease(maxBatchSize: 4, draftStrategy: .dspark(drafterPath: drafter)))
         #expect(MLXBatchAdapter.requiresSoloLease(maxBatchSize: 4, draftStrategy: .dflash2(drafterPath: drafter)))
+        #expect(MLXBatchAdapter.requiresSoloLease(maxBatchSize: 4, draftStrategy: .nativeMTP(depth: 2)))
         #expect(!MLXBatchAdapter.requiresSoloLease(maxBatchSize: 4, draftStrategy: nil))
-        #expect(!MLXBatchAdapter.requiresSoloLease(maxBatchSize: 4, draftStrategy: .nativeMTP(depth: 2)))
         #expect(MLXBatchAdapter.requiresSoloLease(maxBatchSize: 1, draftStrategy: nil))
     }
 
