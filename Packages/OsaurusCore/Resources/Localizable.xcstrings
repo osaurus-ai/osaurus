@@ -16954,6 +16954,40 @@
         }
       }
     },
+    "Couldn't retry the failed sessions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die fehlgeschlagenen Sitzungen konnten nicht erneut versucht werden."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "실패한 세션을 다시 시도할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не удалось повторить обработку сессий с ошибкой."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法重试失败的会话。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無法重試失敗的工作階段。"
+          }
+        }
+      }
+    },
     "Covered by %@" : {
 
     },
@@ -16996,6 +17030,40 @@
     },
     "Delete all saved decisions?" : {
 
+    },
+    "Distill the sessions that hit the retry cap again, loading the core model if needed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sitzungen, die das Wiederholungslimit erreicht haben, erneut destillieren; bei Bedarf wird das Kernmodell geladen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "재시도 한도에 도달한 세션을 다시 증류합니다. 필요하면 코어 모델을 로드합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Повторно обработать сессии, достигшие лимита попыток; при необходимости загрузится основная модель"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新提炼已达重试上限的会话，必要时加载核心模型"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新提煉已達重試上限的工作階段，必要時載入核心模型"
+          }
+        }
+      }
     },
     "Don't Run" : {
 
@@ -17268,6 +17336,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "输入网址"
+          }
+        }
+      }
+    },
+    "Failed sessions retried" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fehlgeschlagene Sitzungen erneut verarbeitet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "실패한 세션을 다시 처리했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сессии с ошибкой обработаны повторно"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已重试失败的会话"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已重試失敗的工作階段"
           }
         }
       }
@@ -18413,6 +18515,40 @@
         }
       }
     },
+    "Retry failed sessions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fehlgeschlagene Sitzungen erneut versuchen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "실패한 세션 다시 시도"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Повторить сессии с ошибкой"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重试失败的会话"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重試失敗的工作階段"
+          }
+        }
+      }
+    },
     "Same as cloud models" : {
       "localizations" : {
         "de" : {
@@ -18443,6 +18579,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "与云端模型相同"
+          }
+        }
+      }
+    },
+    "Some sessions are still not distilled. Check Recent Activity." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einige Sitzungen sind noch nicht destilliert. Siehe Letzte Aktivität."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "일부 세션이 아직 증류되지 않았습니다. 최근 활동을 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Некоторые сессии ещё не обработаны. Проверьте недавнюю активность."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "部分会话仍未提炼。请查看最近活动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "部分工作階段仍未提煉。請查看最近活動。"
           }
         }
       }
@@ -325766,7 +325936,7 @@
     "Some arguments are placeholders; the server stays off until you edit them." : {
 
     },
-    "Some buffered turns hit the retry cap and were dead-lettered. Check Recent Activity for the failing reason, then backfill or re-ingest after fixing the model/configuration problem." : {
+    "Some buffered turns hit the retry cap and were dead-lettered. Check Recent Activity for the failing reason, fix the model/configuration problem, then choose Retry failed sessions." : {
 
     },
     "Some components are not honored yet" : {

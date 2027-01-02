@@ -459,6 +459,22 @@ extension MemoryView {
                 .localizedHelp("Distill buffered turns now, loading the core model if needed")
             }
         }
+        if pendingSignals.deadLetteredSignals > 0 {
+            HStack {
+                Spacer()
+                Button(action: runRetryDeadLettered) {
+                    HStack(spacing: theme.space.s6) {
+                        Image(systemName: "arrow.clockwise")
+                            .glyphSize(.footnote)
+                        Text(isDistilling ? L("Distilling...") : L("Retry failed sessions"))
+                            .font(SettingsFont.compactLabel)
+                    }
+                }
+                .assignedSettingsButtonStyle()
+                .disabled(isDistilling || !config.enabled)
+                .localizedHelp("Distill the sessions that hit the retry cap again, loading the core model if needed")
+            }
+        }
         diagnosticRow(
             label: "Distillation results",
             value:
@@ -543,8 +559,8 @@ extension MemoryView {
                 L(
                     """
                     Some buffered turns hit the retry cap and were dead-lettered. \
-                    Check Recent Activity for the failing reason, then backfill or \
-                    re-ingest after fixing the model/configuration problem.
+                    Check Recent Activity for the failing reason, fix the \
+                    model/configuration problem, then choose Retry failed sessions.
                     """
                 )
         }

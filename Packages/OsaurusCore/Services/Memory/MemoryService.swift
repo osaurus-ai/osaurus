@@ -36,6 +36,12 @@ public actor MemoryService {
         iso8601Formatter.string(from: Date())
     }
 
+    /// A SQLite `datetime('now')` value (UTC, no zone) as ISO 8601.
+    private static func iso8601(fromSQLite value: String) -> String? {
+        let text = value.replacingOccurrences(of: " ", with: "T") + "Z"
+        return iso8601Formatter.date(from: text) == nil ? nil : text
+    }
+
     private var debounceTasks: [String: Task<Void, Never>] = [:]
     private var activeConversation: [String: String] = [:]
     private var conversationSessionDates: [String: String] = [:]
@@ -276,6 +282,16 @@ public actor MemoryService {
             sessionDate: sessionDate,
             requireResident: false
         )
+    }
+
+    /// The user asked to try the sessions distillation gave up on again. Puts
+    /// them back in the queue, then drains it like "Distill pending" does.
+    /// Returns how many sessions were put back.
+    @discardableResult
+    public func retryDeadLettered() async throws -> Int {
+        let sessions = try db.requeueDeadLettered()
+        if sessions > 0 { await syncNow(force: true) }
+        return sessions
     }
 
     /// Distill every pending conversation and run identity regeneration if needed.
@@ -995,7 +1011,9 @@ public actor MemoryService {
 
         let resolvedDate: String = {
             if let sessionDate, !sessionDate.isEmpty { return sessionDate }
-            return Self.iso8601Now()
+            // When the last turn was written, not when it is distilled: a
+            // recovered or retried session can be weeks old by now.
+            return signals.last.flatMap { Self.iso8601(fromSQLite: $0.createdAt) } ?? Self.iso8601Now()
         }()
 
         // A delegated session's "user" turns are the delegating agent's
