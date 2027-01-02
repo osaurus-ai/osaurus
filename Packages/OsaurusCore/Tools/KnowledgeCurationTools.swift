@@ -141,16 +141,19 @@ final class FlagKnowledgeStaleTool: OsaurusTool, @unchecked Sendable {
             return ""
         }
         let collectionId = match.collection.id.uuidString
+        // File under the indexed path, so every spelling of an accented name
+        // reaches the same ticket.
+        let documentPath = match.document.relPath
 
         // Dedupe: one open ticket per document is enough signal.
         if let existing = try? KnowledgeDatabase.shared.openTicket(
             collectionId: collectionId,
-            relPath: relPath
+            relPath: documentPath
         ) {
             return ToolEnvelope.success(
                 tool: name,
                 text:
-                    "Ticket #\(existing.id) is already open for `\(relPath)` "
+                    "Ticket #\(existing.id) is already open for `\(documentPath)` "
                     + "(reason: \(existing.reason)). No duplicate filed."
             )
         }
@@ -160,7 +163,7 @@ final class FlagKnowledgeStaleTool: OsaurusTool, @unchecked Sendable {
         do {
             let ticketId = try KnowledgeDatabase.shared.createTicket(
                 collectionId: collectionId,
-                relPath: relPath,
+                relPath: documentPath,
                 reason: reason,
                 evidence: evidence,
                 createdBy: createdBy
@@ -169,7 +172,7 @@ final class FlagKnowledgeStaleTool: OsaurusTool, @unchecked Sendable {
             return ToolEnvelope.success(
                 tool: name,
                 text:
-                    "Filed ticket #\(ticketId) against [\(match.collection.name)] \(relPath). "
+                    "Filed ticket #\(ticketId) against [\(match.collection.name)] \(documentPath). "
                     + "The ticket only records a note; the document is unchanged. It shows in the "
                     + "Knowledge view, where the user can fix it in a chat or dismiss it."
             )

@@ -89,6 +89,7 @@ struct BundledTeamTests {
             #expect(caps.selfSchedulingEnabled == false)
             #expect(caps.searchMemoryEnabled == false)
             #expect(caps.redactionToolsEnabled == false, "Keeper's redaction starts off")
+            #expect(caps.artifactsEnabled == (teammate == .scout || teammate == .builder), "\(teammate)")
             #expect(caps.computerUseEnabled == false && caps.browserUseEnabled == false)
             #expect(caps.applescriptEnabled == nil && caps.calculatorEnabled == false)
             #expect(try entry(teammate).subagents?.enabled == false)

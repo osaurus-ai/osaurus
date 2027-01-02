@@ -691,6 +691,34 @@ struct MemoryView: View {
         }
     }
 
+    /// Try the dead-lettered sessions again. They can fail again, or wait if
+    /// the core model is unavailable, so the toast reports what is left.
+    func runRetryDeadLettered() {
+        guard !isDistilling else { return }
+        isDistilling = true
+        Task.detached {
+            let message: String
+            let isError: Bool
+            do {
+                try await MemoryService.shared.retryDeadLettered()
+                let left = try MemoryDatabase.shared.pendingSignalsSummary()
+                isError = left.deadLetteredSignals > 0 || left.totalSignals > 0
+                message =
+                    isError
+                    ? L("Some sessions are still not distilled. Check Recent Activity.")
+                    : L("Failed sessions retried")
+            } catch {
+                isError = true
+                message = L("Couldn't retry the failed sessions.")
+            }
+            await MainActor.run {
+                isDistilling = false
+                loadData()
+                showToast(message, isError: isError)
+            }
+        }
+    }
+
     /// Everything stored under a project namespace, formatted like the
     /// "## Shared project memory" block the composer injects. Reads the
     /// rows directly (no relevance gate, no vector search) so the preview

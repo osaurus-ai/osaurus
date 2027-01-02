@@ -1023,6 +1023,13 @@ struct FloatingInputCard: View {
             // Re-list the "@" menu off the main actor for the new query.
             refreshAtMenu()
         }
+        // Measure the slash menu afresh each time it opens. This must stay
+        // inside the text observation scope: on the card body it ran only
+        // after the menu had reported its height, erased that height, and
+        // left the menu open but transparent.
+        .onChange(of: showSlashPopup) { _, isShown in
+            if isShown { slashMenuHeight = 0 }
+        }
     }
 
     @ViewBuilder var body: some View {
@@ -1223,9 +1230,6 @@ struct FloatingInputCard: View {
                 if text != localText {
                     localText = text
                 }
-            }
-            .onChange(of: showSlashPopup) { _, _ in
-                if showSlashPopup { slashMenuHeight = 0 }
             }
             .onDisappear {
                 atMenuTask?.cancel()

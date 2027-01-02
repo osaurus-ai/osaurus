@@ -10634,14 +10634,13 @@ final class ChatSession: ObservableObject {
                                 finalReq.context.remoteAgentLogModel =
                                     isRemoteAgentTarget ? remoteAgentEffectiveModel : nil
                                 finalReq.context.isAgentRequest = !toolSpecs.isEmpty || isRemoteAgentTarget
-                                // The Orchestrator in agent mode keeps the
-                                // tool schema with calls allowed: a model that
-                                // wants one more call then makes it as a call,
-                                // not as text the user would read. It is
-                                // never run.
+                                // The Orchestrator keeps the tool schema with
+                                // calls allowed: a model that wants one more
+                                // call then makes it as a call, not as text
+                                // the user would read. It is never run.
                                 let keepsTools =
                                     effectiveAgentId == Agent.defaultId && !isRemoteAgentTarget
-                                    && AgentManager.shared.effectiveOrchestratorMode(for: effectiveAgentId) == .agent
+                                    && !toolSpecs.isEmpty
                                 if keepsTools {
                                     finalReq.tools = toolSpecs
                                     finalReq.toolChoice = .auto

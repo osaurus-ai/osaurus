@@ -153,6 +153,26 @@ struct AgentModeChatTests {
         }
     }
 
+    @Test func atTheStepCapInRouterModeTheUserReadsTheStandardMessage() async throws {
+        try await run(.router) { window in
+            var chat = ChatConfigurationStore.load()
+            chat.maxToolAttempts = 2
+            ChatConfigurationStore.save(chat)
+            let engine = Engine(calls: true)
+            try await send(["Add these."], to: window.session, engine: engine)
+            let requests = await engine.requests
+            try #require(requests.count == 3)
+            #expect(requests.last.map(names) == requests.first.map(names))
+            #expect(requests.last?.tool_choice == .auto)
+            #expect(requests.last?.messages.last?.content?.contains(AgentToolLoop.iterationCapWrapUpNotice) == true)
+            let replies = window.session.turns.filter { $0.role == .assistant }
+            #expect(replies.last?.content == AgentToolLoop.iterationCapEmptyWrapUpText)
+            #expect(window.session.turns.last?.pendingToolName == nil)
+            #expect(!replies.contains { $0.content.contains("<tool_call>") })
+            #expect(window.session.turns.count { $0.role == .tool } == 2, "the call at the cap isn't run")
+        }
+    }
+
     @Test func aNewProjectChatDoesNotTakeTheConversationIntoTheProject() async throws {
         try await run(.agent) { window in
             window.startNewChat(in: Project(name: "Trip"))

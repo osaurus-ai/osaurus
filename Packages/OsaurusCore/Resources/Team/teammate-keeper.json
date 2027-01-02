@@ -31,7 +31,7 @@
       "self_scheduling_enabled": false,
       "relay_enabled": false,
       "redaction_tools_enabled": false,
-      "artifacts_enabled": true,
+      "artifacts_enabled": false,
       "task_checklist_enabled": false,
       "clarify_enabled": true,
       "calculator_enabled": false,

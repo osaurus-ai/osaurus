@@ -307,7 +307,7 @@ curl http://127.0.0.1:1337/memory/ingest \
 
 **Idempotent per `conversation_id`.** Re-ingesting the same `conversation_id` (e.g. re-running a benchmark) first clears that conversation's prior pending signals and episodes, so you get exactly one active episode per conversation instead of duplicates. `skip_extraction` ingests leave the memory pipeline untouched and only replace transcript rows.
 
-**Bounded retries.** A session that repeatedly fails to distill (unparseable model output, persistent timeouts) is retried a bounded number of times and then dead-lettered (`distillation: "dead_letter:<attempts>"`), so it stops re-distilling on every launch/ingest. Terminal empty results (`no_episode`, `empty_summary`) mark their signals processed immediately. A missing/unavailable core model stays pending and recovers once a model is configured and resident.
+**Bounded retries.** A session that repeatedly fails to distill (unparseable model output, persistent timeouts) is retried a bounded number of times and then dead-lettered (`distillation: "dead_letter:<attempts>"`), so it stops re-distilling on every launch/ingest. **Retry failed sessions** (Memory → Diagnostics, shown while there are any) puts them back in the queue with a fresh set of attempts. Terminal empty results (`no_episode`, `empty_summary`) mark their signals processed immediately. A missing/unavailable core model stays pending and recovers once a model is configured and resident.
 
 ### List Agents — `GET /agents`
 
@@ -422,7 +422,7 @@ Open Settings… (`⌘,`) → **Memory**. The page shows processing statistics a
 - **Memories** — the Memory Console over pinned facts and episodes (search, inspect, disable/forget, bounded context previews)
 - **Agents & Projects** — memory counts and context previews per agent and per project, with per-project clearing
 - **Settings** — Enable Memory, Core Model, budget and retention, Consolidation Interval with **Run Now**, the **External Memory Provider**, and the danger zone (**Clear All Memory**)
-- **Diagnostics** — the pipeline status, processing queue, per-agent memory switches, recent activity, backfill, storage health, and recovery (**Retry open** / **Reset store…**)
+- **Diagnostics** — the pipeline status, processing queue, per-agent memory switches, recent activity, backfill, storage health, **Retry failed sessions**, and recovery (**Retry open** / **Reset store…**)
 
 ### Adding User Overrides
 
@@ -449,7 +449,7 @@ The Memory Console (Memory → Memories) is an administrative view over the memo
 
 ### Sync / Run Consolidation
 
-- **Sync** (Memory → Profile → About You) drains pending signals immediately, distilling any sessions that haven't yet flushed. **Distill pending** does the same for a large local core model that isn't resident yet.
+- **Sync** (Memory → Profile → About You) drains pending signals immediately, distilling any sessions that haven't yet flushed. **Distill pending** does the same for a large local core model that isn't resident yet. Neither touches sessions that hit the retry cap; **Retry failed sessions** (Memory → Diagnostics) does.
 - **Run Now** (Memory → Settings) kicks off a one-shot pass of the consolidator (decay, merge, promote, evict, prune).
 
 ---

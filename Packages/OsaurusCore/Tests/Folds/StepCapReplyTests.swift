@@ -1,9 +1,9 @@
 //
 //  StepCapReplyTests.swift
 //
-//  The final request at the step cap. In a home conversation a model that
-//  still wants a tool makes the call as a call: it isn't run, and the user
-//  reads text, never the call. Router mode sends what it always did.
+//  The final request at the step cap. In agent mode (home conversation) and
+//  router mode a model that still wants a tool makes the call as a call: it
+//  isn't run, and the user reads text, never the call.
 //
 
 import Foundation
@@ -14,12 +14,19 @@ import Testing
 @Suite(.serialized, .timeLimit(.minutes(1)))
 @MainActor
 struct StepCapReplyTests {
-    /// Calls `calculate` on every request, saying `text` beside each call.
+    /// Calls `calculate` on every request (or answers `finalAnswer` on the
+    /// wrap-up request when set), saying `text` beside each call.
     private actor Engine: ResponsesEngineProtocol {
         let text: String
+        let finalAnswer: String?
+        let maxToolSteps: Int?
         private(set) var requests: [ResponsesInferenceRequest] = []
 
-        init(text: String) { self.text = text }
+        init(text: String, finalAnswer: String? = nil, maxToolSteps: Int? = nil) {
+            self.text = text
+            self.finalAnswer = finalAnswer
+            self.maxToolSteps = maxToolSteps
+        }
 
         func streamResponses(request: ResponsesInferenceRequest) async throws
             -> AsyncThrowingStream<ResponsesGenerationEvent, Error>
@@ -27,15 +34,20 @@ struct StepCapReplyTests {
             let step = requests.count
             requests.append(request)
             let offered = request.tools?.isEmpty == false
+            let wantsCall = offered && (maxToolSteps.map { step < $0 } ?? true)
             let calls =
-                offered
+                wantsCall
                 ? [
                     ResponsesFunctionCall(
                         id: "fc_\(step)", callID: "call_\(step)", name: "calculate",
                         arguments: #"{"expression":"\#(step)+1"}"#)
                 ] : []
-            return AsyncThrowingStream { [text] c in
-                if !offered || !text.isEmpty { c.yield(.outputTextDelta(offered ? text : "answer")) }
+            return AsyncThrowingStream { [text, finalAnswer] c in
+                if !wantsCall {
+                    c.yield(.outputTextDelta(finalAnswer ?? "answer"))
+                } else if !text.isEmpty {
+                    c.yield(.outputTextDelta(text))
+                }
                 c.yield(
                     .responseCompleted(
                         .init(
@@ -93,12 +105,41 @@ struct StepCapReplyTests {
     }
 
     @Test
-    func routerModeSendsWhatItAlwaysDid() async throws {
+    func routerModeDropsACallMadeAtTheCapAndShowsStandardMessage() async throws {
         let engine = Engine(text: "")
         let transcript = try await run(engine, mode: .router, home: false)
-        let last = try #require(await engine.requests.last)
-        #expect(last.tools == nil)
-        #expect(!last.input.contains { $0.content?.contains(AgentToolLoop.iterationCapWrapUpNotice) == true })
-        #expect(transcript.finalText == "answer")
+        let sent = await engine.requests
+        try #require(sent.count == 3)
+        let last = try #require(sent.last)
+        #expect(last.tools?.map(\.function.name) == sent[0].tools?.map(\.function.name))
+        #expect(last.toolChoice == .auto)
+        #expect(last.input.last?.content?.contains(AgentToolLoop.iterationCapWrapUpNotice) == true)
+        #expect(transcript.error == nil)
+        #expect(transcript.toolCalls.count == 2)
+        #expect(transcript.finalText == AgentToolLoop.iterationCapEmptyWrapUpText)
+        #expect(!transcript.finalText.contains("<tool_call>"))
+    }
+
+    @Test
+    func routerModeKeepsTextBesideACallAtTheCap() async throws {
+        let transcript = try await run(Engine(text: "One sum is still open."), mode: .router, home: false)
+        #expect(transcript.error == nil)
+        #expect(transcript.finalText == "One sum is still open.")
+        #expect(transcript.toolCalls.count == 2)
+    }
+
+    @Test
+    func routerModeKeepsPlainTextAnswerAtTheCap() async throws {
+        let engine = Engine(text: "", finalAnswer: "Final router answer.", maxToolSteps: 2)
+        let transcript = try await run(engine, mode: .router, home: false)
+        let sent = await engine.requests
+        try #require(sent.count == 3)
+        let last = try #require(sent.last)
+        #expect(last.tools?.map(\.function.name) == sent[0].tools?.map(\.function.name))
+        #expect(last.toolChoice == .auto)
+        #expect(last.input.last?.content?.contains(AgentToolLoop.iterationCapWrapUpNotice) == true)
+        #expect(transcript.error == nil)
+        #expect(transcript.toolCalls.count == 2)
+        #expect(transcript.finalText == "Final router answer.")
     }
 }
