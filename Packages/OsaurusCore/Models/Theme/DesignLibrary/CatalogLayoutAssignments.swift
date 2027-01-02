@@ -575,12 +575,9 @@ enum CatalogLayoutAssignments {
         .init(key: "component.library.43.elements.layout.chatTabChip.identityInset", legacy: "component.library.43.padding", label: "Chat tab · Identity — Space around tab identity", group: "Chat tab · Identity", source: "Views/Chat/ChatTabStripView.swift"),
     ]
     private static let family44: [Entry] = [
-        .init(key: "component.library.44.elements.layout.chatMinimap.row.horizontalGap", legacy: "component.library.44.gap", label: "Chat Minimap · row — Gap between items", group: "Chat Minimap · row", source: "Views/Chat/ChatMinimap.swift"),
         .init(key: "component.library.44.elements.layout.chatFindBar.body.horizontalGap", legacy: "component.library.44.gap", label: "Chat Find Bar — Gap between items", group: "Chat Find Bar", source: "Views/Chat/ChatFindBar.swift"),
         .init(key: "component.library.44.elements.layout.chatFindBar.body.paddingX", legacy: "component.library.44.padding", label: "Chat Find Bar — Horizontal padding", group: "Chat Find Bar", source: "Views/Chat/ChatFindBar.swift"),
         .init(key: "component.library.44.elements.layout.chatFindBar.body.paddingY", legacy: "component.library.44.padding", label: "Chat Find Bar — Vertical padding", group: "Chat Find Bar", source: "Views/Chat/ChatFindBar.swift"),
-        .init(key: "component.library.44.elements.layout.chatMinimap.expandedRow.paddingY", legacy: "component.library.44.padding", label: "Chat navigation · Expanded row — Vertical padding", group: "Chat navigation · Expanded row", source: "Views/Chat/ChatMinimap.swift"),
-        .init(key: "component.library.44.elements.layout.chatMinimap.expandedRow.paddingX", legacy: "component.library.44.padding", label: "Chat navigation · Expanded row — Horizontal padding", group: "Chat navigation · Expanded row", source: "Views/Chat/ChatMinimap.swift"),
     ]
     private static let family45: [Entry] = [
         .init(key: "component.library.45.elements.layout.voiceInputOverlay.body.verticalGap", legacy: "component.library.45.gap", label: "Voice Input Overlay — Gap between stacked elements", group: "Voice Input Overlay", source: "Views/Voice/VoiceInputOverlay.swift"),

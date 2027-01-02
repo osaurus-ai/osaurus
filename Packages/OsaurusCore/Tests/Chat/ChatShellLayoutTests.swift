@@ -182,22 +182,21 @@ struct ChatShellLayoutTests {
         #expect(ChatShellLayout.floatingContextSize(contentWidth: 0, height: 100, headerHeight: 44) == .zero)
     }
 
-    @Test("only a wide window sets a column aside for the File Changes card")
+    @Test("only a wide window docks the context panel in a column of its own")
     func contextColumnOnlyWhenWide() {
         #expect(ChatShellLayout.contextReservesColumn(.wide))
         #expect(ChatShellLayout.contextReservesColumn(.regular) == false)
         #expect(ChatShellLayout.contextReservesColumn(.compact) == false)
-        #expect(ChatShellLayout.reservedContextWidth == 384, "the card plus its two insets")
 
         // A wide window with the sidebar docked keeps a readable column
-        // beside the reserved one.
+        // beside the pane, at the width the user chose.
         let wide = ChatShellLayout(
             windowWidth: 1500, sidebarRequested: true, preferredSidebarWidth: 260,
-            contextRequested: true, preferredContextWidth: ChatShellLayout.reservedContextWidth)
+            contextRequested: true, preferredContextWidth: 420)
         #expect(wide.contextMode == .docked)
-        #expect(wide.contextWidth == 384)
+        #expect(wide.contextWidth == 420)
         #expect(wide.sidebarStepsAside == false)
-        #expect(wide.contentWidth == CGFloat(1500 - 44 - 260 - 384))
+        #expect(wide.contentWidth == CGFloat(1500 - 44 - 260 - 420))
     }
 
     private func workflows(_ width: CGFloat, shows: Bool = true, drawer: Bool = false) -> ChatShellLayout {

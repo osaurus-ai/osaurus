@@ -19,7 +19,7 @@ The window has one job per column, left to right, plus one floating card:
 | Navigation rail | Destinations: Home, Chat, Workflows; Usage, Insights and Settings at the bottom. Home shows a dot while something needs the person | The app |
 | Sidebar | Chat: the Orchestrator, Pinned chats, Agents, each agent's chats, agents on other Macs, workspace agents, agents shared with you. Workflows: search, Home, Pinned, All workflows, Drafts, Workspaces, New workflow, Osaurus Store. Home has none | The destination on screen |
 | Content | Chat: the conversation (title strip, thread, notices, composer). Workflows: the page picked in its sidebar. Home: what needs the person, what workflows did, and what is new | The chat or page on screen |
-| Context panel (floating card) | File Changes for the chat on screen, only once it has some | The chat on screen |
+| Context panel (docked pane, or a floating card) | File Changes for the chat on screen, only once it has some | The chat on screen |
 
 Rules that follow from this:
 
@@ -150,30 +150,34 @@ Rules that follow from this:
   rail destination, not a context lens. The Architect's draft sits beside
   its chat in the Workflows split, so the Architect's chats have no
   context panel.
-- The panel is a card at the window's top trailing corner, 12 points
-  below the titlebar strip and in from the trailing edge
-  (`ChatView.floatingContextCard`). Wide windows set a 384-point column
-  aside for it (the card plus its insets, on the conversation's canvas),
-  so the conversation re-centers beside it and nothing runs under it.
-  Regular and compact windows let it float over the content's trailing
-  edge (`ChatShellLayout.contextReservesColumn`).
-- It is 360 wide (the content less its insets when narrower), rounded,
+- Wide windows dock the panel beside the conversation
+  (`ChatView.dockedContextColumn`): full height under the titlebar strip,
+  on the conversation's own canvas, split off by a hairline. Dragging the
+  hairline resizes it between 300 and 520 (380 by default, double-click
+  resets, the width is kept). The conversation re-centers beside it.
+- Regular and compact windows float it over the content instead
+  (`ChatShellLayout.contextReservesColumn`): a card at the top trailing
+  corner, 12 points below the titlebar strip and in from the trailing edge
+  (`ChatView.floatingContextCard`).
+- The card is 360 wide (the content less its insets when narrower), rounded,
   bordered and lifted with the overlay elevation. It hugs its list and
   caps at 560 tall or the room above the composer, whichever is less
   (`ChatShellLayout.floatingContextSize`); past that the list scrolls.
-- Header: "File Changes" over the "N files changed · M changes" summary,
-  and an overflow menu (…) holding Revert All, the one action over the
-  whole chat. Under it, Timeline | Files on one quiet track, each tab
-  with its count; then a divider and the list.
+- Header: one row. Files (with its count) | Timeline as tabs, the selected
+  one filled like the sidebar's current chat, then Revert All, the one
+  action over the whole chat. No title, rule or second row; an empty pane
+  shows "File Changes" in the tabs' place.
 - Rows highlight with an inset rounded fill on hover, and their actions
   (Revert or Undo on a Timeline row; Reveal in Finder and Revert File on
   a Files row) appear on hover and are always in the row's context menu.
   A Files row marks its kind with a tinted glyph (plus, pencil, minus)
   rather than a text pill.
 - The toolbar toggle uses a change-list glyph (`list.bullet.rectangle`).
-- The toolbar's context button shows and hides it: the card grows from
-  that corner (scale from the top trailing anchor with a fade) and
-  shrinks back into it.
+- The toolbar's context button shows and hides it. The docked pane takes
+  its column in one step and fades in; its width never animates, since
+  that re-wraps the transcript every frame. The card grows from its corner
+  (scale from the top trailing anchor with a fade) and shrinks back into
+  it.
 - The panel is asked for by default, so it appears with a chat's first
   change. Closing it from the toolbar keeps it closed across chats in that
   window until the toggle opens it again.
@@ -194,16 +198,16 @@ Breakpoints are measured on the room beside the rail (window width minus 44).
 | --- | --- | --- | --- | --- |
 | Compact | under 760 | Drawer over the content | Floating card, opened from the toolbar only | Full room |
 | Regular | 760 to 1199 | Docked, clamped so content keeps 480 | Floating card over the content | Remainder |
-| Wide | 1200 and up | Docked | Card in a 384-point column of its own | Remainder |
+| Wide | 1200 and up | Docked | Docked, resizable 300 to 520 | Remainder |
 
 - The window's minimum content size is 560 by 480, clamped to what the screen
   can show (`ChatWindowState.minimumContentSize`).
 - Sidebar width is user-resizable between 240 and 460. Stored widths are
   clamped on read.
-- The rail, sidebar, content and (wide only) the card's column always add
-  up to the window. The sidebar step-aside never triggers for the card's
-  column: a wide window always holds sidebar, readable content and the
-  card.
+- The rail, sidebar, content and (wide only) the context pane always add
+  up to the window. The sidebar step-aside never triggers for the pane: a
+  wide window always holds sidebar, readable content and the pane, which
+  narrows before the content does.
 - The compact drawer leaves 56 points of content uncovered, so the chat
   still reads behind the scrim and a click there dismisses.
 
@@ -252,8 +256,8 @@ blocks (Todo / Done) and prompt cards share one column:
   toggle is also View ▸ Toggle Context Panel (⌃⌘I). Every toolbar button is a
   `HeaderActionButton`: same size, same hover, same active state.
 - The context toggle mirrors the sidebar toggle. It reads active while the
-  panel is open and carries the changed-files badge while it is closed (local
-  chats only).
+  panel is open. It has no number on it: while the panel is closed the
+  tooltip says how many files changed (local chats only).
 - The window controls (close, minimize, zoom) are re-centered vertically on
   the 44-point strip so they share one line with the toolbar buttons
   (`ChatPanel.alignTrafficLightsWithHeader`). AppKit lays the titlebar out

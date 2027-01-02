@@ -7151,6 +7151,7 @@ extension FloatingInputCard {
             Spacer()
 
             HStack(spacing: theme.catalogLayoutMetric("component.library.22.elements.layout.floatingInputCard.buttonBar.horizontalGap3", inheriting: theme.assignedMetric("component.library.22.gap", fallback: theme.space.s8))) {
+                ComposerSyncPendingGlyph()
                 contextBudgetRing
                 FloatingVoiceButton(
                     voiceInputEnabled: voiceConfig.voiceInputEnabled,
@@ -7288,6 +7289,34 @@ extension FloatingInputCard {
         return AnyShapeStyle(composerTheme.border.default)
     }
 
+}
+
+// MARK: - Sync Pending Glyph
+
+/// Messages here haven't reached the user's other devices yet. Nothing is
+/// wrong and there is nothing to do, so it is only a quiet glyph among the
+/// composer's controls; the tooltip explains it.
+private struct ComposerSyncPendingGlyph: View {
+    @Environment(\.composerSyncPending) private var isPending
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if isPending {
+            Image(systemName: "laptopcomputer.and.iphone")
+                .glyphSize(.footnote, weight: .medium)
+                .foregroundStyle(theme.text.tertiary)
+                .frame(height: theme.space.s24)
+                .contentShape(Rectangle())
+                .help(
+                    L("Saved on this Mac · syncs when another device is online") + "\n\n"
+                        + L(
+                            "Nothing is lost. Your other devices are offline or asleep, so this chat syncs to them the next time one is reachable. Developer Tools → Sync shows what is waiting to send."
+                        )
+                )
+                .accessibilityLabel(Text(L("Saved on this Mac · syncs when another device is online")))
+                .transition(.opacity)
+        }
+    }
 }
 
 // MARK: - Clipboard Animation Shape
